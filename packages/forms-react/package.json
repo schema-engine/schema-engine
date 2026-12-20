@@ -1,7 +1,7 @@
 {
 	"name": "@schema-engine/forms-react",
 	"type": "module",
-	"version": "0.9.1",
+	"version": "0.10.0",
 	"description": "The React renderer for Schema Engine forms",
 	"keywords": [
 		"schema-engine",
@@ -49,6 +49,7 @@
 		"@schema-engine/layout": "workspace:*",
 		"@schema-engine/registry": "workspace:^",
 		"@schema-engine/scripts": "workspace:*",
+		"@storybook/addon-a11y": "^10.6.9",
 		"@storybook/addon-docs": "^10.6.9",
 		"@storybook/addon-vitest": "^10.6.9",
 		"@storybook/react-vite": "^10.6.9",
@@ -77,6 +78,7 @@
 		"postcss": "^8.5.26",
 		"postcss-import": "^16.1.1",
 		"postcss-nested": "^7.0.2",
+		"radix-ui": "^1.6.7",
 		"react": "^19",
 		"react-aria-components": "^1.13.0",
 		"react-day-picker": "^10.0.1",
@@ -91,14 +93,14 @@
 		"typescript": "catalog:",
 		"vitest": "catalog:",
 		"vitest-browser-react": "^2.3.0",
-		"zod": "^4.5.0"
+		"zod": "^4.6.6"
 	},
 	"peerDependencies": {
 		"@schema-engine/forms": "workspace:^",
 		"@schema-engine/layout": "workspace:^",
 		"react": "^19",
 		"react-dom": "^19",
-		"zod": "^4.5.0"
+		"zod": "^4.6.6"
 	},
 	"dependencies": {
 		"@standard-schema/spec": "^1.1.0"

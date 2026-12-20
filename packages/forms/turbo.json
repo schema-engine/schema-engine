@@ -1,0 +1,15 @@
+{
+	"extends": ["//"],
+	"tasks": {
+		"test:all": {
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/scripts/bundle-weight.ts",
+				"$TURBO_ROOT$/packages/forms-react/src/**",
+				"$TURBO_ROOT$/packages/forms-react/tsconfig.json",
+				"$TURBO_ROOT$/packages/forms-radiant/src/**",
+				"$TURBO_ROOT$/packages/forms-radiant/tsconfig.json"
+			]
+		}
+	}
+}

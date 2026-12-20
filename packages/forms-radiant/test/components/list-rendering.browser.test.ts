@@ -7,14 +7,14 @@ import { StepIndicatorsElement } from '@/components/blocks/step-indicators';
 import type { SeFormArray } from '@/elements/inputs/form-array-elements';
 import { FormController } from '@/adapters/radiant/controller';
 import { containerOf } from './mount-field';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import type { FormMeta } from '@/lib/instance-view';
 import { instanceAt } from '../adapters/test-instance';
 
 afterEach(() => document.body.replaceChildren());
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 async function mountArray() {
 	const host = document.createElement('div');

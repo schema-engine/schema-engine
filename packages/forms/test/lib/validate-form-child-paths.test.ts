@@ -3,7 +3,7 @@ import * as v from 'valibot';
 import * as z from 'zod/mini';
 import { RegistryError } from '@schema-engine/registry';
 import { createFormEngine } from '@/engine/create-form-engine';
-import { elementChildrenSchema } from '@/lib/element-children';
+import { elementChildrenSchema } from '@/schemas/element-children';
 import { defineInput, defineStatic } from '@/types';
 import { anyValue } from './any-value';
 

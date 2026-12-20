@@ -1,25 +1,23 @@
 import { describe, expectTypeOf, it } from 'vitest';
 import type { JSONSchemaTarget } from '@schema-engine/registry';
-import { createFormEngine } from '@/engine/create-form-engine';
-
-const engine = createFormEngine();
+import { generateActionConfigSchema, generateFormConfigSchema, generateJSONSchemaCollection } from '@/json-schema';
 
 describe('the target of the JSON Schema export', () => {
 	it('is the registry JSONSchemaTarget in all three generators', () => {
-		expectTypeOf<NonNullable<Parameters<typeof engine.generateFormConfigSchema>[0]>['target']>().toEqualTypeOf<
+		expectTypeOf<NonNullable<Parameters<typeof generateFormConfigSchema>[1]>['target']>().toEqualTypeOf<
 			JSONSchemaTarget | undefined
 		>();
-		expectTypeOf<NonNullable<Parameters<typeof engine.generateJSONSchemaCollection>[0]>['target']>().toEqualTypeOf<
+		expectTypeOf<NonNullable<Parameters<typeof generateJSONSchemaCollection>[1]>['target']>().toEqualTypeOf<
 			JSONSchemaTarget | undefined
 		>();
-		expectTypeOf<NonNullable<Parameters<typeof engine.generateActionConfigSchema>[1]>['target']>().toEqualTypeOf<
+		expectTypeOf<NonNullable<Parameters<typeof generateActionConfigSchema>[2]>['target']>().toEqualTypeOf<
 			JSONSchemaTarget | undefined
 		>();
 	});
 
 	it('refuses the Zod spellings', () => {
-		type FormConfigOptions = NonNullable<Parameters<typeof engine.generateFormConfigSchema>[0]>;
-		type CollectionOptions = NonNullable<Parameters<typeof engine.generateJSONSchemaCollection>[0]>;
+		type FormConfigOptions = NonNullable<Parameters<typeof generateFormConfigSchema>[1]>;
+		type CollectionOptions = NonNullable<Parameters<typeof generateJSONSchemaCollection>[1]>;
 
 		// @ts-expect-error the older Zod spelling of draft-07 is not a target
 		const draft7: FormConfigOptions = { target: 'draft-7' };

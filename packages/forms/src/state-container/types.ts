@@ -1,3 +1,4 @@
+import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { FieldParticipation, ValidationStep } from '../engine/value-validation.js';
 import type { ValidationRegistry } from '../schemas/validation/validation-registry.js';
 import type { FieldArrayCommands } from './field-array.js';
@@ -328,6 +329,11 @@ export interface FormStateSnapshot {
 	 */
 	readonly generation: number;
 	/**
+	 * The paths of the fields with a `defaultValue` bound to a derivation that a write from outside the form has taken
+	 * over, whose values their derivations leave as they are; absent while there is none.
+	 */
+	readonly owned?: readonly string[];
+	/**
 	 * What the form's constraints say, resolved in order against the values with whatever took no part absent.
 	 *
 	 * @remarks
@@ -380,6 +386,23 @@ export interface FormStateContainer {
 	 * failed check marked under `reValidateMode: 'onChange'`, is validated as a `setValue` there would validate it. Throws a `TypeError` when `values` is not a plain record.
 	 */
 	setValues(values: Readonly<Record<string, unknown>>): readonly FormValueRefusal[];
+	/**
+	 * Writes several paths as one change.
+	 *
+	 * @remarks
+	 * Each entry writes as `setValue` does, in order, except that an array at the path of a list gives it new rows, as
+	 * `fieldArray(path).replace` does, and a later entry may name a row an earlier one made. Subscribers hear of one change.
+	 * It throws the `FormPathError` of `setValue`, and writes nothing, when an entry names a path `setValue` refuses.
+	 *
+	 * `owned` says whose a field with a bound default is once the change is in (see the snapshot's `owned`): `true`, the
+	 * user's; `false`, the form's, so it takes what its derivation answers again, at once. Left out, the write decides it,
+	 * as `setValue` does. It means nothing for any other path, so with what a path held before and the `owned` mark it had,
+	 * a later write puts both back.
+	 *
+	 * The containers of `createFormStateContainer` have it. It is optional so that a container written against an earlier
+	 * release still conforms.
+	 */
+	write?(entries: readonly { readonly path: string; readonly value: unknown; readonly owned?: boolean }[]): void;
 	/**
 	 * Says the user is in the field at `path`, so a later `blur` can tell whether the visit changed its value.
 	 *
@@ -451,9 +474,15 @@ export interface FormStateContainer {
 	 * Replaces the defaults with `values` when given, then restores the values to the defaults and clears
 	 * every error, native fact, touched and dirty mark and the failed-check state.
 	 *
-	 * @remarks Validation still running when this is called is dropped and not run again, and so are the submissions begun before it; every row gets a new id.
+	 * @remarks
+	 * Validation still running when this is called is dropped and not run again, and so are the submissions begun before it; every row gets a new id.
+	 *
+	 * `owned` is how a stored record keeps the hand edits of its bound defaults: the paths of the fields whose
+	 * `defaultValue` is bound to a derivation that the user had taken over, as a snapshot's `owned` lists them. A reset
+	 * otherwise gives every such field back to its derivation. A path that is not a bound default is ignored, as in a
+	 * hydration; a list that is not an array of strings throws.
 	 */
-	reset(values?: Record<string, unknown>): void;
+	reset(values?: Record<string, unknown>, options?: FormStateResetOptions): void;
 	/**
 	 * Validates `paths` (the whole form when omitted, nothing when empty), records the findings and says how that ended.
 	 *
@@ -534,6 +563,43 @@ export interface FormStateContainerConfig {
 export interface FormStateHydration {
 	readonly values: Readonly<Record<string, unknown>>;
 	readonly rowIds: Readonly<Record<string, readonly string[]>>;
+	/** The `owned` of the snapshot, so a field that is the user's stays theirs though its value is its default. */
+	readonly owned?: readonly string[];
+}
+
+/** What {@link FormStateContainer.reset} takes besides the values. */
+export interface FormStateResetOptions {
+	/** The fields with a bound default that stay the user's: see {@link FormStateContainer.reset}. */
+	readonly owned?: readonly string[];
+}
+
+/**
+ * What a container asks of the runtime that owns the derivations elements bind props to, to check a field of such an element.
+ *
+ * @remarks
+ * A choice element whose `options` are bound to a derivation is checked against the list the derivation answered, and
+ * never against one that is still arriving, so a check waits for the answer or the failure. A key is the list the result
+ * holds, the last good one while it failed, and an empty list while there is none. The same schema comes back while no
+ * result the element reads has changed: a check that finds another one when it ends was judged by a replaced list, and
+ * is overtaken.
+ */
+export interface BoundValueSchemas {
+	/**
+	 * The value schema of the field at `fieldPath`, an instance of `element`, with the keys it binds resolved as they are now.
+	 *
+	 * @returns `'pending'` while a derivation the field reads is on its way, or its list is unknown because the runtime is
+	 * not mounted, and `undefined` for an element that binds none.
+	 */
+	now(element: object, fieldPath: string): StandardSchemaV1 | 'pending' | undefined;
+	/**
+	 * The same schema once no derivation the field reads is on its way, or `undefined` for an element that binds none.
+	 *
+	 * @remarks
+	 * A promise that rejects with `ValidationSuperseded` gives the check up: when `signal` aborts, at once if it already
+	 * has, on a reset or an unmount of the runtime, and in a runtime not mounted for a derivation that runs over time.
+	 * Any other rejection is a value declaration that could not run.
+	 */
+	settled(element: object, fieldPath: string, signal?: AbortSignal): Promise<StandardSchemaV1 | undefined>;
 }
 
 /** What {@link FormStateContainerFactory} builds a container from. */

@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { createFormEngine } from '@schema-engine/forms';
 import { DateElementRegistration } from '@/components/schema-engine/forms/inputs/form-date.registration';
+import { generateFormConfigSchema } from '@schema-engine/forms/json-schema';
 
 const engine = createFormEngine({ elements: [DateElementRegistration] });
 
@@ -19,5 +20,5 @@ test('a date derives its date rule, which an authored date rule takes the place 
 });
 
 test('a date schema pipes no transform, so the output side of the config has a JSON Schema', () => {
-	expect(() => engine.generateFormConfigSchema({ io: 'output' })).not.toThrow();
+	expect(() => generateFormConfigSchema(engine, { io: 'output' })).not.toThrow();
 });

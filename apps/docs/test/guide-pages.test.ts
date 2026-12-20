@@ -12,12 +12,12 @@ describe('the pages show the guide sources they run', () => {
 
 	/** The guide sources each page shows, which the tests of the guide sources run. */
 	const shown: Record<string, string[]> = {
-		'forms/form-state': ['react-form-status.react.tsx', 'react-typed-values.react.tsx'],
+		'forms/form-state': ['react-form-status.react.tsx', 'react-typed-values.react.tsx', 'submission-schema.ts'],
 		'forms/issue-text': ['format-issue.ts'],
 		'forms/server-errors': ['server-errors.ts'],
 		'forms/csrf': ['csrf.ts'],
 		'forms/wizard': ['checkout.ts', 'react-stepper.react.tsx', 'radiant-stepper.tsx'],
-		'renderer-authors/write-a-renderer': ['engine.ts', 'plain-renderer.ts'],
+		'renderer-authors/write-a-renderer': ['engine.ts', 'own-navigation.ts', 'plain-renderer.ts'],
 		'renderer-authors/runtime': ['checkout-wizard.ts'],
 		'renderer-authors/state-container': ['container.ts', 'hydration.ts'],
 		'renderer-authors/native-validity': ['native-facts.ts'],
@@ -26,7 +26,7 @@ describe('the pages show the guide sources they run', () => {
 		'forms-react/getting-started': ['react-quick-start.react.tsx'],
 		'forms-react/other-react-state': ['settings-panel.react.tsx'],
 		'forms-radiant/getting-started': ['radiant-quick-start.tsx'],
-		'forms-radiant/form-controls': ['radiant-summary.tsx', 'radiant-control.tsx'],
+		'forms-radiant/form-controls': ['radiant-summary.tsx', 'radiant-control-field.tsx', 'radiant-control.tsx'],
 		'forms-radiant/phone-input': ['radiant-phone-input.tsx', 'radiant-phone-number.ts', 'radiant-phone-input.css'],
 	};
 

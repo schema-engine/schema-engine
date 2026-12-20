@@ -1,5 +1,7 @@
 import * as z from 'zod/mini';
+import { setChoiceListCeiling } from '../lib/choice-list-ceiling.js';
 import { refinementParams } from '../lib/validate-form/issues.js';
+import { withBoundFallback, type BoundFallback } from '../types/bound-fallback.js';
 
 /**
  * One option of a choice element: `select`, `radio`, `checkbox-group`, `combobox`, and a custom choice element.
@@ -74,6 +76,15 @@ export const choiceOptions = <Option extends z.ZodMiniType<{ readonly value: str
 /** The `options` of the built-in choice elements: {@link choiceOptions} of {@link ChoiceOptionSchema}. */
 export const ChoiceOptionsSchema = choiceOptions(ChoiceOptionSchema);
 
+/**
+ * The `options` key of a built-in choice element: a document writes a list or a reference to a derivation, and a bound
+ * list reads `[]` until its derivation has a result.
+ *
+ * @param description - What the JSON Schema says of the key
+ */
+export const choiceOptionsKey = (description: string): BoundFallback<typeof ChoiceOptionsSchema> =>
+	withBoundFallback(ChoiceOptionsSchema.check(z.describe(description)), []);
+
 /** What the value of a choice field reads of an option. */
 interface ValueOption {
 	readonly value: string | number;
@@ -83,26 +94,48 @@ interface ValueOption {
 /**
  * The value of one chosen option: the value of an option that is not `disabled`, as the option declares it.
  *
+ * @param options - The options of the field, or `undefined` where they cannot be known
+ *
  * @remarks
  * It is the value declaration of `select`, `combobox` and `radio`, for a custom choice element to reuse. The value
  * is the option's own `value`, and a number stays a number, so a control whose keys are text, such as a radio group's
  * value, maps a key back to the option it names before writing it. A disabled option is refused wherever it comes
  * from, the initial values included, as a native `<select>` does not submit a disabled option either. With every
  * option disabled no value passes, and the JSON Schema is `{ not: {} }`.
+ *
+ * `undefined` is a list that is bound to a derivation and has no result to read, as in the submission schema of the
+ * server: membership is unknown, so only the type is checked (text or a number) and the JSON Schema lists no `enum`.
+ *
+ * The known list's signature is written twice: the first one is matched by a call, and the last one is what
+ * `ReturnType` and `Parameters` read.
  */
-export const optionValue = (options: readonly ValueOption[]) =>
-	z.literal(options.flatMap((option) => (option.disabled ? [] : [option.value])));
+export function optionValue(options: readonly ValueOption[]): z.ZodMiniLiteral<string | number>;
+export function optionValue(options: readonly ValueOption[] | undefined): z.ZodMiniType<string | number>;
+export function optionValue(options: readonly ValueOption[]): z.ZodMiniLiteral<string | number>;
+export function optionValue(options: readonly ValueOption[] | undefined): z.ZodMiniType<string | number> {
+	return options
+		? z.literal(options.flatMap((option) => (option.disabled ? [] : [option.value])))
+		: z.union([z.string(), z.number()]);
+}
 
 /**
  * The value of several chosen options: a list of {@link optionValue} in which no option repeats.
+ *
+ * @param options - The options of the field, or `undefined` where they cannot be known
  *
  * @remarks
  * It is the value declaration of `checkbox-group`, and of `select` and `combobox` with `multiple`. A repeat is an
  * issue at the list. The JSON Schema says `uniqueItems: true` through `z.meta`, as Zod writes no keyword for a
  * refinement.
  */
-export const optionList = (options: readonly ValueOption[]) =>
-	z.array(optionValue(options)).check(
+export function optionList(options: readonly ValueOption[]): z.ZodMiniArray<z.ZodMiniLiteral<string | number>>;
+export function optionList(options: readonly ValueOption[] | undefined): z.ZodMiniArray<z.ZodMiniType<string | number>>;
+export function optionList(options: readonly ValueOption[]): z.ZodMiniArray<z.ZodMiniLiteral<string | number>>;
+export function optionList(options: readonly ValueOption[] | undefined) {
+	const list = z.array(optionValue(options)).check(
 		z.refine((list) => new Set(list).size === list.length, 'An option can be chosen only once'),
 		z.meta({ uniqueItems: true }),
 	);
+	if (options) setChoiceListCeiling(list, options.filter((option) => !option.disabled).length);
+	return list;
+}

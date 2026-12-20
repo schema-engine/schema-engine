@@ -32,11 +32,11 @@ The Radiant renderer for [Forms](/docs/forms/overview), for Ecopages apps that u
 
 The `phone-input` contract is one of the [default element contracts](/docs/forms/api-reference#default-element-contracts), but Radiant ships no widget for it: it needs `libphonenumber-js`, so the widget is [copy-in source](/docs/forms-radiant/phone-input). A form with a `phone-input` element fails until you register it.
 
-Each registration is also a named export of `@schema-engine/forms-radiant/registrations` and loads only its own widget, so an app that uses a few registers just those. See [Register only some elements](/docs/forms-radiant/getting-started#register-only-some-elements).
+Each registration is also a named export of `@schema-engine/forms-radiant/registrations` and loads only its own widget, so an app that uses a few registers just those. See [Register only some elements](/docs/forms-radiant/getting-started#register-only-some-elements). For an app that registers every element, nine of the widgets also have a lazy registration that loads them on first use, together: [Load widgets on demand](/docs/forms-radiant/getting-started#load-widgets-on-demand).
 
 `date` and `date-range` exist only in the [React registry](/docs/forms-react/components): Radiant has no element for them. A Radiant element is a registration like any other, so you can write your own, as [Form controls](/docs/forms-radiant/form-controls) shows for a custom control.
 
-`createRadiantFormEngine({ elements })` is `createFormEngine` with the Radiant defaults: it binds the canonical view recipes in the package, whose specs come from `@schema-engine/forms/recipes/built-in`, and it takes the registrations you pass. Radiant has no copy step, so the recipes ship with it. See [Layouts](/docs/forms-radiant/layouts).
+The engine is `createFormEngine({ elements, recipes })`. The view recipes ship in the package, whose specs come from `@schema-engine/forms/recipes/built-in`, and the engine holds only the ones you pass, so a form without a `view` pays for none. Radiant has no copy step. See [Layouts](/docs/forms-radiant/layouts).
 
 ## When to use
 

@@ -7,7 +7,7 @@
  * @remarks
  * The root lists what the bindings, the registry widgets and an application need, by name. Anything else a module
  * of the package holds is internal, so a symbol has one import path: here, or the entry that owns it
- * (`/state-container`, `/recipes`, `/csrf`, `/server-errors`, `/browser`, `/testing`, `/agent-tool`).
+ * (`/state-container`, `/recipes`, `/csrf`, `/server-errors`, `/browser`, `/testing`, `/agent-tool`, `/json-schema`).
  */
 
 export { autoSavePlugin, getAutoSaveDraftStorageKey, loadDraft } from './actions/plugins/auto-save.plugin.js';
@@ -28,11 +28,27 @@ export type { ActionExecutionResult, FormActionConfig, FormActionInput } from '.
 export type { DefaultValuesOf, ValuesOf } from './builder/form-values.js';
 export type {
 	ActionRegistrationConstraint,
+	DerivationRegistrationConstraint,
 	ElementRegistrationConstraint,
+	EngineElementMaps,
 	EngineOutputMaps,
 	RecipeRegistrationConstraint,
 	ValueEntry,
 } from './builder/types.utils.js';
+export { defineDerivation } from './derivations/define-derivation.js';
+export type { SupportedDerivation } from './derivations/support.js';
+export { resolveBoundProps } from './lib/bound-props.js';
+export type { BoundFallback } from './types/bound-fallback.js';
+export type { BoundProps, DerivedReferenceInput, WithBoundElements } from './types/bound-props.js';
+export type { DerivedReference, FormDerivationInput } from './derivations/reference.js';
+export type {
+	DerivationAnswer,
+	DerivationIssue,
+	DerivationIssueType,
+	DerivationRegistration,
+	DeriveContext,
+	DerivedResult,
+} from './derivations/types.js';
 export { constraintHolds } from './constraints/constraint-evaluator.js';
 export { createFormEngine } from './engine/create-form-engine.js';
 export type {
@@ -43,7 +59,6 @@ export type {
 export type { FormActionContextFormState } from './engine/form-action-context.js';
 export type { FormEngine } from './engine/form-engine.js';
 export type { FormEngineRuntime } from './engine/form-engine.js';
-export type { FormConfigSchemaHoist } from './engine/schema-artifacts.js';
 export type { ValidateFormStrictOption, ValidateFormValuesOption } from './engine/form-engine.js';
 export type { FormStepState, StepNavigationMode } from './engine/step-machine.js';
 export type { SubmissionSchema, SubmissionSchemaConfig } from './engine/submission-schema.js';
@@ -64,8 +79,9 @@ export type {
 export { createDebounceScope } from './lib/debounce.js';
 export type { DebounceScope } from './lib/debounce.js';
 export type { DeepReadonly } from './lib/deep-readonly.js';
-export { elementChildrenSchema, getElementChildren } from './lib/element-children.js';
-export type { ElementChildrenInput, ElementChildrenOutput } from './lib/element-children.js';
+export { getElementChildren } from './lib/element-children.js';
+export { elementChildrenSchema } from './schemas/element-children.js';
+export type { ElementChildrenInput, ElementChildrenOutput } from './schemas/element-children.js';
 export {
 	applyFieldOverlay,
 	arrayItemScope,
@@ -115,7 +131,7 @@ export type {
 	FormValidationResult,
 } from './lib/validate-form/issues.js';
 export { FormValidationError } from './lib/validate-form/validation-error.js';
-export type { ActionRegistry, ElementRegistry, RecipeRegistry } from './registries/index.js';
+export type { ActionRegistry, DerivationRegistry, ElementRegistry, RecipeRegistry } from './registries/index.js';
 export { createFormRuntime, defaultNavigate } from './runtime/create-form-runtime.js';
 export { checkStartValues, collectStartValues } from './runtime/start-values.js';
 export type { DroppedDefault, StartValuesCheck, StartValuesConflict } from './runtime/start-values.js';
@@ -224,16 +240,20 @@ export type {
 	ValidationRegistrationConstraint,
 	ValidationRule,
 	ValidationScope,
+	CheckSignal,
 } from './schemas/validation/types.js';
 export { createValidationContext, getValidationRulesForElement, isFieldRequired } from './schemas/validation/utils.js';
 export type { DerivedRule } from './schemas/validation/utils.js';
 export type { ValidationContextInput } from './schemas/validation/utils.js';
+export { createAsyncRuleHandler } from './schemas/validation/async/handler.js';
+export type { AsyncCheckAnswer, AsyncCheckContext, AsyncRuleOptions } from './schemas/validation/async/handler.js';
 export { createDefaultValidationRegistry, createValidationRegistry } from './schemas/validation/validation-registry.js';
 export type {
 	RuleCheck,
 	ValidationRegistry,
 	ValidationRegistryOptions,
 } from './schemas/validation/validation-registry.js';
+export { findChoiceOption, hasSettledOptions, isSameChoice, pickChoiceValues } from './default-elements/choice-rule.js';
 export type { BuilderActionBaseContext, BuilderActionRuntimeContext, FormActionField } from './types/actions.js';
 export { defineInput, defineStatic } from './types/define-element.js';
 export type { ElementRenderProps } from './types/define-element.js';

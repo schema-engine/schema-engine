@@ -1333,9 +1333,16 @@ export function rendererConformance(
 		});
 		test('a config replaced while Next validates keeps the new form on its first step', async () => {
 			const pending: Array<(response: Response) => void> = [];
+			const signals: Array<AbortSignal | null | undefined> = [];
 			vi.stubGlobal(
 				'fetch',
-				vi.fn(() => new Promise<Response>((resolve) => pending.push(resolve))),
+				vi.fn(
+					(_input: unknown, init?: RequestInit) =>
+						new Promise<Response>((resolve) => {
+							signals.push(init?.signal);
+							pending.push(resolve);
+						}),
+				),
 			);
 			const config: FormConfigView = {
 				...wizard(
@@ -1359,17 +1366,8 @@ export function rendererConformance(
 				await userEvent.click(getByRole(host, 'button', { name: 'Next' }));
 				await expect.poll(() => pending.length).toBeGreaterThan(0);
 				await update({ ...config, id: 'conformance-replaced' });
-				let read = 0;
-				for (const resolve of pending.splice(0)) {
-					const response = new Response(JSON.stringify({ valid: true }));
-					const json = response.json.bind(response);
-					response.json = () => {
-						read += 1;
-						return json();
-					};
-					resolve(response);
-				}
-				await expect.poll(() => read).toBeGreaterThan(0);
+				await expect.poll(() => signals.every((signal) => signal?.aborted)).toBe(true);
+				for (const resolve of pending.splice(0)) resolve(new Response(JSON.stringify({ valid: true })));
 				await new Promise((resolve) => setTimeout(resolve, 50));
 				expect(actionIds()).toEqual([]);
 				expect(queryAllByRole(host, 'textbox', { name: 'Second' })).toHaveLength(0);
@@ -1750,6 +1748,7 @@ export function rendererConformance(
 				await expect.poll(() => lastActionContext()?.formData.note).toBe('hi');
 				expect(lastActionContext()?.isValid).toBe(false);
 				expect(lastActionContext()?.metadata.userInteractions).toBeGreaterThan(0);
+				expect(lastActionContext()?.dirty).toEqual({ note: true });
 			});
 			test('a field hidden by a constraint does not make checkValidity fail', async () => {
 				const { host } = await setup({

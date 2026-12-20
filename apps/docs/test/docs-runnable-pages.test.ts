@@ -10,6 +10,8 @@ import * as reactServer from 'react-dom/server';
 import * as v from 'valibot';
 import * as z from 'zod/mini';
 import * as zod from 'zod';
+import * as zodCore from 'zod/v4/core';
+import * as zodLocales from 'zod/v4/locales';
 import * as jsxRuntime from '@ecopages/jsx/jsx-runtime';
 import * as jsxServer from '@ecopages/jsx/server';
 import { readFileSync } from 'node:fs';
@@ -21,7 +23,9 @@ import * as layoutPackage from '@schema-engine/layout';
 import * as formsPackage from '@schema-engine/forms';
 import * as radiantPackage from '@schema-engine/forms-radiant';
 import * as browserPackage from '@schema-engine/forms/browser';
+import * as defaultElements from '@schema-engine/forms/default-elements';
 import * as nodeTimers from 'node:timers/promises';
+import { selectFieldState } from '@schema-engine/forms/state-container';
 
 const packages = {
 	'@schema-engine/actions': actionsPackage,
@@ -30,9 +34,12 @@ const packages = {
 	'@schema-engine/registry/yaml': registryYaml,
 	'@schema-engine/forms': formsPackage,
 	'@schema-engine/forms/browser': browserPackage,
+	'@schema-engine/forms/default-elements': defaultElements,
 	'@schema-engine/forms-radiant': radiantPackage,
 	'@schema-engine/layout': layoutPackage,
 	'zod/mini': z,
+	'zod/v4/core': zodCore,
+	'zod/v4/locales': zodLocales,
 	zod,
 	valibot: v,
 	'@ecopages/jsx/jsx-runtime': jsxRuntime,
@@ -348,6 +355,68 @@ describe('forms/constraints', () => {
 		runtime.container.setValue('orderNumber', '1042');
 		expect(await runtime.submit()).toBe('submitted');
 		expect(submitted).toEqual([{ topic: 'billing' }, { topic: 'order', orderNumber: '1042' }]);
+	});
+});
+
+describe('forms/constraints combinations', () => {
+	const page = 'forms/constraints';
+	const files = titledRunner(['forms/getting-started', page], packages);
+	const { engine } = files.load('engine.ts') as { engine: formsPackage.FormEngine };
+	const { subscription } = files.load('combine-constraints.ts') as {
+		subscription: formsPackage.NormalizedFormConfig;
+	};
+
+	/** The fields of the page's form that are shown and enabled for a plan and a region. */
+	function resolve(plan: string, region: string) {
+		const { container } = formsPackage.createFormRuntime({
+			engine,
+			config: subscription,
+			host: { focus: () => {} },
+		});
+		container.setValue('plan', plan);
+		container.setValue('region', region);
+		const snapshot = container.getSnapshot();
+		const read = (name: string) => selectFieldState(snapshot, name);
+		return {
+			shown: ['promoCode', 'vatNumber', 'legacyNote'].filter((name) => !read(name).hidden),
+			enabled: ['seats', 'onboarding', 'discount'].filter((name) => !read(name).disabled),
+		};
+	}
+
+	test.each([
+		['pro', 'eu', ['promoCode', 'vatNumber', 'legacyNote'], ['onboarding']],
+		['pro', 'us', ['promoCode', 'legacyNote'], []],
+		['free', 'eu', ['promoCode'], ['onboarding']],
+		['free', 'us', ['legacyNote'], []],
+		['team', 'eu', ['promoCode', 'legacyNote'], ['seats', 'onboarding', 'discount']],
+		['team', 'us', ['legacyNote'], ['onboarding', 'discount']],
+		['business', 'eu', ['promoCode', 'legacyNote'], ['onboarding', 'discount']],
+	])('the plan %s in the region %s shows %j and enables %j', (plan, region, shown, enabled) => {
+		expect(resolve(plan, region)).toEqual({ shown, enabled });
+	});
+});
+
+describe('forms/derived-content', () => {
+	const page = 'forms/derived-content';
+	const files = () => titledRunner(page, { ...packages, '@schema-engine/forms': formsPackage });
+
+	test('the chart document validates and its bound prop resolves from a held result', () => {
+		const { quote, engine } = files().load('chart-config.ts') as {
+			quote: formsPackage.NormalizedFormConfig;
+			engine: formsPackage.FormEngine;
+		};
+		const chart = quote.steps[0]!.elements.find((element) => element.$type === 'capital-chart')!;
+		expect(chart).toMatchObject({ data: { $from: 'projection', path: 'series' } });
+		const idle = formsPackage.resolveBoundProps(engine, chart as never, () => ({
+			status: 'idle',
+			reason: 'absent',
+		}));
+		expect(idle).toMatchObject({ derived: { data: { status: 'idle' } } });
+		const ready = formsPackage.resolveBoundProps(engine, chart as never, () => ({
+			status: 'ready',
+			value: { monthlyPension: 1, series: [{ year: 2030, capital: 10 }] },
+		}));
+		expect(ready).toMatchObject({ data: [{ year: 2030, capital: 10 }], derived: { data: { status: 'ready' } } });
 	});
 });
 

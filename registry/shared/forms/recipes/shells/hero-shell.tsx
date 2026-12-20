@@ -10,8 +10,9 @@ import type { FormShellProps } from '@schema-engine/forms-react/primitives';
  * The shell's `appearance` (`size`) is emitted as `data-se-*` attributes and the layout theme's token
  * rules turn it into `--se-space`, which the stylesheet reads. The background image is data, so it stays
  * an inline `background-image` (a relative URL resolves against the page, as in Radiant); the position and
- * size are the stylesheet's. What stays as Tailwind classes is the shadcn theme's colour (`bg-muted`,
- * `bg-card/95`).
+ * size are the stylesheet's, and so are the dark backdrop and the light text on it, which read the same over
+ * an image, a video or nothing, in a light or a dark theme. What stays as Tailwind classes is the colour of
+ * the form card (`bg-card/95`).
  */
 export function HeroShell({ slots, viewConfig }: FormShellProps) {
 	const { appearance, backgroundImage, backgroundVideo, contentWidth } = getSlotConfig(
@@ -22,7 +23,7 @@ export function HeroShell({ slots, viewConfig }: FormShellProps) {
 
 	return (
 		<div
-			className="se-hero-shell bg-muted text-primary-foreground"
+			className="se-hero-shell"
 			style={backgroundImage ? { backgroundImage: `url(${JSON.stringify(backgroundImage)})` } : undefined}
 			{...getAppearanceAttributes(appearance)}
 		>

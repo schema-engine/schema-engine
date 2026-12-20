@@ -247,6 +247,33 @@ describe('the option value helpers of the default-elements entry', () => {
 		expect(accepts(optionList(options), [1, 'b'])).toBe(true);
 		expect(accepts(optionList(options), ['1'])).toBe(false);
 	});
+
+	test('an unknown list of options checks only the type of the value, so no option is refused for being absent', () => {
+		expect(accepts(optionValue(undefined), 'anything')).toBe(true);
+		expect(accepts(optionValue(undefined), 7)).toBe(true);
+		expect(accepts(optionValue(undefined), true)).toBe(false);
+		expect(accepts(optionValue(undefined), ['a'])).toBe(false);
+		expect(accepts(optionValue([]), 'anything')).toBe(false);
+	});
+
+	test('an unknown list of options still wants a list of unique values for several choices', () => {
+		expect(accepts(optionList(undefined), ['a', 1])).toBe(true);
+		expect(accepts(optionList(undefined), [])).toBe(true);
+		expect(accepts(optionList(undefined), ['a', 'a'])).toBe(false);
+		expect(accepts(optionList(undefined), [true])).toBe(false);
+		expect(accepts(optionList(undefined), 'a')).toBe(false);
+		expect(accepts(optionList([]), ['a'])).toBe(false);
+	});
+
+	test('an unknown list writes the type of the value in the JSON Schema and no enum', () => {
+		expect(z.toJSONSchema(optionValue(undefined) as z.ZodMiniType)).toMatchObject({ type: ['string', 'number'] });
+		expect(z.toJSONSchema(optionValue(undefined) as z.ZodMiniType)).not.toHaveProperty('enum');
+		expect(z.toJSONSchema(optionList(undefined) as z.ZodMiniType)).toMatchObject({
+			type: 'array',
+			uniqueItems: true,
+			items: { type: ['string', 'number'] },
+		});
+	});
 });
 
 describe('the options of a choice element', () => {

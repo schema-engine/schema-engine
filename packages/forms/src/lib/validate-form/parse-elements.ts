@@ -4,6 +4,7 @@ import { safeParseTree, type NodeLookup, type ParsedNode, type PartialNode } fro
 import { mergeDerivedRules } from '../../schemas/validation/utils.js';
 import type { BaseValidationRule } from '../../schemas/validation/types.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
+import { authoredElement } from '../bound-default.js';
 import { markNormalizedElementConfig, type NormalizedElementConfig } from '../normalized-form-config.js';
 import {
 	ELEMENT_CHILDREN_KEY,
@@ -21,6 +22,7 @@ import { constraintSchemaIssues } from './constraint-checks.js';
 import type { AnyElementRegistration } from '../../types/registration.js';
 import type { ReadonlyConstraint } from '../../schemas/base-field.js';
 import { ENGINE_KEY_PREFIX, isReservedNameSegment, isRowIndexSegment } from '../reserved-path-keys.js';
+import { supportOf, type DerivationSupport } from '../../derivations/support.js';
 
 /**
  * Holds each rule of an element to its registration, and replaces it with the rule as the registration parses it.
@@ -182,6 +184,7 @@ export function placedFromRetained({ config, path, children }: RetainedElement):
 }
 
 const lookupRegistrations = new WeakMap<AnyElementRegistration, AnyElementRegistration>();
+const bindableLookupRegistrations = new WeakMap<AnyElementRegistration, AnyElementRegistration>();
 
 /**
  * Runs an element's schema on the node without the keys the engine reads itself, and words an unknown key in the
@@ -194,9 +197,14 @@ const lookupRegistrations = new WeakMap<AnyElementRegistration, AnyElementRegist
  *
  * An unknown key is read from Zod's `unrecognized_keys`, on the node or in an object it holds; a strict schema of
  * another library reports its own issue.
+ *
+ * With derivations registered, each `bindable` key also accepts a reference (`widenValidate`), so the schema the engine
+ * parses a document with is wider than the registration's own, which stays the resolved shape.
  */
-function elementSchema(registration: AnyElementRegistration): StandardSchemaV1 {
+function elementSchema(registration: AnyElementRegistration, support: DerivationSupport | undefined): StandardSchemaV1 {
 	const standard = registration.schema['~standard'];
+	const own: StandardSchemaV1['~standard']['validate'] = (value, options) => standard.validate(value, options);
+	const validate = support ? support.widenValidate(registration, own) : own;
 	const engineKeys = registration.childPaths === undefined ? ['appearance', ELEMENT_CHILDREN_KEY] : ['appearance'];
 	const reword = (result: StandardSchemaV1.Result<unknown>): StandardSchemaV1.Result<unknown> =>
 		result.issues ? { issues: unknownElementKeyIssues(result.issues, registration.$type) } : result;
@@ -204,12 +212,13 @@ function elementSchema(registration: AnyElementRegistration): StandardSchemaV1 {
 		'~standard': {
 			version: 1,
 			vendor: standard.vendor,
-			validate: (value, options) => {
+			validate: (node, options) => {
+				const value = typeof node === 'object' && node !== null ? authoredElement(node) : node;
 				const input =
 					typeof value === 'object' && value !== null && engineKeys.some((key) => key in value)
 						? Object.fromEntries(Object.entries(value).filter(([key]) => !engineKeys.includes(key)))
 						: value;
-				const result = standard.validate(input, options);
+				const result = validate(input, options);
 				return result instanceof Promise ? result.then(reword) : reword(result);
 			},
 		},
@@ -222,17 +231,21 @@ function elementSchema(registration: AnyElementRegistration): StandardSchemaV1 {
  *
  * @remarks A wrapped registration is made once per registration, and the lookup carries the registry's `kind` and `hint`.
  */
-function elementTreeLookup(registry: ValidateFormOptions['elements']): NodeLookup<AnyElementRegistration> {
+function elementTreeLookup(
+	registry: ValidateFormOptions['elements'],
+	support: DerivationSupport | undefined,
+): NodeLookup<AnyElementRegistration> {
+	const wrappers = support ? bindableLookupRegistrations : lookupRegistrations;
 	return {
 		kind: registry.kind,
 		hint: registry.hint,
 		get: (type) => {
 			const registration = registry.get(type);
 			if (!registration) return undefined;
-			let wrapped = lookupRegistrations.get(registration);
+			let wrapped = wrappers.get(registration);
 			if (!wrapped) {
-				wrapped = { ...registration, schema: elementSchema(registration) };
-				lookupRegistrations.set(registration, wrapped);
+				wrapped = { ...registration, schema: elementSchema(registration, support) };
+				wrappers.set(registration, wrapped);
 			}
 			return wrapped;
 		},
@@ -398,8 +411,9 @@ export function parseElementNode(
 	checkRule: ValidateFormOptions['checkRule'],
 	path: Path,
 	appearance: AppearanceScope,
+	derivations?: ValidateFormOptions['derivations'],
 ): ParsedElement {
-	const parsed = safeParseTree(elementTreeLookup(elementRegistry), item, { path });
+	const parsed = safeParseTree(elementTreeLookup(elementRegistry, supportOf(derivations)), item, { path });
 	const registryIssues = parsed.success ? [] : fromSchemaIssues(parsed.issues, []);
 	if (!parsed.tree) return { issues: registryIssues };
 	const checked = checkElementNode(parsed.tree, { root: item, rootPath: path, checkRule }, appearance, false);
@@ -419,6 +433,7 @@ export function parseElementList(
 	checkRule: ValidateFormOptions['checkRule'],
 	parentPath: Path,
 	appearance: AppearanceScope,
+	derivations?: ValidateFormOptions['derivations'],
 ): { issues: FormValidationIssue[]; items: FormTaggedConfig[]; retained: RetainedElement[] } {
 	const next: FormTaggedConfig[] = [];
 	const retained: RetainedElement[] = [];
@@ -430,6 +445,7 @@ export function parseElementList(
 			checkRule,
 			childPath(parentPath, index),
 			appearance,
+			derivations,
 		);
 		issues.push(...parsed.issues);
 		if (parsed.retained) retained.push(parsed.retained);
@@ -447,12 +463,13 @@ const declaresValue = (
 export function brandElementTree(
 	config: FormTaggedConfig,
 	elementRegistry: ValidateFormOptions['elements'],
+	support?: DerivationSupport,
 ): NormalizedElementConfig {
 	const children = getElementChildren(config);
 	const next = children
 		? withElementChildren(
 				config,
-				children.map((child) => brandElementTree(child as FormTaggedConfig, elementRegistry)),
+				children.map((child) => brandElementTree(child as FormTaggedConfig, elementRegistry, support)),
 			)
 		: config;
 	const registration = elementRegistry.get(config.$type);
@@ -461,5 +478,6 @@ export function brandElementTree(
 		containerKindOf(registration),
 		declaresValue(registration) && registration.value,
 		declaresValue(registration) && registration.falseIsUnanswered === true,
+		support?.moveBoundDefault,
 	);
 }

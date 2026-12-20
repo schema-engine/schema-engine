@@ -52,3 +52,12 @@ export function PopoverContent({
 	if (!open) return null;
 	return <div {...rest}>{children}</div>;
 }
+
+/**
+ * Only the Radix port imports it.
+ *
+ * @remarks Exported here because a browser-mode mock that stands the Radix `popover` in for this one keeps the export names of this one.
+ */
+export function PopoverAnchor({ children }: { asChild?: boolean; children?: ReactNode }) {
+	return <>{children}</>;
+}

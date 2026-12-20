@@ -3,7 +3,7 @@ import { RuiFieldError } from '@ecopages/radiant-ui/field';
 import { RuiInput } from '@ecopages/radiant-ui/input';
 import { jsx, jsxs } from '@ecopages/jsx/jsx-runtime';
 import { FormField } from '@/elements/form-field';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 
 export const AUTHORED_ERROR = 'Authored error';
@@ -22,5 +22,5 @@ export function createServerErrorsTestEngine(authoredError?: string) {
 				}
 			: registration,
 	);
-	return createRadiantFormEngine({ elements });
+	return createFormEngine({ elements });
 }

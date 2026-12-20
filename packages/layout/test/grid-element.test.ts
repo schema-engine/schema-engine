@@ -52,6 +52,19 @@ describe('gridElement', () => {
 		});
 	});
 
+	test('a placement-only item takes no block margin, at any breakpoint', () => {
+		const grid = {
+			span: 3,
+			marginBlockStart: 'loose',
+			marginBlockEnd: '8px',
+			responsive: { md: { span: 2, marginBlockStart: '48px' } },
+		} as const;
+		expect(gridElement(theme, 'item', { grid, placementOnly: true }).style).toEqual(
+			getGridItemVariables({ span: 3, responsive: { md: { span: 2 } } }),
+		);
+		expect(gridElement(theme, 'item', { grid, placementOnly: false }).style).toEqual(getGridItemVariables(grid));
+	});
+
 	test('an item is the item class, the theme id and the variables of its config', () => {
 		const grid = { span: 3, marginBlockStart: 'loose' } as const;
 		const element = gridElement(theme, 'item', { grid });

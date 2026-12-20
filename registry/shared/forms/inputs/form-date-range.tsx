@@ -1,6 +1,6 @@
 import { DateRangePicker } from '@/components/ui/schema-engine/components/date-range-picker';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
-import { useFormField, combineHandlers } from '@schema-engine/forms-react/hooks';
+import { useFormField } from '@schema-engine/forms-react/hooks';
 import type { DateRangeFieldProps, DateRangeValue } from './form-date-range.types';
 
 function normalizeDateRange(value: unknown): DateRangeValue {
@@ -23,6 +23,7 @@ export function FormDateRange({
 	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
 		useFormField(config, {
 			controlled: true,
+			onChange: propsOnChange,
 			onFocus: propsOnFocus,
 			onBlur: propsOnBlur,
 		});
@@ -50,7 +51,7 @@ export function FormDateRange({
 				max={config.max}
 				numberOfMonths={config.numberOfMonths}
 				presets={config.presets}
-				onChange={combineHandlers(onChange, propsOnChange)}
+				onChange={onChange}
 				autoFocus={config.autoFocus}
 				aria-invalid={error ? true : undefined}
 			/>

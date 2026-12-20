@@ -20,7 +20,7 @@ import {
 	type DependencyIndex,
 } from '../schemas/validation/dependencies.js';
 import { dirtyTree } from './dirty.js';
-import { readHydration } from './hydration.js';
+import { readHydration, readOwned } from './hydration.js';
 import type { FieldArrayCommands } from './field-array.js';
 import {
 	anchorOf,
@@ -34,7 +34,7 @@ import {
 } from './row-ids.js';
 import { refusedKeys, submittedTree, submittedValues, toFormPath, type SubmissionRecord } from './submission.js';
 import { createRunTracker } from './stale-results.js';
-import { buildSubmissionShape } from '../lib/submission-shape.js';
+import { buildSubmissionShape, type SubmissionShape } from '../lib/submission-shape.js';
 import { isPlainObject } from '../lib/is-plain-object.js';
 import { FormPathError } from './path-error.js';
 import {
@@ -56,6 +56,7 @@ import {
 } from './state-tree.js';
 import {
 	FORM_ROOT,
+	type BoundValueSchemas,
 	type FormFieldEvent,
 	type FormFieldSource,
 	type FormStateContainer,
@@ -146,6 +147,8 @@ interface State {
 	readonly exclusionVersion: number;
 	/** Resets so far. */
 	readonly generation: number;
+	/** The paths of the fields a write from outside has taken over from their bound defaults. */
+	readonly owned: readonly string[] | undefined;
 }
 
 /** A row while an operation rebuilds an array: where it was, and what it is now. */
@@ -385,6 +388,79 @@ function withFact(
 	return fact === known ? tree : setSelfAt(tree, path, fact, arrayIn(values));
 }
 
+/** What a host set no longer describes the value at `path`, or the paths around it, once it changed. */
+function dropHostErrors(server: Tree<ServerEntry>, path: string, includeBelow: boolean): Tree<ServerEntry> {
+	const around = clearAround(server, path);
+	return includeBelow ? clearAt(around, path) : clearSelfAt(around, path);
+}
+
+/** A path a change wrote, `exact` when it gave a list new rows: its own rules are checked and the rows are left alone. */
+interface ChangedPath {
+	readonly path: string;
+	readonly exact?: boolean;
+}
+
+/** `work`, or `undefined` as soon as `signal` aborts, whatever `work` answers or throws afterwards. */
+function unlessAborted<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T | undefined> {
+	if (!signal) return work;
+	return new Promise((resolve, reject) => {
+		const abort = (): void => resolve(undefined);
+		signal.addEventListener('abort', abort);
+		if (signal.aborted) abort();
+		work.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
+	});
+}
+
+/** What keeps the bound defaults of a form, which the derivations of its runtime give a container with {@link ContainerInternals.bind}. */
+export interface ContainerDefaultHooks {
+	/** Called after each commit that changed the values, the defaults, what takes part or whose a field is. */
+	follow(): void;
+	/**
+	 * Called by a reset, before it commits, with the values and the fields to keep as the user's it was given; answers the
+	 * `owned` the reset commits.
+	 */
+	reset(
+		values: Readonly<Record<string, unknown>> | undefined,
+		owned: readonly string[] | undefined,
+	): readonly string[] | undefined;
+	/**
+	 * What an explicit check of `names` waits for before it reads the values, or `undefined` to read them at once. The wait
+	 * is given up when `signal` aborts.
+	 */
+	settle(names: readonly string[] | undefined, exact: boolean, signal?: AbortSignal): Promise<unknown> | undefined;
+	/**
+	 * The fields taken over once a write from outside the form, told before it is committed, is in. A field `said` names
+	 * is taken over or not as it says.
+	 */
+	written(
+		previousValues: NullMap,
+		values: NullMap,
+		said?: ReadonlyMap<string, boolean>,
+	): readonly string[] | undefined;
+}
+
+/** What the runtime reads and writes of a container it made with {@link createRuntimeContainer}, besides its public commands. */
+export interface ContainerInternals {
+	/** Checks `paths` again, which the runtime asks when their bound options change. */
+	recheck(paths: readonly string[]): Promise<unknown>;
+	/** Aborts the signal of every check in flight, which the runtime asks when it unmounts; checks that start later are not aborted. */
+	abortChecks(): void;
+	/** Runs `hooks`, at once and as long as the container lives, and takes what they write as the server snapshot. */
+	bind(hooks: ContainerDefaultHooks): void;
+	state(): {
+		readonly values: NullMap;
+		readonly defaults: NullMap;
+		readonly dirty: Tree<true>;
+		readonly owned: readonly string[] | undefined;
+	};
+	/** Writes a value and replaces the defaults in one commit, with no validation; `undefined` when the value was already there. */
+	write(path: string, value: unknown, defaults: NullMap): NullMap | undefined;
+	/** What follows a write of the form's own: the open visit starts over, and what was checked is checked again. */
+	moved(path: string, previousValues: NullMap): void;
+	commit(change: { readonly defaults?: NullMap; readonly owned?: readonly string[] | undefined }): void;
+	batch<T>(work: () => T): T;
+}
+
 /**
  * Creates the engine's reference {@link FormStateContainer}: framework-free, with the engine's validation.
  *
@@ -401,11 +477,66 @@ function withFact(
  * row id, not by index, and is applied only while the scope it covered is current.
  */
 export function createFormStateContainer(options: FormStateContainerOptions): FormStateContainer {
+	return createRuntimeContainer(options).container;
+}
+
+/** The reason a runtime gives when it aborts the checks of a container as it unmounts, so they end at once and are not run again. */
+const UNMOUNTED = 'unmounted';
+
+/** The container of a runtime, whose checks give up what they wait for when the signal of the command that asked aborts. */
+export interface RuntimeContainer extends FormStateContainer {
+	write: NonNullable<FormStateContainer['write']>;
+	validate(paths?: readonly string[], signal?: AbortSignal): Promise<FormValidateResult>;
+	submit(options?: FormSubmitOptions, signal?: AbortSignal): Promise<FormSubmitResult>;
+}
+
+/** What a runtime builds its container from: the public options and the `owned` list of a stored record. */
+export interface RuntimeContainerOptions extends FormStateContainerOptions {
+	/**
+	 * The fields with a bound default that start as the user's, as the `owned` of a snapshot lists them.
+	 *
+	 * @remarks Not an option of {@link createFormStateContainer}, which has no bound defaults to filter it by: the runtime
+	 * checks it and passes it only when its form has them. A snapshot with its own `owned` wins.
+	 */
+	readonly owned?: readonly string[];
+}
+
+/**
+ * {@link createFormStateContainer}, with what the runtime that makes the container reads and writes of it.
+ *
+ * @param bound - The derivations the form's elements bind props to, so a field whose options come from one is checked
+ * against the list it holds. Without it an element reads its bound keys as `undefined`, which is what the form's
+ * submission schema does.
+ */
+export function createRuntimeContainer(
+	options: RuntimeContainerOptions,
+	bound?: BoundValueSchemas,
+): {
+	readonly container: RuntimeContainer;
+	readonly internals: ContainerInternals;
+} {
 	const { config, registry } = options;
 	const { validationMode, reValidateMode } = config;
 	const elements = config.steps.flatMap((step) => step.elements);
 	const tracker = createRunTracker();
 	const debounceScope = createDebounceScope();
+	/** The signal of the recorded checks in flight: a reset or an unmount aborts it, and the checks that start after get a new one. */
+	let checks = new AbortController();
+	/** The same for a check that records nothing, which a reset leaves alone: only an unmount aborts it. */
+	let silentChecks = new AbortController();
+	/** What ends the latest recorded check of each field, so that a newer check of it overtakes the older one. */
+	const fieldChecks = new Map<string, AbortController>();
+	function abortChecks(reason?: typeof UNMOUNTED): void {
+		const ending = checks;
+		checks = new AbortController();
+		fieldChecks.clear();
+		ending.abort(reason);
+		if (reason === UNMOUNTED) {
+			const silent = silentChecks;
+			silentChecks = new AbortController();
+			silent.abort(reason);
+		}
+	}
 	const listeners = new Set<() => void>();
 	const fieldListeners = new Set<(event: FormFieldEvent) => void>();
 	const participates = hasParticipationRules(config.steps);
@@ -475,6 +606,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		excluded: initialParticipation.excluded,
 		exclusionVersion: 0,
 		generation: 0,
+		owned: hydrated?.owned ?? options.owned,
 	};
 
 	const declaredFor = new WeakMap<NullMap, ReadonlySet<string>>();
@@ -593,6 +725,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			isValid: Object.keys(derived.errors).length === 0,
 			generation: current.generation,
 			participation: publicParticipation(current.participation),
+			...(current.owned && { owned: current.owned }),
 		});
 	}
 
@@ -601,6 +734,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 
 	let batchDepth = 0;
 	let notifyAfterBatch = false;
+	let defaultHooks: ContainerDefaultHooks | undefined;
 
 	function notify(): void {
 		dispatch(() => {
@@ -644,8 +778,30 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		);
 	}
 
-	/** Applies one update atomically and notifies, only when something observable changed. */
+	/**
+	 * Applies one update atomically and notifies, only when something observable changed.
+	 *
+	 * @remarks With bound defaults, what an update makes of them is part of the same notification.
+	 */
 	function commit(change: Partial<State>): void {
+		const hooks = defaultHooks;
+		if (!hooks) return apply(change);
+		batch(() => {
+			const { values, defaults, participation, generation, owned } = state;
+			apply(change);
+			if (
+				state.values !== values ||
+				state.defaults !== defaults ||
+				state.participation !== participation ||
+				state.generation !== generation ||
+				state.owned !== owned
+			) {
+				hooks.follow();
+			}
+		});
+	}
+
+	function apply(change: Partial<State>): void {
 		const previous = state;
 		let next: State = { ...previous, ...change };
 		let reeligible: string[] = [];
@@ -678,9 +834,11 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		}
 		state = next;
 		const nextSnapshot = toSnapshot(next);
-		const changed = (Object.keys(nextSnapshot) as Array<keyof FormStateSnapshot>).some(
-			(key) => nextSnapshot[key] !== snapshot[key],
-		);
+		const changed =
+			nextSnapshot.owned !== snapshot.owned ||
+			(Object.keys(nextSnapshot) as Array<keyof FormStateSnapshot>).some(
+				(key) => nextSnapshot[key] !== snapshot[key],
+			);
 		if (changed) {
 			snapshot = nextSnapshot;
 			if (batchDepth > 0) notifyAfterBatch = true;
@@ -710,10 +868,14 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		readonly exact?: boolean;
 		/** Run once more over the same rows when the result was overtaken; a second overtaking is `'overtaken'`. */
 		readonly retry?: boolean;
+		/** Gives up what the check waits for when it aborts. */
+		readonly signal?: AbortSignal;
 		/** Reject, rather than only record, when a rule could not run. */
 		readonly reject?: boolean;
 		/** The submission this check validates: it keeps the values of the run that decided it, passed or invalid, so a strict submission refuses the keys of the values it validated. */
 		readonly submission?: SubmissionRecord;
+		/** Waits for the derivations that write a checked field before it reads the values. */
+		readonly settle?: boolean;
 	}
 
 	/** Runs a check nobody awaits: an automatic one, which logs a rule that could not run and never rejects for it. */
@@ -738,11 +900,33 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	 * path reads changed, or a check that started later asked for the path. A reset drops the whole result,
 	 * nothing is run again, and the call is `'overtaken'`. When the scope was overtaken otherwise, an
 	 * explicit check runs once more over the same rows, wherever they are by then, and is `'overtaken'` when
-	 * that one is overtaken too or a row it was asked about is gone. A silent check is never overtaken: it
+	 * that one is overtaken too or a row it was asked about is gone. A silent check is never overtaken by a reset: it
 	 * answers for the state it started from.
+	 *
+	 * A check that waits for derived defaults waits until no derivation it needs is running, since what it waited for may
+	 * have been asked again by the time it resumes, and is `'overtaken'` when a reset came or `mode.signal` aborted
+	 * meanwhile. A check whose signal aborts ends at once: it releases its `validating` marks, records nothing, whatever its
+	 * rules answer afterwards, and is not run again.
+	 *
+	 * The rules of a field are given a signal that aborts when the check is overtaken (a recorded check of the same field
+	 * started later), when the form is reset (not for a silent check), when the runtime unmounts and when `mode.signal` aborts, so a request a
+	 * rule made through its `fetch` ends with it. An unmount ends the check like an abort of `mode.signal`; a reset leaves a recorded check to the tracker, which drops the result.
 	 */
 	async function runValidation(names: readonly string[] | undefined, mode: ValidationMode): Promise<Outcome> {
 		if (names?.length === 0) return 'passed';
+		const root = mode.record ? checks.signal : silentChecks.signal;
+		if (mode.settle) {
+			const { generation } = state;
+			const waiting = () => defaultHooks?.settle(names, mode.exact === true, mode.signal);
+			for (let settling = waiting(); settling; settling = waiting()) {
+				const settled = await settling.then(
+					() => true,
+					() => false,
+				);
+				if (!settled || state.generation !== generation) return 'overtaken';
+			}
+			if (root.reason === UNMOUNTED) return 'overtaken';
+		}
 		const start = {
 			values: state.values,
 			ids: state.ids,
@@ -754,6 +938,14 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			exclusionVersion: state.exclusionVersion,
 		};
 		const startIndex = mode.record ? dependencyIndex() : undefined;
+		const used = new Map<string, { readonly element: object; readonly schema: unknown }>();
+		const judged: Pick<BoundValueSchemas, 'settled'> | undefined = bound && {
+			async settled(element, path) {
+				const schema = await bound.settled(element, path, mode.signal);
+				if (schema) used.set(path, { element, schema });
+				return schema;
+			},
+		};
 		const startValues = toPlain(start.values) as Record<string, unknown>;
 		const plan = planFormValidation({
 			steps: config.steps,
@@ -763,10 +955,23 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			participation: start.participation,
 		});
 		const planned = [...new Set(plan.fields.map(({ fieldPath }) => fieldPath))];
+		/** Joins `root` and `mode.signal` on first use: a check no rule gives a signal to never joins any. */
+		let joined: AbortSignal | undefined;
+		const checkSignal = (): AbortSignal => (joined ??= mode.signal ? AbortSignal.any([root, mode.signal]) : root);
+		const owned = new Map<string, AbortController>();
+		if (mode.record) {
+			for (const path of planned) {
+				fieldChecks.get(path)?.abort();
+				const own = new AbortController();
+				fieldChecks.set(path, own);
+				owned.set(path, own);
+			}
+		}
 		const run = mode.record
 			? tracker.start(
 					names?.map((name) => anchorOf(start.ids, name)),
 					mode.exact === true,
+					mode.signal,
 				)
 			: undefined;
 		if (run) {
@@ -787,15 +992,28 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			tracker.finish(run);
 			commit({ ...extra, validating });
 		};
-		let outcome: Awaited<ReturnType<typeof runValidationPlan>>;
+		let outcome: Awaited<ReturnType<typeof runValidationPlan>> | undefined;
 		try {
-			outcome = await runValidationPlan(plan, {
-				registry,
-				debounceScope: mode.record ? debounceScope : createDebounceScope(),
-			});
+			outcome = await unlessAborted(
+				runValidationPlan(plan, {
+					registry,
+					debounceScope: mode.record ? debounceScope : createDebounceScope(),
+					bound: judged,
+					signal: checkSignal,
+					signalFor: (path) => {
+						const own = owned.get(path);
+						return own ? () => AbortSignal.any([checkSignal(), own.signal]) : checkSignal;
+					},
+				}),
+				mode.signal,
+			);
 		} catch (error) {
 			finish();
 			throw error;
+		}
+		if (!outcome || mode.signal?.aborted || root.reason === UNMOUNTED) {
+			finish();
+			return 'overtaken';
 		}
 		const inScope = (path: string): boolean =>
 			!names || (mode.exact ? names.includes(path) : names.some((name) => isWithin(path, name)));
@@ -821,6 +1039,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			}
 		}
 		const unchecked = new Set(outcome.superseded);
+		const notRead = new Set(outcome.skipped);
 
 		if (!run || !startIndex) {
 			if (failure && mode.reject) throw failure;
@@ -862,7 +1081,24 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 						(isStructural(readAt(start.values, above)) && !isStructural(readAt(state.values, current)))
 					);
 				});
+		/**
+		 * Whether the check's list for the field is not the one it has now.
+		 *
+		 * @remarks
+		 * A `bound.now` that throws for the list the field has now counts as moved: it runs where nothing clears the marks of
+		 * the check, and the check that follows runs it inside its plan, which fails that one as a rule that cannot run.
+		 */
+		const listMoved = (path: string, current: string): boolean => {
+			const before = used.get(path);
+			if (!before) return false;
+			try {
+				return bound!.now(before.element, current) !== before.schema;
+			} catch {
+				return true;
+			}
+		};
 		const outrun = (path: string, current: string): boolean =>
+			listMoved(path, current) ||
 			lostContainer(path) ||
 			movedSince(path) ||
 			tracker.superseded(run, current, (anchor) => resolveAnchor(anchor, state.ids)) ||
@@ -914,7 +1150,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		let validation = state.validation;
 		let validated = state.validated;
 		for (const { path, current } of decided) {
-			if (current === undefined || excludedNow(current) || unchecked.has(path)) continue;
+			if (current === undefined || excludedNow(current) || unchecked.has(path) || notRead.has(path)) continue;
 			if (stale(path, current)) continue;
 			const entry = found[path] as PathFindings | undefined;
 			validation = setSelfAt(
@@ -935,6 +1171,12 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 				: setSelfAt(failed, '', true, isArrayNow);
 		}
 		finish({ validation, validated, failed });
+		if (run) {
+			const moved = decided.flatMap(({ path, current }) =>
+				current !== undefined && listMoved(path, current) ? [current] : [],
+			);
+			recheck(moved).catch(() => logger.error('Checking a field again after its options changed failed.'));
+		}
 		if (overtaken) return 'overtaken';
 		if (failure && mode.reject) throw failure;
 		const scopeNow = names?.flatMap((name) => now(name) ?? []);
@@ -947,6 +1189,20 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 			mode.submission.excluded = start.excluded;
 		}
 		return passed ? 'passed' : 'invalid';
+	}
+
+	/**
+	 * Checks `paths` again, as the form does on its own for a field whose bound options changed.
+	 *
+	 * @remarks
+	 * A path a check is running for is left to that check, which would otherwise be overtaken: it judges by the list it
+	 * waits for, or finds at its end that the list it used was replaced and has it checked then.
+	 */
+	function recheck(paths: readonly string[]): Promise<unknown> {
+		return runValidation(
+			paths.filter((path) => !selfAt(state.validating, path)),
+			{ record: true, markFailed: false, reject: true },
+		);
 	}
 
 	let cachedIndex: { ids: State['ids']; shape: string; index: DependencyIndex } | undefined;
@@ -990,23 +1246,24 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	 * Validates what a change calls for, without waiting for it.
 	 *
 	 * @remarks
-	 * The changed path is validated with its descendants, or alone when `exact`: a row operation
+	 * A changed path is validated with its descendants, or alone when `exact`: a row operation
 	 * validates the array's own rules and leaves the rows, which the user has not reached, to their dependents.
 	 * A rule that could not run is logged by the check itself; what can still reject is a bug in the
 	 * validation, which is logged too.
 	 */
 	function afterChange(
 		previousValues: NullMap,
-		changedPath: string,
-		exact: boolean,
+		changes: readonly ChangedPath[],
 		events: { readonly change: boolean; readonly blur: boolean } = { change: true, blur: false },
 	): void {
 		const names = new Set(dependentsOfChange(previousValues));
-		const selves = validatedByChange(changedPath, events);
-		if (!exact) for (const path of selves) names.add(path);
+		const alone = new Set<string>();
+		for (const { path, exact } of changes) {
+			for (const self of validatedByChange(path, events)) (exact ? alone : names).add(self);
+		}
 		const quiet = { record: true, markFailed: false } as const;
 		if (names.size > 0) validateQuietly([...names], quiet);
-		if (exact && selves.length > 0) validateQuietly(selves, { ...quiet, exact });
+		if (alone.size > 0) validateQuietly([...alone], { ...quiet, exact: true });
 	}
 
 	/**
@@ -1029,20 +1286,18 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		return [...marked].filter(validates);
 	}
 
-	/** What a host set no longer describes the value at `path`, or the paths around it, once it changed. */
-	function dropHostErrors(path: string, includeBelow: boolean): Tree<ServerEntry> {
-		const around = clearAround(state.server, path);
-		return includeBelow ? clearAt(around, path) : clearSelfAt(around, path);
-	}
-
 	/**
-	 * Rejects a path `setValue`, `blur` or `focus` may not write.
+	 * Rejects a path `setValue`, `write`, `blur` or `focus` may not write.
 	 *
 	 * @remarks A path must name rows its arrays have: rows are made with `fieldArray`, so a write cannot leave holes or rows without an id.
 	 */
-	function assertWritable(command: 'setValue' | 'blur' | 'focus', path: string): void {
+	function assertWritable(
+		command: 'setValue' | 'write' | 'blur' | 'focus',
+		path: string,
+		values = state.values,
+	): void {
 		assertFieldPath(path, command);
-		const missing = missingRow(path, state.values);
+		const missing = missingRow(path, values);
 		if (missing) {
 			throw new FormPathError(
 				path,
@@ -1067,34 +1322,98 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 	function writeChange(path: string, value: unknown): void {
 		batch(() => {
 			const previousValues = write(path, value);
-			if (previousValues) afterChange(previousValues, path, false);
+			if (previousValues) afterChange(previousValues, [{ path }]);
 		});
 	}
+
+	/** What a write changes in a state: its values, and what every state tree holds of them. */
+	type Change = Partial<State> & Pick<State, 'values'>;
+
+	/** What replacing the branch at `path` of `from` changes, or `undefined` when it already holds the value. */
+	function branchChange(from: State, path: string, value: unknown): Change | undefined {
+		const branch = reconcile(readAt(from.values, path), toInternal(value));
+		const values = setIn(from.values, path, branch);
+		if (values === from.values) return undefined;
+		const root = path.split('.')[0];
+		return {
+			values,
+			ids: replaceIdsAt(from.ids, root, syncIds(idsAt(from.ids, root), readAt(values, root), mintId)),
+			server: dropHostErrors(from.server, path, true),
+			validation: conformAt(from.validation, path, branch),
+			native: stable(from.native, conformAt(from.native, path, branch)),
+			touched: conformAt(from.touched, path, branch),
+			failed: conformAt(from.failed, path, branch),
+			validated: conformAt(from.validated, path, branch),
+			validating: conformAt(from.validating, path, branch),
+		};
+	}
+
+	/**
+	 * What giving the list at `path` of `from` the `rows` changes: one splice, applied to the values and to every state tree.
+	 *
+	 * @remarks
+	 * Each state tree has one element per row, so a row's errors, native facts, touched marks, checks and
+	 * pending marks are carried by moving the element; a row the operation adds has none.
+	 */
+	function rowsChange(from: State, path: string, rows: readonly RowEntry[]): Change {
+		const order = rows.map((row) => row.from);
+		const values = setIn(
+			from.values,
+			path,
+			reconcile(
+				readAt(from.values, path),
+				rows.map((row) => row.value),
+			),
+		);
+		const root = path.split('.')[0];
+		const placed = replaceIdsAt(
+			from.ids,
+			path,
+			rows.map((row) => row.node),
+		);
+		return {
+			values,
+			ids: replaceIdsAt(placed, root, syncIds(idsAt(placed, root), readAt(values, root), mintId)),
+			server: reorderAt(dropHostErrors(from.server, path, false), path, order),
+			validation: reorderAt(from.validation, path, order),
+			native: reorderAt(from.native, path, order),
+			touched: reorderAt(from.touched, path, order),
+			failed: reorderAt(from.failed, path, order),
+			validated: reorderAt(from.validated, path, order),
+			validating: reorderAt(from.validating, path, order),
+		};
+	}
+
+	/** Whose the fields are once `values` come from outside the form, in place of `previousValues`, `said` naming some. */
+	const takenOver = (
+		previousValues: NullMap,
+		values: NullMap,
+		said?: ReadonlyMap<string, boolean>,
+	): Partial<State> => (defaultHooks ? { owned: defaultHooks.written(previousValues, values, said) } : {});
 
 	/**
 	 * Replaces the branch at a path already checked, `''` being the whole tree, and returns the values it replaced.
 	 *
-	 * @remarks Returns `undefined`, and commits nothing, when the branch already holds the value. A write that removes the row of the open visit, or of a queued command, ends it with no commit, as a row operation does.
+	 * @remarks Returns `undefined`, and commits nothing, when the branch already holds the value. A write that removes the row of the open visit, or of a queued command, ends it with no commit, as a row operation does. A write with no `defaults` is one from outside the form.
 	 */
-	function write(path: string, value: unknown): NullMap | undefined {
+	function write(path: string, value: unknown, defaults?: NullMap): NullMap | undefined {
 		const previousValues = state.values;
-		const branch = reconcile(readAt(previousValues, path), toInternal(value));
-		const values = setIn(previousValues, path, branch);
-		if (values === previousValues) return undefined;
-		const root = path.split('.')[0];
-		commit({
-			values,
-			ids: replaceIdsAt(state.ids, root, syncIds(idsAt(state.ids, root), readAt(values, root), mintId)),
-			server: dropHostErrors(path, true),
-			validation: conformAt(state.validation, path, branch),
-			native: stable(state.native, conformAt(state.native, path, branch)),
-			touched: conformAt(state.touched, path, branch),
-			failed: conformAt(state.failed, path, branch),
-			validated: conformAt(state.validated, path, branch),
-			validating: conformAt(state.validating, path, branch),
-		});
+		const change = branchChange(state, path, value);
+		if (!change) return undefined;
+		commit({ ...change, ...(defaults ? { defaults } : takenOver(previousValues, change.values)) });
 		dropMissingRows();
 		return previousValues;
+	}
+
+	/** Whether the config makes `path` a list, whose array a write gives it as new rows. */
+	function isList(path: string): boolean {
+		let shape: SubmissionShape | undefined = submissionShape;
+		for (const segment of path.split('.')) {
+			if (shape?.kind === 'array') shape = shape.row;
+			else if (shape?.kind === 'object' && Object.hasOwn(shape.fields, segment)) shape = shape.fields[segment];
+			else return false;
+		}
+		return shape?.kind === 'array';
 	}
 
 	/**
@@ -1232,7 +1551,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		const events = visit?.path === path ? endVisit() : [];
 		batch(() => {
 			commit({ touched: markAt(state.touched, path, isArrayNow) });
-			afterChange(state.values, path, false, { change: false, blur: true });
+			afterChange(state.values, [{ path }], { change: false, blur: true });
 		});
 		return events;
 	}
@@ -1276,44 +1595,17 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		}));
 	}
 
-	/**
-	 * Writes the rows an operation produced: one splice, applied to the values and to every state tree.
-	 *
-	 * @remarks
-	 * Each state tree has one element per row, so a row's errors, native facts, touched marks, checks and
-	 * pending marks are carried by moving the element; a row the operation adds has none.
-	 */
+	/** Writes the rows an operation produced. */
 	function commitRows(path: string, rows: readonly RowEntry[]): void {
 		const previousValues = state.values;
-		const order = rows.map((row) => row.from);
-		const values = setIn(
-			previousValues,
-			path,
-			reconcile(
-				readAt(previousValues, path),
-				rows.map((row) => row.value),
-			),
-		);
-		const root = path.split('.')[0];
-		const placed = replaceIdsAt(
-			state.ids,
-			path,
-			rows.map((row) => row.node),
-		);
+		const change = rowsChange(state, path, rows);
 		batch(() => {
-			commit({
-				values,
-				ids: replaceIdsAt(placed, root, syncIds(idsAt(placed, root), readAt(values, root), mintId)),
-				server: reorderAt(dropHostErrors(path, false), path, order),
-				validation: reorderAt(state.validation, path, order),
-				native: reorderAt(state.native, path, order),
-				touched: reorderAt(state.touched, path, order),
-				failed: reorderAt(state.failed, path, order),
-				validated: reorderAt(state.validated, path, order),
-				validating: reorderAt(state.validating, path, order),
-			});
-			afterChange(previousValues, path, true);
-			followVisit(path, order);
+			commit({ ...takenOver(previousValues, change.values), ...change });
+			afterChange(previousValues, [{ path, exact: true }]);
+			followVisit(
+				path,
+				rows.map((row) => row.from),
+			);
 		});
 	}
 
@@ -1476,7 +1768,24 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		epoch: tracker.epoch(),
 	});
 
-	async function submit({ strict = false, values }: FormSubmitOptions = {}): Promise<FormSubmitResult> {
+	const validate = async (
+		paths: readonly string[] | undefined,
+		signal?: AbortSignal,
+	): Promise<FormValidateResult> => ({
+		outcome: await runValidation(paths, {
+			record: true,
+			markFailed: true,
+			retry: true,
+			reject: true,
+			settle: true,
+			signal,
+		}),
+	});
+
+	async function submit(
+		{ strict = false, values }: FormSubmitOptions = {},
+		signal?: AbortSignal,
+	): Promise<FormSubmitResult> {
 		const reserved = values === undefined ? [] : refusedOnWrite('submit', values);
 		let record = captureSubmission();
 		const outcome = await batch(() => {
@@ -1492,6 +1801,8 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 				retry: values === undefined,
 				reject: true,
 				submission: record,
+				settle: true,
+				signal,
 			});
 		});
 		if (latestSubmission !== record || outcome === 'overtaken') return { outcome: 'overtaken' };
@@ -1516,7 +1827,7 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		serverSnapshot = snapshot;
 	}
 
-	return {
+	const container: RuntimeContainer = {
 		subscribe(listener) {
 			listeners.add(listener);
 			return () => {
@@ -1534,14 +1845,42 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 		},
 		setValue,
 		setValues,
+		write(items) {
+			const previousValues = state.values;
+			let draft = state;
+			let change: Partial<State> = {};
+			const changed: ChangedPath[] = [];
+			const replaced: { readonly path: string; readonly order: ReadonlyArray<number | undefined> }[] = [];
+			const said = new Map<string, boolean>();
+			for (const { path, value, owned } of items) {
+				assertWritable('write', path, draft.values);
+				if (owned !== undefined) said.set(path, owned);
+				const rows = Array.isArray(value) && isList(path) ? value.map(fresh) : undefined;
+				const next = rows ? rowsChange(draft, path, rows) : branchChange(draft, path, value);
+				if (!next) continue;
+				draft = { ...draft, ...next };
+				change = { ...change, ...next };
+				changed.push({ path, exact: rows !== undefined });
+				if (rows) replaced.push({ path, order: rows.map((row) => row.from) });
+			}
+			batch(() => {
+				commit({ ...change, ...takenOver(previousValues, draft.values, said) });
+				dropMissingRows();
+				if (draft.values !== previousValues) afterChange(previousValues, changed);
+				for (const { path, order } of replaced) followVisit(path, order);
+			});
+		},
 		focus,
 		blur,
 		getFocusedPath: () => visit?.path,
 		reportNative,
-		reset(values) {
+		reset(values, resetOptions) {
 			const defaults = values ? toInternalRecord(values) : state.defaults;
+			const owned = readOwned(resetOptions?.owned);
 			tracker.reset();
+			abortChecks();
 			latestSubmission = undefined;
+			const kept = defaultHooks?.reset(values, owned);
 			batch(() => {
 				commit({
 					values: defaults,
@@ -1555,17 +1894,38 @@ export function createFormStateContainer(options: FormStateContainerOptions): Fo
 					validating: undefined,
 					ids: syncIds(undefined, defaults, mintId),
 					generation: state.generation + 1,
+					owned: kept,
 				});
 				dropMissingRows();
 				rebaseVisit();
 			});
 		},
-		validate: async (paths) => ({
-			outcome: await runValidation(paths, { record: true, markFailed: true, retry: true, reject: true }),
-		}),
+		validate,
 		checkValidity: async (paths) =>
-			(await runValidation(paths, { record: false, markFailed: false, reject: true })) === 'passed',
+			(await runValidation(paths, { record: false, markFailed: false, reject: true, settle: true })) === 'passed',
 		submit,
 		fieldArray,
 	};
+	const internals: ContainerInternals = {
+		recheck,
+		abortChecks: () => abortChecks(UNMOUNTED),
+		bind(hooks) {
+			defaultHooks = hooks;
+			hooks.follow();
+			serverSnapshot = snapshot;
+		},
+		state: () => state,
+		write,
+		moved(path, previousValues) {
+			if (visit && isWithin(visit.path, path)) rebaseVisit();
+			const names = dependentsOfChange(previousValues);
+			if (hasMarkAround(state.validated, path) || hasMarkAround(state.validating, path) || isFailed(path)) {
+				names.push(path);
+			}
+			if (names.length > 0) validateQuietly(names, { record: true, markFailed: false });
+		},
+		commit,
+		batch,
+	};
+	return { container, internals };
 }

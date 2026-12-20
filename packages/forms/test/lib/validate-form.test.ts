@@ -8,11 +8,12 @@ import { defineRecipeSpec } from '@/recipes/define-recipe-spec';
 import { cardSpec, sidebarWizardSpec, wizardSpec } from '@/recipes/built-in-specs';
 import { defineInput } from '@/types';
 import { ElementGridConfigSchema } from '@schema-engine/layout';
-import { elementChildrenSchema } from '@/lib/element-children';
+import { elementChildrenSchema } from '@/schemas/element-children';
 import { logger } from '@/lib/logger';
 import { anyValue } from '../lib/any-value';
 import { FieldSetContract, InputElementContract } from '@/default-elements';
 import { collectStartValues, createFormRuntime } from '@/runtime';
+import { describeRecipe } from '@/json-schema';
 
 const cardRecipe = defineFormRecipe(
 	defineRecipeSpec({
@@ -340,7 +341,14 @@ describe('validateFormConfig', () => {
 			expect(warn).toHaveBeenCalledTimes(1);
 			engine.validateForm({ ...twoStepForm, id: 'another' });
 			expect(warn).toHaveBeenCalledTimes(2);
-			expect(warn.mock.calls[0]?.map(String).join(' ')).toMatch(/no 'bare-controls' recipe is registered/i);
+			const message = warn.mock.calls[0]?.map(String).join(' ') ?? '';
+			expect(message).toMatch(/no 'bare-controls' recipe is registered/i);
+			expect(message).toContain(
+				`Register the 'bare-controls' recipe with createFormEngine({ recipes: [...] }), or set an explicit view.$type.`,
+			);
+			expect(message).toContain(
+				`A renderer that owns navigation binds it with its own render: defineFormRecipe(bareControlsSpec, render), from @schema-engine/forms/recipes and @schema-engine/forms/recipes/built-in.`,
+			);
 		} finally {
 			warn.mockRestore();
 		}
@@ -479,7 +487,7 @@ describe('validateFormConfig', () => {
 
 	test('describeRecipe emits viewSchema from the recipe schema', () => {
 		const engine = createEngine();
-		const descriptor = engine.describeRecipe('card');
+		const descriptor = describeRecipe(engine, 'card');
 
 		expect(descriptor.$type).toBe('card');
 		expect(descriptor.kind).toBe('single-step');

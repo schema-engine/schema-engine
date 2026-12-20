@@ -7,9 +7,11 @@ import {
 } from '../lib/path-values.js';
 import { getElementName, listTemplatePaths, walkNamedElements } from '../lib/field-scope.js';
 import { frozenCopy } from '../lib/frozen-copy.js';
-import { countsFalseAsUnanswered, elementValueSchema } from '../lib/normalized-form-config.js';
+import { countsFalseAsUnanswered, elementValueSchema, getElementContainerKind } from '../lib/normalized-form-config.js';
 import { isPlainObject } from '../lib/is-plain-object.js';
-import { isUnset } from './submission-schema.js';
+import { choiceListCeiling } from '../lib/choice-list-ceiling.js';
+import { MAX_LIST_ISSUES, boundsOf, isUnset } from './submission-schema.js';
+import type { BoundValueSchemas } from '../state-container/types.js';
 import type { ReadonlyConstraint } from '../schemas/base-field.js';
 import {
 	createValidationContext,
@@ -17,10 +19,15 @@ import {
 	getValidationRulesForElement,
 	isFieldRequired,
 } from '../schemas/validation/utils.js';
-import type { BaseValidationRule, RequiredRule } from '../schemas/validation/types.js';
+import type { BaseValidationRule, CheckSignal, RequiredRule } from '../schemas/validation/types.js';
 import type { ValidationRegistry } from '../schemas/validation/validation-registry.js';
 import type { DebounceScope } from '../lib/debounce.js';
-import { REPORTED_TEXT, ValidationSuperseded, ValidationUnavailable } from '../schemas/validation/errors.js';
+import {
+	REPORTED_PARAMS,
+	REPORTED_TEXT,
+	ValidationSuperseded,
+	ValidationUnavailable,
+} from '../schemas/validation/errors.js';
 import * as z from 'zod/mini';
 
 /** The read-only element shape used to resolve participation and validate values. */
@@ -60,12 +67,21 @@ export interface EffectiveRulesInput {
 
 export interface ValidateFieldValueInput extends EffectiveRulesInput {
 	value: unknown;
+	/** The derivations the element's props are bound to, which its value is checked against: see {@link BoundValueSchemas}. */
+	bound?: Pick<BoundValueSchemas, 'settled'>;
 	/**
 	 * Keyed async validation state for this caller's form lifetime.
 	 *
 	 * @remarks Required: a fresh scope per call delays debounced rules without coalescing them.
 	 */
 	debounceScope: DebounceScope;
+	/**
+	 * Ends the check's requests when it aborts: see {@link ValidationContext.signal}.
+	 *
+	 * @remarks A rule that fails because the signal aborted is reported `superseded`, not as a failure to run. A function
+	 * makes the signal when a rule first reads it, so a field with only synchronous rules never makes one.
+	 */
+	signal?: CheckSignal;
 }
 
 export interface ValidateFormValuesInput {
@@ -149,6 +165,12 @@ export interface FormValidationOutcome {
 	readonly failures: Readonly<Record<string, readonly FormValidationFailure[]>>;
 	/** The paths a rule of which was replaced by a later check before it ran: not decided either way. */
 	readonly superseded: readonly string[];
+	/**
+	 * The paths that took no part in the verdict: those of a list past its `maxItems`, and of rows after the
+	 * {@link MAX_LIST_ISSUES} rows with an error a list reports, which were not read or whose error was left out. A caller
+	 * leaves what it knew of them as it was. A path that was checked and found no error is never here.
+	 */
+	readonly skipped: readonly string[];
 }
 
 interface FieldElementPath {
@@ -211,7 +233,7 @@ function pathIsRequested(path: string, names?: readonly string[], exact = false)
  * @remarks A list with no rows, whose value is an empty array or not an array at all, gives nothing below it a path,
  * so its own path is the only one it reports at.
  */
-function fieldElementPathsFor(
+export function fieldElementPathsFor(
 	elements: ValidationElementTree,
 	values: Record<string, unknown>,
 	fallbackToId = false,
@@ -297,10 +319,16 @@ async function checkValueSchema(
 	value: unknown,
 	fieldPath: string,
 	required: boolean,
-): Promise<ValidationIssue | FormValidationFailure | undefined> {
-	const schema = elementValueSchema(element);
-	if (schema === undefined || (isUnset(value) && !required)) return undefined;
+	bound?: Pick<BoundValueSchemas, 'settled'>,
+): Promise<ValidationIssue | FormValidationFailure | typeof SUPERSEDED | undefined> {
+	if (isUnset(value) && !required) return undefined;
 	try {
+		const schema = (await bound?.settled(element, fieldPath)) ?? elementValueSchema(element);
+		if (schema === undefined) return undefined;
+		const ceiling = choiceListCeiling(schema);
+		if (ceiling !== undefined && Array.isArray(value) && value.length > ceiling) {
+			return Object.freeze({ type: VALUE_MISMATCH, severity: 'error' as const });
+		}
 		const result = await schema['~standard'].validate(value);
 		if (result.issues === undefined) return undefined;
 		const [first] = result.issues;
@@ -311,6 +339,7 @@ async function checkValueSchema(
 			severity: 'error' as const,
 		});
 	} catch (cause) {
+		if (cause instanceof ValidationSuperseded) return SUPERSEDED;
 		return new FormValidationFailure(fieldPath, { $type: VALUE_MISMATCH }, cause);
 	}
 }
@@ -338,6 +367,8 @@ export async function validateFieldValue({
 	debounceScope,
 	inheritedRequired,
 	requiredByConstraint,
+	bound,
+	signal,
 }: ValidateFieldValueInput): Promise<FieldValidationResult> {
 	const rules = effectiveRulesFor({
 		element,
@@ -347,12 +378,15 @@ export async function validateFieldValue({
 		inheritedRequired,
 		requiredByConstraint,
 	}) as AuthoredRule[];
+	let made: AbortSignal | undefined;
 	const context = createValidationContext({
 		values,
 		fieldPath,
 		debounceScope,
 		falseIsUnanswered: countsFalseAsUnanswered(element),
+		signal: typeof signal === 'function' ? () => (made ??= signal()) : signal,
 	});
+	const overtaken = (): boolean => (typeof signal === 'function' ? made : signal)?.aborted === true;
 	const required = isFieldRequired(rules);
 	const results = await Promise.all(
 		rules.map(async (rule): Promise<ValidationIssue | FormValidationFailure | typeof SUPERSEDED | undefined> => {
@@ -362,9 +396,13 @@ export async function validateFieldValue({
 					value,
 				);
 				if (result.success) return undefined;
-				const params = registry.getRuleParams(rule);
 				const first = result.error.issues[0];
-				const reported = first?.code === 'custom' ? first.params?.[REPORTED_TEXT] : undefined;
+				const given = first?.code === 'custom' ? first.params : undefined;
+				const reported = given?.[REPORTED_TEXT];
+				const ruleParams = registry.getRuleParams(rule);
+				const params = isPlainObject(given?.[REPORTED_PARAMS])
+					? { ...ruleParams, ...given[REPORTED_PARAMS] }
+					: ruleParams;
 				const message = registry.getRuleMessage(rule, typeof reported === 'string' ? reported : undefined);
 				return Object.freeze({
 					type: rule.$type,
@@ -374,7 +412,7 @@ export async function validateFieldValue({
 					severity: rule.severity ?? 'error',
 				});
 			} catch (cause) {
-				if (cause instanceof ValidationSuperseded) return SUPERSEDED;
+				if (cause instanceof ValidationSuperseded || overtaken()) return SUPERSEDED;
 				return new FormValidationFailure(fieldPath, rule, cause);
 			}
 		}),
@@ -385,10 +423,10 @@ export async function validateFieldValue({
 	const failures = results.filter((found): found is FormValidationFailure => found instanceof FormValidationFailure);
 	const checked = issues.some(({ severity }) => severity === 'error')
 		? undefined
-		: await checkValueSchema(element, value, fieldPath, required);
+		: await checkValueSchema(element, value, fieldPath, required, bound);
 	if (checked instanceof FormValidationFailure) failures.push(checked);
-	else if (checked) issues.push(checked);
-	return { issues, failures, superseded: results.includes(SUPERSEDED) };
+	else if (checked && checked !== SUPERSEDED) issues.push(checked);
+	return { issues, failures, superseded: checked === SUPERSEDED || results.includes(SUPERSEDED) };
 }
 
 /** Whether `path` is an excluded path or lies below one. */
@@ -457,7 +495,9 @@ export function foldFieldParticipation(
  *
  * @remarks
  * One rule for every consumer of "does this field count", and the only place constraints are evaluated for a
- * form. A step a `show` or `hide` constraint hides is skipped and excludes everything it holds. A field a
+ * form. A step a `show` or `hide` constraint hides is skipped and excludes everything it holds: its fields are hidden,
+ * and disabled and required as they are when the step is resolved as shown, so what a renderer printed for them holds
+ * until a value changes it. A field a
  * `show` or `hide` constraint hides, and a field that is disabled, whether authored (`disabled`) or by a
  * constraint (`disable`, `enable`), is excluded together with everything below it. Show, disable and require
  * are all read in one ordered pass, against the values with whatever was excluded before absent, so a field
@@ -486,25 +526,14 @@ export function resolveParticipation(
 		if (isRecord(without)) visible = without;
 	};
 	for (const step of steps) {
-		if (
-			step.constraints?.length &&
+		const skipped =
+			Boolean(step.constraints?.length) &&
 			step.id !== shownStep &&
-			!evaluateConstraints({ constraints: step.constraints, values: visible }).shouldShow
-		) {
-			if (step.id !== undefined) skippedSteps.push(step.id);
-			for (const element of step.elements) {
-				const name = getElementName(element);
-				if (!name) continue;
-				fields[name] = { hidden: true, disabled: false, required: false };
-				visibleBefore.set(name, visible);
-				exclude(name);
-			}
-			for (const { fieldPath } of fieldElementPathsFor(step.elements, values, true)) {
-				fields[fieldPath] ??= { hidden: true, disabled: false, required: false };
-			}
-			continue;
-		}
-		for (const { element, fieldPath } of fieldElementPathsFor(step.elements, values, true)) {
+			!evaluateConstraints({ constraints: step.constraints, values: visible }).shouldShow;
+		const beforeStep = visible;
+		const excludedBeforeStep = excluded.length;
+		const paths = fieldElementPathsFor(step.elements, values, true);
+		for (const { element, fieldPath } of paths) {
 			const authored = element.disabled === true;
 			const root = excluded.find((around) => isPathExcluded([around], fieldPath));
 			if (root !== undefined) {
@@ -533,6 +562,21 @@ export function resolveParticipation(
 				exclude(fieldPath);
 			}
 		}
+		if (!skipped) continue;
+		if (step.id !== undefined) skippedSteps.push(step.id);
+		visible = beforeStep;
+		excluded.length = excludedBeforeStep;
+		const hide = (path: string) => {
+			fields[path] = { ...(fields[path] ?? NO_FIELD), hidden: true };
+		};
+		for (const element of step.elements) {
+			const name = getElementName(element);
+			if (!name) continue;
+			hide(name);
+			visibleBefore.set(name, visible);
+			exclude(name);
+		}
+		for (const { fieldPath } of paths) hide(fieldPath);
 	}
 	return { excluded: [...new Set(excluded)], skippedSteps, fields };
 }
@@ -597,33 +641,198 @@ export function planFormValidation({
 /** Runs a plan: every planned field against its value and rules, in parallel. */
 export async function runValidationPlan(
 	plan: ValidationPlan,
-	{ registry, debounceScope }: Pick<ValidateFormValuesInput, 'registry' | 'debounceScope'>,
+	{
+		registry,
+		debounceScope,
+		bound,
+		signalFor,
+		signal,
+	}: Pick<ValidateFormValuesInput, 'registry' | 'debounceScope'> & {
+		/** Ends the whole run: once it aborts, no further batch of a list's rows is started. */
+		signal?: CheckSignal;
+		/** The derivations the form's elements bind props to, which the fields of an element that binds some are checked against. */
+		bound?: Pick<BoundValueSchemas, 'settled'>;
+		/** The signal that ends the check of the field at a path, when it has one: see {@link ValidateFieldValueInput.signal}. */
+		signalFor?: (fieldPath: string) => CheckSignal | undefined;
+	},
 ): Promise<FormValidationOutcome> {
-	const results = await Promise.all(
-		plan.fields.map(async ({ element, fieldPath, inheritedRequired, requiredByConstraint }) => ({
-			fieldPath,
-			result: await validateFieldValue({
-				element,
-				value: getValueAtPath(plan.values, fieldPath),
-				values: plan.values,
-				fieldPath,
-				registry,
-				debounceScope,
-				inheritedRequired,
-				requiredByConstraint,
-			}),
-		})),
+	const lists = plannedLists(plan);
+	const listPaths = new Set(lists.keys());
+	const oversized = new Set(
+		[...lists]
+			.filter(([path, element]) => exceedsBound(plan.values, path, element, registry))
+			.map(([path]) => path),
 	);
+	const planned = plan.fields
+		.map((field) => ({ field, rows: enclosingRows(field.fieldPath, listPaths) }))
+		.sort((left, right) => compareRows(left.rows, right.rows));
+	const tallies = new Map<string, ListTally>();
+	const tallyOf = (list: string): ListTally => {
+		const found = tallies.get(list) ?? newTally();
+		tallies.set(list, found);
+		return found;
+	};
 
 	const issues: Record<string, readonly ValidationIssue[]> = {};
 	const failures: Record<string, readonly FormValidationFailure[]> = {};
 	const superseded: string[] = [];
-	for (const { fieldPath, result } of results) {
-		if (result.issues.length > 0) issues[fieldPath] = result.issues;
-		if (result.failures.length > 0) failures[fieldPath] = result.failures;
-		if (result.superseded) superseded.push(fieldPath);
+	const skipped: string[] = [];
+	const rowsFirst = planned.findIndex(({ rows }) => rows.length > 0);
+	let end = (rowsFirst < 0 ? planned.length : rowsFirst) + ROW_BATCH;
+	for (let at = 0; at < planned.length; at = end, end = at + ROW_BATCH) {
+		if (at > 0 && (typeof signal === 'function' ? signal() : signal)?.aborted) break;
+		const runnable = planned.slice(at, end).filter(({ field, rows }) => {
+			if (rows.some(({ list }) => oversized.has(list))) {
+				skipped.push(field.fieldPath);
+				return false;
+			}
+			const full = rows.filter(({ list, index }) => tallyOf(list).isFull(index));
+			for (const { list, index } of full) tallyOf(list).left.add(index);
+			if (full.length > 0) skipped.push(field.fieldPath);
+			return full.length === 0;
+		});
+		const results = await Promise.all(
+			runnable.map(async ({ field: { element, fieldPath, inheritedRequired, requiredByConstraint }, rows }) => ({
+				fieldPath,
+				rows,
+				result: await validateFieldValue({
+					element,
+					value: getValueAtPath(plan.values, fieldPath),
+					values: plan.values,
+					fieldPath,
+					registry,
+					debounceScope,
+					inheritedRequired,
+					requiredByConstraint,
+					bound,
+					signal: signalFor?.(fieldPath),
+				}),
+			})),
+		);
+		for (const { fieldPath, rows, result } of results) {
+			if (result.failures.length > 0) failures[fieldPath] = result.failures;
+			if (result.superseded) superseded.push(fieldPath);
+			if (result.issues.length === 0) continue;
+			const blocking = result.issues.some((issue) => issue.severity === 'error');
+			const refused = rows.filter(({ list, index }) => !tallyOf(list).admits(index, blocking));
+			for (const { list, index } of refused) tallyOf(list)[blocking ? 'left' : 'leftWarned'].add(index);
+			if (refused.length > 0) {
+				if (blocking) skipped.push(fieldPath);
+				continue;
+			}
+			for (const { list, index } of rows) tallyOf(list)[blocking ? 'errors' : 'warned'].add(index);
+			issues[fieldPath] = result.issues;
+		}
 	}
-	return { issues, failures, superseded };
+	for (const [list, { left, leftWarned }] of tallies) {
+		const rows = left.size > 0 ? left : leftWarned;
+		if (rows.size === 0) continue;
+		issues[list] = [
+			...(issues[list] ?? []),
+			{
+				type: ROWS_NOT_REPORTED,
+				params: { count: rows.size },
+				severity: left.size > 0 ? 'error' : 'warning',
+			},
+		];
+	}
+	return { issues, failures, superseded, skipped };
+}
+
+/** The `type` of the issue at a list that has more failing rows than {@link MAX_LIST_ISSUES}; `params.count` is how many it leaves out. */
+const ROWS_NOT_REPORTED = 'rowsNotReported';
+
+/**
+ * How many fields of the rows of lists a validation checks at once.
+ *
+ * @remarks A list's rows are checked in order, this many fields at a time, so a request whose rows all fail stops after the
+ * first batches past {@link MAX_LIST_ISSUES} failing rows and does not check a million more. A form of fewer fields
+ * checks them all at once, as it always did.
+ */
+const ROW_BATCH = 200;
+
+/** The rows of each list that a validation has reported on, by their index in the list. */
+interface ListTally {
+	/** Rows that have an error issue reported. */
+	readonly errors: Set<number>;
+	/** Rows with only warnings reported. */
+	readonly warned: Set<number>;
+	/** Rows left out that have an error, or that were not checked after the list reported {@link MAX_LIST_ISSUES}. */
+	readonly left: Set<number>;
+	/** Rows left out that have only warnings. */
+	readonly leftWarned: Set<number>;
+	/** Whether the list has reported on as many rows with an error as it will, so a row it has not reported on is not checked. */
+	isFull(index: number): boolean;
+	/** Whether an issue of a row, blocking or not, is within what the list reports. */
+	admits(index: number, blocking: boolean): boolean;
+}
+
+function newTally(): ListTally {
+	const errors = new Set<number>();
+	const warned = new Set<number>();
+	return {
+		errors,
+		warned,
+		left: new Set<number>(),
+		leftWarned: new Set<number>(),
+		isFull: (index) => errors.size >= MAX_LIST_ISSUES && !errors.has(index),
+		admits: (index, blocking) =>
+			blocking
+				? errors.has(index) || errors.size < MAX_LIST_ISSUES
+				: errors.has(index) || warned.has(index) || warned.size < MAX_LIST_ISSUES,
+	};
+}
+
+/** The list containers a plan covers, by their rendered path. */
+function plannedLists(plan: ValidationPlan): ReadonlyMap<string, ValidationElement> {
+	return new Map(
+		plan.fields.flatMap(({ element, fieldPath, hasChildren }) =>
+			hasChildren && getElementContainerKind(element) === 'array' ? [[fieldPath, element] as const] : [],
+		),
+	);
+}
+
+/**
+ * Whether the list at `listPath` holds more rows than it allows, so that no row is read.
+ *
+ * @remarks The bound is the one the submission schema holds the list to ({@link boundsOf}), and the list's own rules
+ * still run, so the issue at the list says so once.
+ */
+function exceedsBound(
+	values: Record<string, unknown>,
+	listPath: string,
+	element: ValidationElement,
+	registry: ValidationRegistry,
+): boolean {
+	const rows = getValueAtPath<unknown>(values, listPath);
+	const { maxItems } = boundsOf(element, registry);
+	return Array.isArray(rows) && maxItems !== undefined && rows.length > maxItems;
+}
+
+/** A row of a list, by the list's rendered path and the row's index. */
+interface ListRow {
+	readonly list: string;
+	readonly index: number;
+}
+
+/** The rows of `lists` that `fieldPath` is inside, outermost first: its own prefixes, as many as it is deep. */
+function enclosingRows(fieldPath: string, lists: ReadonlySet<string>): readonly ListRow[] {
+	const rows: ListRow[] = [];
+	let prefix = '';
+	for (const segment of fieldPath.split('.')) {
+		if (lists.has(prefix) && /^\d+$/.test(segment)) rows.push({ list: prefix, index: Number(segment) });
+		prefix = prefix === '' ? segment : `${prefix}.${segment}`;
+	}
+	return rows;
+}
+
+/** Orders fields row by row: a field outside any row first, then the fields of the first row of a list, and so on. */
+function compareRows(left: readonly ListRow[], right: readonly ListRow[]): number {
+	for (let depth = 0; depth < Math.min(left.length, right.length); depth += 1) {
+		const difference = left[depth]!.index - right[depth]!.index;
+		if (difference !== 0) return difference;
+	}
+	return left.length - right.length;
 }
 
 /**

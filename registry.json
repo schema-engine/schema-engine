@@ -92,6 +92,11 @@
           "path": "registry/shared/primitives/phone-country.ts",
           "type": "registry:lib",
           "target": "@ui/schema-engine/components/phone-country.ts"
+        },
+        {
+          "path": "registry/shared/primitives/popover-button.tsx",
+          "type": "registry:ui",
+          "target": "@ui/schema-engine/components/popover-button.tsx"
         }
       ]
     },
@@ -175,9 +180,9 @@
           "target": "@ui/schema-engine/components/date-picker.tsx"
         },
         {
-          "path": "registry/shared/primitives/calendar.tsx",
+          "path": "registry/shared/primitives/popover-button.tsx",
           "type": "registry:ui",
-          "target": "@ui/schema-engine/components/calendar.tsx"
+          "target": "@ui/schema-engine/components/popover-button.tsx"
         },
         {
           "path": "registry/shared/primitives/date-input.tsx",
@@ -203,6 +208,23 @@
           "path": "registry/shared/primitives/date-utils.ts",
           "type": "registry:lib",
           "target": "@ui/schema-engine/components/date-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "schema-engine-form-multiple-select-primitive",
+      "type": "registry:ui",
+      "title": "Schema Engine multiple select",
+      "description": "A select of several options over ui/select, used by FormSelect.",
+      "registryDependencies": [
+        "select"
+      ],
+      "dependencies": [],
+      "files": [
+        {
+          "path": "registry/base-ui/primitives/multiple-select.tsx",
+          "type": "registry:ui",
+          "target": "@ui/schema-engine/components/multiple-select.tsx"
         }
       ]
     },
@@ -651,6 +673,7 @@
       "description": "Schema Engine select form element. Supports multiple selection with chips.",
       "registryDependencies": [
         "select",
+        "schema-engine/schema-engine/schema-engine-form-multiple-select-primitive",
         "schema-engine/schema-engine/schema-engine-form-field-primitive"
       ],
       "dependencies": [
@@ -822,7 +845,6 @@
       ],
       "dependencies": [
         "date-fns",
-        "react-day-picker",
         "@schema-engine/forms-react",
         "@schema-engine/forms",
         "@schema-engine/layout",
@@ -857,7 +879,6 @@
       ],
       "dependencies": [
         "date-fns",
-        "react-day-picker",
         "@schema-engine/forms-react",
         "@schema-engine/forms",
         "@schema-engine/layout",
@@ -896,6 +917,7 @@
         "schema-engine/schema-engine/schema-engine-form-masked-input-primitive",
         "schema-engine/schema-engine/schema-engine-form-number-field-primitive",
         "schema-engine/schema-engine/schema-engine-form-date-picker-primitive",
+        "schema-engine/schema-engine/schema-engine-form-multiple-select-primitive",
         "schema-engine/schema-engine/schema-engine-form-submission-alert",
         "schema-engine/schema-engine/schema-engine-form-submit-button",
         "schema-engine/schema-engine/schema-engine-form-fieldset",
@@ -1221,6 +1243,11 @@
           "path": "registry/shared/primitives/phone-country.ts",
           "type": "registry:lib",
           "target": "@ui/schema-engine/components/phone-country.ts"
+        },
+        {
+          "path": "registry/radix/primitives/popover-button.tsx",
+          "type": "registry:ui",
+          "target": "@ui/schema-engine/components/popover-button.tsx"
         }
       ]
     },
@@ -1304,9 +1331,9 @@
           "target": "@ui/schema-engine/components/date-picker.tsx"
         },
         {
-          "path": "registry/shared/primitives/calendar.tsx",
+          "path": "registry/radix/primitives/popover-button.tsx",
           "type": "registry:ui",
-          "target": "@ui/schema-engine/components/calendar.tsx"
+          "target": "@ui/schema-engine/components/popover-button.tsx"
         },
         {
           "path": "registry/shared/primitives/date-input.tsx",
@@ -1332,6 +1359,23 @@
           "path": "registry/shared/primitives/date-utils.ts",
           "type": "registry:lib",
           "target": "@ui/schema-engine/components/date-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "schema-engine-form-multiple-select-primitive-radix",
+      "type": "registry:ui",
+      "title": "Schema Engine multiple select",
+      "description": "A select of several options over ui/select, used by FormSelect.",
+      "registryDependencies": [
+        "select"
+      ],
+      "dependencies": [],
+      "files": [
+        {
+          "path": "registry/radix/primitives/multiple-select.tsx",
+          "type": "registry:ui",
+          "target": "@ui/schema-engine/components/multiple-select.tsx"
         }
       ]
     },
@@ -1780,6 +1824,7 @@
       "description": "Schema Engine select form element. Supports multiple selection with chips.",
       "registryDependencies": [
         "select",
+        "schema-engine/schema-engine/schema-engine-form-multiple-select-primitive-radix",
         "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
       ],
       "dependencies": [
@@ -1880,10 +1925,10 @@
       "title": "Slider",
       "description": "Schema Engine slider form element.",
       "registryDependencies": [
-        "slider",
         "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
       ],
       "dependencies": [
+        "radix-ui",
         "@schema-engine/forms-react",
         "@schema-engine/forms",
         "@schema-engine/layout",
@@ -1891,7 +1936,7 @@
       ],
       "files": [
         {
-          "path": "registry/shared/forms/inputs/form-slider.tsx",
+          "path": "registry/radix/overlays/forms/inputs/form-slider.tsx",
           "type": "registry:component",
           "target": "@components/schema-engine/forms/inputs/form-slider.tsx"
         },
@@ -1951,7 +1996,6 @@
       ],
       "dependencies": [
         "date-fns",
-        "react-day-picker",
         "@schema-engine/forms-react",
         "@schema-engine/forms",
         "@schema-engine/layout",
@@ -1986,7 +2030,6 @@
       ],
       "dependencies": [
         "date-fns",
-        "react-day-picker",
         "@schema-engine/forms-react",
         "@schema-engine/forms",
         "@schema-engine/layout",
@@ -2025,6 +2068,7 @@
         "schema-engine/schema-engine/schema-engine-form-masked-input-primitive-radix",
         "schema-engine/schema-engine/schema-engine-form-number-field-primitive-radix",
         "schema-engine/schema-engine/schema-engine-form-date-picker-primitive-radix",
+        "schema-engine/schema-engine/schema-engine-form-multiple-select-primitive-radix",
         "schema-engine/schema-engine/schema-engine-form-submission-alert-radix",
         "schema-engine/schema-engine/schema-engine-form-submit-button-radix",
         "schema-engine/schema-engine/schema-engine-form-fieldset-radix",
@@ -2413,27 +2457,23 @@
       "name": "schema-engine-form-date-picker-primitive-aria",
       "type": "registry:ui",
       "title": "Schema Engine date picker",
-      "description": "Calendar popover primitives for single dates and date ranges used by FormDate and FormDateRange.",
+      "description": "React Aria calendar popover primitives for single dates and date ranges used by FormDate and FormDateRange.",
       "registryDependencies": [
         "button",
         "calendar",
         "popover"
       ],
       "dependencies": [
+        "@internationalized/date",
         "date-fns",
         "lucide-react",
-        "react-day-picker"
+        "react-aria-components"
       ],
       "files": [
         {
-          "path": "registry/shared/primitives/date-picker.tsx",
+          "path": "registry/aria/primitives/date-picker.tsx",
           "type": "registry:ui",
           "target": "@ui/schema-engine/components/date-picker.tsx"
-        },
-        {
-          "path": "registry/shared/primitives/calendar.tsx",
-          "type": "registry:ui",
-          "target": "@ui/schema-engine/components/calendar.tsx"
         },
         {
           "path": "registry/shared/primitives/date-input.tsx",
@@ -2441,12 +2481,12 @@
           "target": "@ui/schema-engine/components/date-input.tsx"
         },
         {
-          "path": "registry/shared/primitives/date-picker.tsx",
+          "path": "registry/aria/primitives/date-picker.tsx",
           "type": "registry:ui",
           "target": "@ui/schema-engine/components/date-picker.tsx"
         },
         {
-          "path": "registry/shared/primitives/date-range-picker.tsx",
+          "path": "registry/aria/primitives/date-range-picker.tsx",
           "type": "registry:ui",
           "target": "@ui/schema-engine/components/date-range-picker.tsx"
         },
@@ -2579,7 +2619,7 @@
       ],
       "files": [
         {
-          "path": "registry/shared/forms/inputs/form-array-elements.tsx",
+          "path": "registry/aria/overlays/forms/inputs/form-array-elements.tsx",
           "type": "registry:component",
           "target": "@components/schema-engine/forms/inputs/form-array-elements.tsx"
         },
@@ -3080,7 +3120,6 @@
       ],
       "dependencies": [
         "date-fns",
-        "react-day-picker",
         "@schema-engine/forms-react",
         "@schema-engine/forms",
         "@schema-engine/layout",
@@ -3115,7 +3154,6 @@
       ],
       "dependencies": [
         "date-fns",
-        "react-day-picker",
         "@schema-engine/forms-react",
         "@schema-engine/forms",
         "@schema-engine/layout",
@@ -3266,7 +3304,7 @@
           "target": "@components/schema-engine/forms/recipes/blocks/step-indicators.css"
         },
         {
-          "path": "registry/shared/forms/recipes/blocks/step-indicators.tsx",
+          "path": "registry/aria/overlays/forms/recipes/blocks/step-indicators.tsx",
           "type": "registry:component",
           "target": "@components/schema-engine/forms/recipes/blocks/step-indicators.tsx"
         },
@@ -3276,7 +3314,7 @@
           "target": "@components/schema-engine/forms/recipes/blocks/wizard-actions.css"
         },
         {
-          "path": "registry/shared/forms/recipes/blocks/wizard-actions.tsx",
+          "path": "registry/aria/overlays/forms/recipes/blocks/wizard-actions.tsx",
           "type": "registry:component",
           "target": "@components/schema-engine/forms/recipes/blocks/wizard-actions.tsx"
         },

@@ -1,6 +1,7 @@
 import { createRegistry, type BaseRegistration, type ReadOnlyRegistry } from '@schema-engine/registry';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { WithNormalizedChildren } from '../types/define-element.js';
+import type { BindableKeysOf, BoundProps } from '../types/bound-props.js';
 import type { ValidationRegistrationConstraint } from '../schemas/validation/types.js';
 import { ArrayElementContract } from './array-elements.js';
 import { CheckboxElementContract } from './checkbox.js';
@@ -59,6 +60,9 @@ export {
  * `bindRegistry` from `@schema-engine/registry`, so the schema and the value an element writes are defined once and
  * a renderer that leaves one out fails to compile. Annotated with the contracts' own types: with the inferred union the
  * type is too long to write into a declaration file.
+ *
+ * The call is marked pure. The built entry re-exports each contract by name, so without the mark the call counts as a
+ * use of every contract, and an app that imports one carries the schemas of all of them.
  */
 export const defaultElementContracts: ReadOnlyRegistry<
 	| typeof InputElementContract
@@ -79,7 +83,7 @@ export const defaultElementContracts: ReadOnlyRegistry<
 	| typeof ArrayElementContract
 	| typeof SubmitButtonElementContract
 	| typeof SubmissionAlertElementContract
-> = createRegistry(
+> = /* @__PURE__ */ createRegistry(
 	'Element',
 	[
 		InputElementContract,
@@ -108,13 +112,16 @@ type ContractOutput<TContract extends BaseRegistration> = TContract['schema'] ex
 	? WithNormalizedChildren<StandardSchemaV1.InferOutput<TContract['schema']>>
 	: never;
 
+/** The `derived` prop a contract with keys its schema can bind makes its `render` receive, and nothing for any other. */
+type ContractBound<TContract extends BaseRegistration> = BoundProps<BindableKeysOf<TContract>>;
+
 /** What a renderer binds to one contract: its `render`, which takes the schema output, and for an input its `validations`. */
 export type ElementBinding<TContract extends BaseRegistration> = TContract extends { kind: 'input' }
 	? {
-			render: (props: ContractOutput<TContract>) => unknown;
+			render: (props: ContractOutput<TContract> & ContractBound<TContract>) => unknown;
 			validations?: readonly ValidationRegistrationConstraint[];
 		}
-	: { render: (props: ContractOutput<TContract>) => unknown };
+	: { render: (props: ContractOutput<TContract> & ContractBound<TContract>) => unknown };
 
 /**
  * The bindings of a renderer for a registry of element contracts, one per `$type`.

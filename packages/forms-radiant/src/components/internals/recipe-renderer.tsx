@@ -31,8 +31,8 @@ function LayoutThemeStyle({ themeId, css }: { themeId: string; css: string }): J
  * step state, so SSR emits the whole form and step switching is pure DOM.
  *
  * A step is hidden when its constraints skip it, and when it is not the current one unless the form is on one page
- * (`isOnePage`): a form with no view shows one step at a time, as its runtime walks them. The fields of a skipped step are authored with the participation of the step as if it were shown, so they are in the markup when
- * the step opens; the step's host hides them, and the container's participation decides what takes part.
+ * (`isOnePage`): a form with no view shows one step at a time, as its runtime walks them. The fields of a skipped step are authored with the participation of the step as if it were shown, so they are hidden, disabled and
+ * required as they will be when the step opens; the step's host hides them, and the container's participation decides what takes part.
  */
 export function RecipeRenderer({
 	config,
@@ -72,6 +72,7 @@ export function RecipeRenderer({
 					<FormStep
 						key={step.id}
 						stepId={step.id}
+						title={step.title || `Step ${index + 1}`}
 						hidden={participation.skippedSteps.includes(step.id) || (!onePage && index !== 0)}
 						class={step.className}
 						style={step.style}

@@ -48,7 +48,7 @@ that passed or failed validation). Its fields
 subscribe the caller only when read, so a component that reads `submission`
 re-renders when that changes and not while the user types; reading `isValid`
 reports the recorded errors and validates nothing. `useWatch` (no argument, a path
-or a list of paths) and `useFieldArray` cover observation and array editing.
+or a list of paths), `useDerived` (a derivation's result) and `useFieldArray` cover observation and array editing.
 `useFieldArray` provides `fields` plus `append`, `prepend`, `insert`, `swap`, `move`,
 `update`, `replace`, and `remove`.
 
@@ -64,7 +64,9 @@ or a list of paths) and `useFieldArray` cover observation and array editing.
 
 `fieldProps` carries `ref`, `id`, `name`, `required`, `disabled`, `readOnly` (the config's), `aria-*` and, uncontrolled, `onChange`. `focusProps` is `{ onFocus, onBlur }`, spread once per field on the element that holds the field's controls, never nested inside another field's: it reports one focus and one blur per visit to the field, whichever control inside it, or popup it renders, has focus. A window or tab focus loss is not a leave: tabbing away and back is one visit. A field that unmounts while the user is in it tells the form it was left. These are the visits that `field_focus` and `field_commit` [actions](/docs/forms/actions#form-triggers) answer. `useFormField(config, { onFocus, onBlur })` also calls your own handlers once per visit, and `{ focus }` is how the form moves focus into a field whose root takes none (`setFocus`, a failed submit or step, a new row). A widget receives its configuration as props, so it takes the config itself: `function TextField(config: TextFieldConfig)`.
 
-`focusProps` replaces the `onBlur` that `fieldProps` and `{ controlled: true }` returned in earlier releases. A field of one control spreads it on that control; a field of several inputs spreads it once on the element around them and keeps `fieldProps` on each input, so tabbing from one input to the next is not a blur:
+A controlled field's `onChange` writes the value and then calls the `onChange` option, `useFormField(config, { controlled: true, onChange })`, so a widget passes its element's own `onChange` there and hands the field's to its component. While the config is `readOnly` or `disabled` it does neither, so the widget checks no lock of its own. The option is not called for a list the field already holds, though it is for a single value the field already holds.
+
+Neither `fieldProps` nor `{ controlled: true }` carries a blur handler, so every widget spreads `focusProps`. A field of one control spreads it on that control; a field of several inputs spreads it once on the element around them and keeps `fieldProps` on each input, so tabbing from one input to the next is not a blur:
 
 ```tsx
 import * as z from 'zod/mini';
@@ -94,6 +96,22 @@ export function RadioField(config: z.output<typeof RadioSchema>) {
 	);
 }
 ```
+
+### useDerived
+
+`useDerived(id)` reads the result of a [derivation](/docs/forms/derived-content#read-a-result) the form lists, for a component that shows it outside a bound prop, such as a summary beside the form or a chart. It returns a `DerivedResult`, or `undefined` for an id the form does not list, and the component renders again when the result changes, including when an asynchronous one settles (`pending`, then `ready` or `error`).
+
+```tsx title="react/years-summary.tsx"
+import { useDerived } from '@schema-engine/forms-react/hooks';
+
+export function YearsSummary() {
+	const years = useDerived('years-left');
+	if (years?.status !== 'ready') return null;
+	return <p>{String(years.value)} years to go</p>;
+}
+```
+
+It is a hook over `useSyncExternalStore` with `runtime.subscribe` and `runtime.getDerived(id)`, which answers the same object until the result changes, so the snapshot is stable. Use `useDerived` rather than a hand-written `useSyncExternalStore`: a hand-written read is correct only on a mounted runtime (`runtime.subscribe` hears value changes only then) and with a snapshot that is the same object until the result changes, so a selector that builds a new object on each call loops.
 
 ## Engine hooks
 

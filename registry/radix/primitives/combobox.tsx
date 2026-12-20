@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Check, ChevronDown, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -30,22 +30,32 @@ function useComboboxContext() {
 	return context;
 }
 
-type ComboboxRootProps = {
+/** What a part that renders the button of the list takes to name it. */
+type TriggerLabelProps = {
+	/** The id of the field's label, which names the button that opens the list in the app's own language. */
+	labelId?: string;
+};
+
+/**
+ * @remarks `Value` and `Item` are what the caller's own callbacks take, `unknown` when they are not annotated: nothing
+ * checks them against `value` or `items`, so a caller that narrows what it gets keeps compiling.
+ */
+type ComboboxRootProps<Value, Item> = {
 	/** The id of the control the field's label points at: the trigger, or the input of the chips. */
 	id?: string;
 	children?: React.ReactNode;
 	multiple?: boolean;
 	value?: unknown;
-	onValueChange?: (value: unknown) => void;
+	onValueChange?: (value: Value) => void;
 	items?: unknown[];
-	itemToStringValue?: (item: unknown) => string;
-	itemToStringLabel?: (item: unknown) => string;
+	itemToStringValue?: (item: Item) => string;
+	itemToStringLabel?: (item: Item) => string;
 	disabled?: boolean;
 	/** Keeps the popup closed, so the user cannot pick, clear or remove an option, while the trigger stays focusable. */
 	readOnly?: boolean;
 };
 
-function Combobox({
+function Combobox<Value = unknown, Item = unknown>({
 	id,
 	children,
 	multiple = false,
@@ -56,10 +66,12 @@ function Combobox({
 	itemToStringLabel,
 	disabled,
 	readOnly,
-}: ComboboxRootProps) {
+}: ComboboxRootProps<Value, Item>) {
 	const [isOpen, setIsOpen] = React.useState(false);
-	const open = isOpen && !readOnly;
-	const setOpen = (next: boolean) => setIsOpen(next && !readOnly);
+	const locked = Boolean(disabled || readOnly);
+	if (locked && isOpen) setIsOpen(false);
+	const open = isOpen && !locked;
+	const setOpen = (next: boolean) => setIsOpen(next && !locked);
 
 	return (
 		<ComboboxContext.Provider
@@ -67,10 +79,10 @@ function Combobox({
 				id,
 				multiple,
 				value,
-				onValueChange: onValueChange ?? (() => undefined),
+				onValueChange: (onValueChange as ComboboxContextValue['onValueChange']) ?? (() => undefined),
 				items,
-				itemToStringValue,
-				itemToStringLabel,
+				itemToStringValue: itemToStringValue as ComboboxContextValue['itemToStringValue'],
+				itemToStringLabel: itemToStringLabel as ComboboxContextValue['itemToStringLabel'],
 				open,
 				setOpen,
 				disabled,
@@ -91,7 +103,8 @@ function ComboboxInput({
 	onFocus,
 	'aria-describedby': describedBy,
 	'aria-invalid': invalid,
-}: {
+	labelId,
+}: TriggerLabelProps & {
 	className?: string;
 	placeholder?: string;
 	'aria-describedby'?: string;
@@ -116,6 +129,7 @@ function ComboboxInput({
 			data-se-control
 			aria-expanded={open}
 			aria-readonly={readOnly || undefined}
+			aria-labelledby={labelId}
 			aria-describedby={describedBy}
 			aria-invalid={invalid}
 			disabled={disabled}
@@ -132,36 +146,38 @@ function ComboboxInput({
 	);
 }
 
-function ComboboxTrigger({ className, onClick, ...props }: React.ComponentProps<'button'>) {
-	const { setOpen, disabled, open } = useComboboxContext();
+/**
+ * The button that opens and closes the list.
+ *
+ * @remarks It is the popover's trigger, so the popover gives focus back to it on closing. It is no `combobox`: the
+ * popup's search is the one, and this button holds no value.
+ */
+function ComboboxTrigger({ className, ...props }: React.ComponentProps<'button'>) {
+	const { disabled } = useComboboxContext();
 
 	return (
-		<button
+		<PopoverTrigger
 			type="button"
-			role="combobox"
-			aria-expanded={open}
 			disabled={disabled}
 			className={cn('text-muted-foreground inline-flex size-7 items-center justify-center rounded', className)}
-			onClick={(event) => {
-				setOpen(!open);
-				onClick?.(event);
-			}}
 			{...props}
 		>
 			<ChevronDown className="size-4" />
-		</button>
+		</PopoverTrigger>
 	);
 }
 
+/** Clears the value. It has no name of its own: the caller gives it one in the app's language, as `aria-label`. */
 function ComboboxClear({ className, ...props }: React.ComponentProps<'button'>) {
-	const { onValueChange, multiple, readOnly } = useComboboxContext();
+	const { onValueChange, multiple, disabled, readOnly } = useComboboxContext();
 	return (
 		<button
 			type="button"
 			className={cn('text-muted-foreground inline-flex size-7 items-center justify-center', className)}
 			onClick={() => {
-				if (!readOnly) onValueChange(multiple ? [] : null);
+				if (!readOnly && !disabled) onValueChange(multiple ? [] : null);
 			}}
+			disabled={disabled}
 			{...props}
 		>
 			<X className="size-4" />
@@ -169,41 +185,56 @@ function ComboboxClear({ className, ...props }: React.ComponentProps<'button'>) 
 	);
 }
 
-/** The popup, with the search, around what the caller puts in it: its empty state and its list, as in the Base UI port. */
+/** What names the popup and its list. */
+type PopupLabelProps = {
+	/** The id of the field's label, which names the popup and its list in the app's own language. */
+	labelId?: string;
+};
+
+/**
+ * The popup, with the search, around what the caller puts in it: its empty state and its list, as in the Base UI port.
+ *
+ * @remarks cmdk names its list "Suggestions" unless it is given a `label`, so a `labelId` empties that name too.
+ */
 function ComboboxContent({
 	className,
 	children,
 	anchor: _anchor,
+	labelId,
 	...props
-}: React.ComponentProps<'div'> & { anchor?: React.RefObject<HTMLDivElement | null> }) {
+}: React.ComponentProps<'div'> & PopupLabelProps & { anchor?: React.RefObject<HTMLDivElement | null> }) {
 	return (
 		<PopoverContent
+			aria-labelledby={labelId}
 			className={cn('w-[var(--radix-popover-trigger-width)] p-0', className)}
 			align="start"
 			{...props}
 		>
 			<Command shouldFilter>
 				<CommandInput placeholder="Search..." />
-				<CommandList>{children}</CommandList>
+				<CommandList aria-labelledby={labelId} label={labelId ? '' : undefined}>
+					{children}
+				</CommandList>
 			</Command>
 		</PopoverContent>
 	);
 }
 
 /** Lists the combobox's items, each as `children` renders it, or as a {@link ComboboxItem} with its label. */
-function ComboboxList({
+function ComboboxList<T = unknown>({
 	className,
 	children,
 }: {
 	className?: string;
-	children?: (item: unknown, index: number) => React.ReactNode;
+	/** `T` is what the caller annotates its item with, `unknown` when it does not: the items are the root's. */
+	children?: (item: T, index: number) => React.ReactNode;
 }) {
 	const { items, itemToStringValue, itemToStringLabel } = useComboboxContext();
 
 	return (
 		<CommandGroup className={cn('max-h-60 overflow-y-auto', className)}>
 			{items.map((item, index) => {
-				if (children) return children(item, index);
+				if (children) return children(item as T, index);
 				const itemKey = itemToStringValue ? itemToStringValue(item) : String(item);
 				return (
 					<ComboboxItem key={itemKey} value={item}>
@@ -218,7 +249,7 @@ function ComboboxList({
 /**
  * The option of the item `value`, which selects it and marks it selected.
  *
- * @remarks Its props, such as `aria-labelledby` and `aria-describedby`, go on the element with the `option` role. The search matches the item's label, whatever else the option shows.
+ * @remarks Its props, such as `aria-labelledby` and `aria-describedby`, go on the element with the `option` role. The search matches the item's label, whatever else the option shows. A locked combobox's option selects nothing: it stays mounted while the popup that locking closed leaves the screen. cmdk's `aria-selected` marks the highlighted option and cmdk reads it back to move and pick by keyboard, so it cannot mean chosen: in a multiple combobox `aria-checked` does, and the list is not `aria-multiselectable`, which would have the highlighted option announced as chosen and the chosen ones as not.
  */
 function ComboboxItem({
 	className,
@@ -226,7 +257,8 @@ function ComboboxItem({
 	value: item,
 	...props
 }: Omit<React.ComponentProps<typeof CommandItem>, 'value' | 'onSelect' | 'keywords'> & { value: unknown }) {
-	const { multiple, value, onValueChange, itemToStringValue, itemToStringLabel, setOpen } = useComboboxContext();
+	const { multiple, value, onValueChange, itemToStringValue, itemToStringLabel, setOpen, disabled, readOnly } =
+		useComboboxContext();
 	const keyOf = (entry: unknown) => (itemToStringValue ? itemToStringValue(entry) : String(entry));
 	const itemKey = keyOf(item);
 	const label = itemToStringLabel?.(item);
@@ -237,10 +269,12 @@ function ComboboxItem({
 	return (
 		<CommandItem
 			className={className}
+			aria-checked={multiple ? isSelected : undefined}
 			{...props}
 			value={itemKey}
 			keywords={label === undefined ? undefined : [label]}
 			onSelect={() => {
+				if (disabled || readOnly) return;
 				if (multiple) {
 					const current = (value as unknown[]) ?? [];
 					onValueChange(
@@ -270,50 +304,93 @@ function ComboboxValue({ ...props }: React.ComponentProps<'span'>) {
 	return <span {...props} />;
 }
 
-function ComboboxChips({ className, children, ...props }: React.ComponentProps<'div'>) {
+/**
+ * The box of the chips, their input and the button of the list.
+ *
+ * @remarks It anchors the popup: with the input in the chips there is no trigger around them to position it by, and an
+ * unanchored popup is drawn off the screen.
+ */
+function ComboboxChips({ className, children, labelId, ...props }: React.ComponentProps<'div'> & TriggerLabelProps) {
 	const { disabled, setOpen } = useComboboxContext();
 	return (
-		<div className="relative flex items-center">
-			<div
-				className={cn(
-					'border-input bg-background flex min-h-8 w-full flex-wrap items-center gap-1 rounded-lg border px-2 py-1 pr-9 transition-colors outline-none focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50',
-					disabled && 'opacity-50',
-					className,
-				)}
-				onClick={() => setOpen(true)}
-				{...props}
-			>
-				{children}
+		<PopoverAnchor asChild>
+			<div className="relative flex items-center">
+				<div
+					className={cn(
+						'border-input bg-background flex min-h-8 w-full flex-wrap items-center gap-1 rounded-lg border px-2 py-1 pr-9 transition-colors outline-none focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50',
+						disabled && 'opacity-50',
+						className,
+					)}
+					onClick={() => setOpen(true)}
+					data-slot="combobox-chips"
+					{...props}
+					data-combobox-chips=""
+				>
+					{children}
+				</div>
+				<ComboboxTrigger className="absolute right-1" aria-labelledby={labelId} />
 			</div>
-			<ComboboxTrigger className="absolute right-1" />
-		</div>
+		</PopoverAnchor>
 	);
 }
 
-function ComboboxChip({ className, children, ...props }: React.ComponentProps<'span'> & { onRemove?: () => void }) {
-	const { onValueChange, value, multiple, itemToStringValue, readOnly } = useComboboxContext();
+/**
+ * The chip of one chosen value, with its remove button.
+ *
+ * @remarks
+ * A chip given its `value` removes that entry of the combobox's value. Without one it removes the entry at its own
+ * place among the chips, which holds while they render in the order of the value. Its text is no part of either: a
+ * label differs from its value, and two options may share one.
+ */
+function ComboboxChip({
+	className,
+	children,
+	value: chipValue,
+	onRemove,
+	removeDisabled,
+	...props
+}: React.ComponentProps<'span'> & {
+	/** The entry of the combobox's value this chip stands for. */
+	value?: unknown;
+	/** Called when the chip's button has removed its entry. */
+	onRemove?: () => void;
+	removeDisabled?: boolean;
+}) {
+	const { onValueChange, value, multiple, disabled, readOnly, itemToStringValue } = useComboboxContext();
+
+	const isOwn = (entry: unknown) =>
+		Object.is(entry, chipValue) ||
+		(itemToStringValue !== undefined && itemToStringValue(entry) === itemToStringValue(chipValue));
+
+	const remove = (chip: Element | null) => {
+		if (!multiple) return;
+		const chips = chip?.closest('[data-combobox-chips]')?.querySelectorAll('[data-combobox-chip]');
+		const place = Array.from(chips ?? []).indexOf(chip as Element);
+		const current = (value as unknown[]) ?? [];
+		const next = current.filter((entry, position) =>
+			chipValue === undefined ? position !== place : !isOwn(entry),
+		);
+		if (next.length === current.length) return;
+		onValueChange(next);
+		onRemove?.();
+	};
 
 	return (
 		<span
 			className={cn('bg-muted inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs', className)}
+			data-slot="combobox-chip"
 			{...props}
+			data-combobox-chip=""
 		>
 			{children}
 			<button
 				type="button"
 				aria-label="Remove"
 				className="text-muted-foreground hover:text-foreground"
-				onClick={() => {
-					if (!multiple || readOnly) return;
-					const label = typeof children === 'string' ? children : '';
-					const current = (value as unknown[]) ?? [];
-					const next = current.filter((entry) => {
-						if (itemToStringValue) {
-							return itemToStringValue(entry) !== label;
-						}
-						return String(entry) !== label;
-					});
-					onValueChange(next);
+				disabled={disabled || readOnly || removeDisabled}
+				onClick={(event) => {
+					event.stopPropagation();
+					remove(event.currentTarget.closest('[data-combobox-chip]'));
 				}}
 			>
 				<X className="size-3" />

@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { createRoot } from '@ecopages/jsx/client';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { containerOf } from './mount-field';
@@ -35,7 +35,7 @@ afterEach(() => {
 });
 
 test('a client render builds one runtime, which owns the form container, and no other container to compute a server payload', async () => {
-	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	const engine = createFormEngine({ elements: schemaFormRegistrations });
 	const host = document.createElement('div');
 	document.body.append(host);
 	const config = engine.validateForm({
@@ -53,7 +53,7 @@ test('a client render builds one runtime, which owns the form container, and no 
 });
 
 test('a client render warns once of a default its field refuses, though its markup and its runtime both start from it', async () => {
-	const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+	const engine = createFormEngine({ elements: schemaFormRegistrations });
 	const host = document.createElement('div');
 	document.body.append(host);
 	const plan = {

@@ -1,7 +1,7 @@
 {
 	"name": "@schema-engine/forms-radiant",
 	"type": "module",
-	"version": "0.9.1",
+	"version": "0.10.0",
 	"description": "The Radiant renderer for Schema Engine forms, with 18 ready elements built on Radiant UI",
 	"keywords": [
 		"schema-engine",
@@ -31,6 +31,7 @@
 		"./dist/components/form-debugger/form-debugger.js",
 		"./dist/components/form-instance.script.js",
 		"./dist/components/form-step.js",
+		"./dist/components/internals/bound-element.js",
 		"./dist/components/internals/constraint-element.js",
 		"./dist/components/internals/form-renderer.script.js",
 		"./dist/components/shells/shells.js",
@@ -38,15 +39,17 @@
 		"./dist/elements/form-field.js",
 		"./dist/elements/inputs/form-array-elements.js",
 		"./dist/elements/inputs/form-checkbox-group.js",
-		"./dist/elements/inputs/form-checkbox.js",
 		"./dist/elements/inputs/form-combobox.js",
 		"./dist/elements/inputs/form-drop-zone.js",
 		"./dist/elements/inputs/form-input-otp.js",
 		"./dist/elements/inputs/form-masked-input.js",
+		"./dist/elements/inputs/form-number.js",
 		"./dist/elements/inputs/form-radio.js",
 		"./dist/elements/inputs/form-select.js",
 		"./dist/elements/inputs/form-slider.js",
-		"./dist/index.js"
+		"./dist/index.js",
+		"./dist/lib/lazy-element.js",
+		"./dist/registrations/lazy/widgets.js"
 	],
 	"main": "dist/index.js",
 	"module": "dist/index.js",
@@ -69,26 +72,26 @@
 		"test:storybook": "vitest run --project storybook"
 	},
 	"peerDependencies": {
-		"@ecopages/jsx": ">=0.15.2",
-		"@ecopages/radiant": ">=0.15.2",
-		"@ecopages/radiant-ui": ">=0.8.9",
-		"@ecopages/signals": ">=0.15.2",
+		"@ecopages/jsx": ">=0.15.4",
+		"@ecopages/radiant": ">=0.15.4",
+		"@ecopages/radiant-ui": ">=0.8.13",
+		"@ecopages/signals": ">=0.15.4",
 		"@schema-engine/forms": "workspace:^",
 		"@schema-engine/layout": "workspace:^",
 		"@schema-engine/registry": "workspace:^",
-		"zod": "^4.5.0"
+		"zod": "^4.6.6"
 	},
 	"devDependencies": {
 		"@babel/core": "^7.28.0",
 		"@babel/plugin-proposal-decorators": "^7.28.0",
 		"@babel/plugin-syntax-typescript": "^7.28.0",
 		"@babel/plugin-transform-class-properties": "^7.28.0",
-		"@ecopages/jsx": "0.15.2",
-		"@ecopages/radiant": "0.15.2",
-		"@ecopages/radiant-ui": "0.8.9",
-		"@ecopages/signals": "0.15.2",
-		"@ecopages/storybook-radiant-vite": "0.2.5",
-		"@ecopages/vite-plugin-radiant": "0.2.5",
+		"@ecopages/jsx": "0.16.0",
+		"@ecopages/radiant": "0.16.0",
+		"@ecopages/radiant-ui": "0.9.0",
+		"@ecopages/signals": "0.16.0",
+		"@ecopages/storybook-radiant-vite": "0.2.6",
+		"@ecopages/vite-plugin-radiant": "0.2.6",
 		"@rolldown/plugin-babel": "^0.2.1",
 		"@schema-engine/actions": "workspace:^",
 		"@schema-engine/forms": "workspace:^",
@@ -108,9 +111,9 @@
 		"playwright": "^1.65.2",
 		"storybook": "^10.6.9",
 		"typescript": "catalog:",
-		"vite": "^8.0.0",
+		"vite": "^8.3.7",
 		"vitest": "catalog:",
-		"zod": "^4.5.0"
+		"zod": "^4.6.6"
 	},
 	"dependencies": {
 		"@standard-schema/spec": "^1.1.0"
@@ -131,6 +134,10 @@
 		"./registrations": {
 			"types": "./dist/registrations/elements.d.ts",
 			"import": "./dist/registrations/elements.js"
+		},
+		"./registrations/lazy": {
+			"types": "./dist/registrations/lazy.d.ts",
+			"import": "./dist/registrations/lazy.js"
 		},
 		"./debugger": {
 			"types": "./dist/debugger.d.ts",

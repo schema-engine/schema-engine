@@ -1,4 +1,5 @@
 import type { ContainerKind, ValueDeclaration } from '../types/registration.js';
+import { authoredElement } from './bound-default.js';
 import { isPlainObject } from './is-plain-object.js';
 import { defineOwnValue } from './reserved-path-keys.js';
 import type { DeepReadonly } from './deep-readonly.js';
@@ -25,11 +26,13 @@ export type { DeepReadonly };
 /**
  * What a normalized form remembers of where it came from, and of the values it submits.
  *
- * @remarks `values` is the application's schema, bound by `validateForm(json, { values })`; the runtime parses a submission with it after the schema derived from the form.
+ * @remarks `values` is the application's schema, bound by `validateForm(json, { values })`; the runtime parses a submission with it after the schema derived from the form. `unverifiedDerivations` lists the derivations whose inputs `validateForm` could not compare with the fields they read (see `getUnverifiedDerivations`), and `derivationConfigs` holds what each derivation's `schema` parsed its entry's own keys into (see `getDerivationConfigs`).
  */
 type NormalizedFormProvenance = {
 	readonly owner: object;
 	readonly values?: StandardSchemaV1;
+	readonly unverifiedDerivations?: ReadonlySet<string>;
+	readonly derivationConfigs?: ReadonlyMap<string, unknown>;
 };
 
 declare const VALUES: unique symbol;
@@ -171,9 +174,20 @@ function freezeOwnedTree(value: unknown, seen: WeakSet<object>): void {
 	Object.freeze(value);
 }
 
-function attachFormBrand(config: object, owner: object, values?: StandardSchemaV1): void {
+function attachFormBrand(
+	config: object,
+	owner: object,
+	values?: StandardSchemaV1,
+	unverifiedDerivations?: ReadonlySet<string>,
+	derivationConfigs?: ReadonlyMap<string, unknown>,
+): void {
 	Object.defineProperty(config, NORMALIZED_FORM_CONFIG, {
-		value: values ? { owner, values } : { owner },
+		value: {
+			owner,
+			...(values ? { values } : {}),
+			...(unverifiedDerivations?.size ? { unverifiedDerivations } : {}),
+			...(derivationConfigs?.size ? { derivationConfigs } : {}),
+		},
 		enumerable: false,
 		configurable: false,
 		writable: false,
@@ -219,6 +233,35 @@ export function getNormalizedFormValues(value: unknown): StandardSchemaV1 | unde
 }
 
 /**
+ * The ids of the derivations of a normalized form whose inputs `validateForm` could not compare with the fields they read.
+ *
+ * @remarks
+ * Recorded when the engine normalizes the form, not in its JSON: the parse-time check of a field's kind of value against
+ * what an input takes is skipped when a schema has no JSON Schema, so the runtime warns once for such a derivation that
+ * finds its inputs invalid. Empty for a form that is not normalized.
+ */
+export function getUnverifiedDerivations(value: unknown): ReadonlySet<string> {
+	if (typeof value !== 'object' || value === null || !Object.isFrozen(value)) return NONE;
+	return getFormProvenance(value)?.unverifiedDerivations ?? NONE;
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+/**
+ * What each derivation's `schema` parsed its entry's own keys into, by derivation id, for a form `validateForm` normalized.
+ *
+ * @remarks
+ * Kept beside the form, not in it, because the parsed value may be more than a record (a `transform` can make it a class
+ * instance) and a form is copied as plain data. Empty for a form that is not normalized, whose entries then give their own keys.
+ */
+export function getDerivationConfigs(value: unknown): ReadonlyMap<string, unknown> {
+	if (typeof value !== 'object' || value === null || !Object.isFrozen(value)) return NO_CONFIGS;
+	return getFormProvenance(value)?.derivationConfigs ?? NO_CONFIGS;
+}
+
+const NO_CONFIGS: ReadonlyMap<string, unknown> = new Map();
+
+/**
  * Freezes a form into a normalized one owned by `owner`.
  *
  * @remarks
@@ -229,13 +272,21 @@ export function markNormalizedFormConfig(
 	config: FormConfig,
 	owner: object,
 	values?: StandardSchemaV1,
+	unverifiedDerivations?: ReadonlySet<string>,
+	derivationConfigs?: ReadonlyMap<string, unknown>,
 ): NormalizedFormConfig {
 	if (isNormalizedFormConfig(config, owner) && (values === undefined || getNormalizedFormValues(config) === values)) {
 		return config;
 	}
 
 	const snapshot = cloneFormValue(config, new WeakMap()) as FormConfig;
-	attachFormBrand(snapshot, owner, values);
+	attachFormBrand(
+		snapshot,
+		owner,
+		values,
+		unverifiedDerivations ?? getUnverifiedDerivations(config),
+		derivationConfigs ?? getDerivationConfigs(config),
+	);
 	freezeOwnedTree(snapshot, new WeakSet());
 	return snapshot as unknown as NormalizedFormConfig;
 }
@@ -245,12 +296,14 @@ export function markNormalizedFormConfig(
  *
  * @param value - The registration's value declaration, or `false` when it declares none: see {@link holdsOwnValue} and {@link elementValueSchema}.
  * @param falseIsUnanswered - Whether the registration counts `false` as no answer: see {@link countsFalseAsUnanswered}.
+ * @param move - Moves a bound default out of the element's own keys before it is frozen: see `boundDefaultOf`.
  */
 export function markNormalizedElementConfig(
 	config: ElementConfig | NormalizedElementConfig,
 	containerKind?: ContainerKind,
 	value?: ValueDeclaration | false,
 	falseIsUnanswered?: boolean,
+	move?: (snapshot: object) => void,
 ): NormalizedElementConfig {
 	const alreadyNormalized = isNormalizedElementConfig(config);
 	const resolvedContainerKind = containerKind ?? (alreadyNormalized ? getElementContainerKind(config) : undefined);
@@ -266,12 +319,15 @@ export function markNormalizedElementConfig(
 		return config;
 	}
 
-	const snapshot = (alreadyNormalized ? { ...config } : cloneFormValue(config, new WeakMap())) as object;
+	const snapshot = (
+		alreadyNormalized ? { ...authoredElement(config) } : cloneFormValue(config, new WeakMap())
+	) as object;
 	attachElementBrand(snapshot);
 	if (resolvedContainerKind)
 		Object.defineProperty(snapshot, ELEMENT_CONTAINER_KIND, { value: resolvedContainerKind });
 	if (resolvedValue !== undefined) Object.defineProperty(snapshot, ELEMENT_VALUE, { value: resolvedValue });
 	if (resolvedFalseIsUnanswered) Object.defineProperty(snapshot, ELEMENT_FALSE_IS_UNANSWERED, { value: true });
+	move?.(snapshot);
 	freezeOwnedTree(snapshot, new WeakSet());
 	return snapshot as unknown as NormalizedElementConfig;
 }
@@ -300,6 +356,28 @@ export function elementValueSchema(element: object): StandardSchemaV1 | undefine
 	if (schema === undefined) {
 		schema = declaration(element as never);
 		valueSchemas.set(element, schema);
+	}
+	return schema;
+}
+
+const boundValueSchemas = new WeakMap<object, StandardSchemaV1>();
+
+/**
+ * The value schema an element's registration declares for it while some of its keys are bound to derivations, or `undefined` when it declares none.
+ *
+ * @param props - The bound keys, resolved, which the declaration reads in place of the references the element holds (a key that cannot be known is `undefined`). It belongs to one element and stands for the same results while it is the same object.
+ *
+ * @remarks
+ * Built once for each `props`. The declaration is the element's own and is called with a copy that carries `props`: the
+ * element itself is never copied for any other use, since a copy would lose the declaration.
+ */
+export function boundValueSchema(element: object, props: object): StandardSchemaV1 | undefined {
+	const declaration = markedValue(element);
+	if (!declaration) return undefined;
+	let schema = boundValueSchemas.get(props);
+	if (schema === undefined) {
+		schema = declaration({ ...element, ...props } as never);
+		boundValueSchemas.set(props, schema);
 	}
 	return schema;
 }

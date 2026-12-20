@@ -1,6 +1,6 @@
 ---
 title: 'Form controls'
-description: 'How Radiant form controls reach the form: native events, rui-form and the container, and how to write a custom control.'
+description: 'How Radiant form controls reach the form: native events, rui-form and the container, your own markup around a built-in control, and custom controls.'
 order: 4
 ---
 
@@ -32,9 +32,9 @@ There is no `detail`: read `host.value` or `host.checked`. A value set from code
 ```tsx title="radiant-summary.tsx"
 import { effect } from '@ecopages/signals';
 import * as z from 'zod/mini';
-import { defineStatic } from '@schema-engine/forms';
+import { defineStatic, createFormEngine } from '@schema-engine/forms';
 import { selectFieldState } from '@schema-engine/forms/state-container';
-import { createRadiantFormEngine, FormController, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { FormController, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 
 /**
  * Counts the contacts and says whether the first one is invalid, from the container of the form it sits in.
@@ -70,7 +70,7 @@ const SummaryRegistration = defineStatic({
 	render: () => <contact-summary />,
 });
 
-export const engine = createRadiantFormEngine({ elements: [...schemaFormRegistrations, SummaryRegistration] });
+export const engine = createFormEngine({ elements: [...schemaFormRegistrations, SummaryRegistration] });
 ```
 
 - `form.container` is the container itself, `undefined` until the instance has one. A new config or engine builds a new container, so read it on each use and keep no copy.
@@ -85,7 +85,127 @@ slider with one thumb is a number. `rui-form` is connected to the container as i
 hold text, lists of text or lists of numbers, so each of the `select`, `combobox`, `radio`, `checkbox-group` and `slider`
 elements wraps its control in a host (`se-select`, `se-combobox`, `se-radio-group`, `se-checkbox-group`, `se-slider`)
 whose `value` is the declared one: the host maps it to and from what the control holds, and dispatches `input` and
-`change` on itself. A custom control writes its declared value itself. The drop zone writes `File` objects for a native post; to submit references to files uploaded first, write a control of your own (see [Upload files before submitting](/docs/forms/engine#upload-files-before-submitting)).
+`change` on itself. The `number` element has a host of the same kind, `se-number`, which names its steppers from the
+renderer's `messages`. A design system can draw the five choice and range controls itself with [`defineControlField`](#your-own-markup-around-a-built-in-control). A custom control writes its declared value itself. The drop zone writes `File` objects for a native post; to submit references to files uploaded first, write a control of your own (see [Upload files before submitting](/docs/forms/engine#upload-files-before-submitting)).
+
+## Bound elements
+
+An element that lists `bindable` keys and binds one in the document, or a field that binds its `defaultValue`, is wrapped in an `se-bound` host, which has `display: contents`; an element that binds none renders as it is, with an empty `derived`. The host finds the element in the form's config by its `id` (a field with a bound default and no `id`, by its path), resolves the bound props from the form's held results, calls the element's `render` with them and a `derived` map, and renders again when a result settles or a value changes. It reads nothing while its element is hidden or its row is gone, from its first read on, and it renders the element in the scopes the form's first render used: the engine and its theme, the values, the row ids and the participation. An element with no `id` and no bound default has no host. The server prints each element with the results of a runtime that is not mounted, as React does. The host holds no derivation code, so an app without derivations ships it at no cost to its derivation-free bundle. See [Bind a prop to a result](/docs/forms/derived-content#bind-a-prop-to-a-result).
+
+## Your own markup around a built-in control
+
+A design system that draws its own `select`, `combobox`, `radio`, `checkbox-group` or `slider` keeps Radiant UI's control and replaces what surrounds it. `defineControlField(tag, { control, render })` from `@schema-engine/forms-radiant/primitives` defines the custom element `tag` and returns the `render` of the element that uses it. The tag holds the value the element declares, so a number stays a number, and maps it to and from what the control holds; the field around it gives it the label, description and error, and applies `disabled` and `readOnly`.
+
+```tsx title="radiant-control-field.tsx"
+import {
+	RuiEmbeddedTagGroup,
+	RuiListbox,
+	RuiSelect,
+	RuiSelectControl,
+	RuiSelectListbox,
+	RuiSelectToggle,
+	RuiSelectTrigger,
+	RuiSelectValue,
+} from '@ecopages/radiant-ui/select';
+import { RuiSlider } from '@ecopages/radiant-ui/slider';
+import { SelectElementContract, SliderElementContract } from '@schema-engine/forms/default-elements';
+import { createFormEngine } from '@schema-engine/forms';
+import { schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { defineControlField } from '@schema-engine/forms-radiant/primitives';
+
+/** The `select` of the design system: its own markup around `rui-select`, holding the value each option declares. */
+export const AcmeSelectRegistration = {
+	...SelectElementContract,
+	render: defineControlField('acme-select', {
+		control: 'select',
+		render: ({ value, options, selectionMode, placeholder, disabled, messages }) => (
+			<div class="acme-select">
+				<RuiSelect
+					placeholder={placeholder}
+					disabled={disabled}
+					label={messages?.options}
+					selectionMode={selectionMode}
+					value={value}
+				>
+					<RuiSelectControl>
+						<RuiSelectTrigger disabled={disabled}>
+							<RuiSelectValue>
+								{selectionMode === 'multiple' ? (
+									<RuiEmbeddedTagGroup
+										label={messages?.selectedOptions}
+										removeLabel={messages?.removeOption}
+										tags={value.flatMap((key) =>
+											options
+												.filter((option) => option.value === key)
+												.map((option) => ({
+													...option,
+													disabled: disabled || option.disabled,
+												})),
+										)}
+									/>
+								) : null}
+							</RuiSelectValue>
+						</RuiSelectTrigger>
+						<RuiSelectToggle disabled={disabled} aria={{ label: messages?.showOptions }} />
+					</RuiSelectControl>
+					<RuiSelectListbox>
+						<RuiListbox embedded selectionMode={selectionMode} options={options} />
+					</RuiSelectListbox>
+				</RuiSelect>
+			</div>
+		),
+	}),
+};
+
+/** The `slider` of the design system, which prints the number beside the track. */
+export const AcmeSliderRegistration = {
+	...SliderElementContract,
+	render: defineControlField('acme-slider', {
+		control: 'slider',
+		render: ({ name, value, min, max, step, orientation, disabled, readOnly }) => (
+			<div class="acme-slider">
+				<RuiSlider
+					name={name}
+					min={min}
+					max={max}
+					step={step}
+					orientation={orientation}
+					disabled={disabled}
+					prop:readOnly={readOnly}
+					value={value}
+				/>
+				<output>{value[0]}</output>
+			</div>
+		),
+	}),
+};
+
+export const engine = createFormEngine({
+	elements: [...schemaFormRegistrations, AcmeSelectRegistration, AcmeSliderRegistration],
+});
+```
+
+Each element spreads its contract and binds `render`, so it keeps the built-in `$type`, schema and value. Listed after `schemaFormRegistrations`, it replaces the built-in element of its `$type`, and the same form config renders it. Call `defineControlField` at module scope, in a module the server and the client both import. It throws, naming the tag, for a name that is not a custom element name (or holds a `.`), one that starts with `se-` or `rui-` (the prefixes of Schema Engine and Radiant UI), and a tag something else defined.
+
+A second call with the same tag and `control` replaces `render`, so saving the file takes effect in development without a reload. The fields on the page render again and keep their value, label and error. Markup the new `render` leaves in place stays as it was; where it replaces the control, an open list, a typed query or focus is lost. The same tag with another `control` throws: give it a tag of its own, or reload. Two widgets given one tag and one `control` are not told apart, and the last one wins.
+
+`render` returns the Radiant UI control of its `control` and receives what that control holds. Every kind receives `name` and `disabled`. Forward `disabled` to the control; a `radio` has none to take it, so each of its `options` carries it instead.
+
+| `control`        | Radiant UI control   | Also receives                                                                  |
+| ---------------- | -------------------- | ------------------------------------------------------------------------------ |
+| `select`         | `rui-select`         | `value: string[]`, `options`, `selectionMode`, `placeholder`, `messages`       |
+| `combobox`       | `rui-combobox`       | as `select`, and `readOnly` and `selectedLabel` for the input a server renders |
+| `radio`          | `rui-radio-group`    | `value: string`, `options`                                                     |
+| `checkbox-group` | `rui-checkbox-group` | `value: string[]`, `options`, `orientation`                                    |
+| `slider`         | `rui-slider`         | `value: number[]`, `min`, `max`, `step`, `orientation`, `readOnly`             |
+
+`messages` are the renderer's [`messages`](/docs/forms-radiant/getting-started#translate-the-built-in-text), for the parts the control names. Put `readOnly` on a `combobox` input, which only this keeps from being typed in before the scripts load. Markup a server rendered behaves as around a built-in element: what a visitor picked before the scripts load is kept, and a read-only field keeps what the server printed.
+
+A checkbox or input you put in or beside the control, such as a "Show archived" switch in a list, is yours: it is no part of the value, and a read-only field leaves it usable. A `RuiCheckbox` inside a `rui-checkbox-group`, or a radio inside a `rui-radio-group`, is one of the options.
+
+`options` are `{ value, label, disabled, description }` with `value` as text, the key the control holds, so give them to the control's listbox or group as they are. A multiple `select` or `combobox` also gives `RuiEmbeddedTagGroup` the chosen ones, which prints their chips before the scripts load. It prints them as given: take them in the order of `value`, the order the control paints, and mark each `disabled` while the field is.
+
+A field whose control is none of these, or keeps a value of its own, is a custom control:
 
 ## Write a custom control
 
@@ -104,8 +224,8 @@ import { RuiFieldError } from '@ecopages/radiant-ui/field';
 import { announceControlConnect, registerFieldControl } from '@ecopages/radiant-ui/form';
 import { RuiLabel } from '@ecopages/radiant-ui/label';
 import * as z from 'zod/mini';
-import { defineInput, BaseFieldSchema } from '@schema-engine/forms';
-import { createRadiantFormEngine, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { defineInput, BaseFieldSchema, createFormEngine } from '@schema-engine/forms';
+import { schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { FormField } from '@schema-engine/forms-radiant/primitives';
 
 /**
@@ -163,10 +283,10 @@ export const ToneRegistration = defineInput({
 	),
 });
 
-export const engine = createRadiantFormEngine({ elements: [...schemaFormRegistrations, ToneRegistration] });
+export const engine = createFormEngine({ elements: [...schemaFormRegistrations, ToneRegistration] });
 ```
 
-`FormField` from `@schema-engine/forms-radiant/primitives` is the field host. `FieldGroup` from the same entry is `FormField` with the chrome of a built-in element around your control: the label, its required marker, the description and the error, all read from the element's `config`. Write `<FieldGroup config={config}>` and the control; pass `labelPlacement="after"` for a switch, `labelPlacement="none"` for a control that renders its own label, `labelFor={false}` for a control that is not one labelable element (a group, or the `div` trigger of a select) and `defaultValue` for a default that is not `config.defaultValue` as it is. The marker shows an authored `required` rule or a `require` constraint, and the field announces `aria-required` for the same. A control that renders its own label, such as a checkbox bound to `CheckboxElementContract`, prints the marker itself: put `<RequiredMarker required={fieldRequired(config)} />` from `@schema-engine/forms-radiant/primitives` in that label, and the field shows and hides it as it does the built-in checkbox's. Extend `FormAssociatedElement` for the control to take part in a native `FormData` post. For a control that is not form-associated, give `registerFieldControl` a `validity` function; for a control with a wrapper or group whose own native inputs dispatch the events, register it with `events: 'members'`. Radiant UI's Form page covers the control protocol in full.
+`FormField` from `@schema-engine/forms-radiant/primitives` is the field host. `FieldGroup` from the same entry is `FormField` with the chrome of a built-in element around your control: the label, its required marker, the description and the error, all read from the element's `config`. Write `<FieldGroup config={config}>` and the control; pass `labelPlacement="after"` for a switch, `labelPlacement="none"` for a control that renders its own label, `labelFor={false}` for a control that is not one labelable element (a group, or the `div` trigger of a select) and `defaultValue` for a default that is not `config.defaultValue` as it is. The marker shows an authored `required` rule or a `require` constraint, and the field announces `aria-required` for the same on a control whose role takes it, such as a text input, a radio group, a select trigger or a combobox input. A checkbox group's `group` role takes none, so the field describes a required group as "Required", or with the renderer's `messages.required`. A control that renders its own label, such as a checkbox bound to `CheckboxElementContract`, prints the marker itself: put `<RequiredMarker required={fieldRequired(config)} />` from `@schema-engine/forms-radiant/primitives` in that label, and the field shows and hides it as it does the built-in checkbox's. Extend `FormAssociatedElement` for the control to take part in a native `FormData` post. For a control that is not form-associated, give `registerFieldControl` a `validity` function; for a control with a wrapper or group whose own native inputs dispatch the events, register it with `events: 'members'`. Radiant UI's Form page covers the control protocol in full.
 
 The [phone input](/docs/forms-radiant/phone-input) is a larger control written this way, with a country picker, a number input and a validation rule.
 

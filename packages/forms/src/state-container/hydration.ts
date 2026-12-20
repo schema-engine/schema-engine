@@ -3,10 +3,11 @@ import type { IdTree, RowNode } from './row-ids.js';
 import type { FormStateHydration, FormStateSnapshot } from './types.js';
 import { createMap, isStructural, join, toInternalRecord, type NullMap } from './value-tree.js';
 
-/** What a client needs of a server's snapshot to start from the same state: its values and row ids, both plain and serializable. */
-export const toHydration = (snapshot: FormStateSnapshot): FormStateHydration => ({
-	values: snapshot.values,
-	rowIds: snapshot.rowIds,
+/** What a client needs of a server's snapshot to start from the same state: its values, row ids and fields taken over, all plain and serializable. */
+export const toHydration = ({ values, rowIds, owned }: FormStateSnapshot): FormStateHydration => ({
+	values,
+	rowIds,
+	...(owned && { owned }),
 });
 
 /**
@@ -17,6 +18,7 @@ export const toHydration = (snapshot: FormStateSnapshot): FormStateHydration => 
 export function carryHydration(
 	values: Readonly<Record<string, unknown>>,
 	previous: Readonly<Record<string, readonly string[]>>,
+	owned?: readonly string[],
 ): FormStateHydration {
 	const taken = new Set(Object.values(previous).flat());
 	let counter = 0;
@@ -36,7 +38,20 @@ export function carryHydration(
 		for (const key of Object.keys(value)) walk((value as NullMap)[key], join(path, key));
 	};
 	walk(values, '');
-	return { values, rowIds };
+	return { values, rowIds, ...(owned && { owned }) };
+}
+
+/**
+ * The `owned` an application gives a container or a reset, as a frozen list.
+ *
+ * @remarks It throws unless the list is an array of strings, as a hydration does for its own.
+ */
+export function readOwned(owned: unknown): readonly string[] | undefined {
+	if (owned === undefined) return undefined;
+	if (!Array.isArray(owned) || owned.some((path) => typeof path !== 'string')) {
+		throw new Error("`owned` is an array of the paths of the fields with a bound default that stay the user's.");
+	}
+	return Object.freeze([...(owned as string[])]);
 }
 
 /** A hydration as the container holds it: the values, the ids tree they carry, and every id used. */
@@ -44,6 +59,7 @@ export interface ReadHydration {
 	readonly values: NullMap;
 	readonly ids: IdTree | undefined;
 	readonly taken: ReadonlySet<string>;
+	readonly owned: readonly string[] | undefined;
 }
 
 /**
@@ -56,8 +72,14 @@ export interface ReadHydration {
  * reaches it.
  */
 export function readHydration(hydration: FormStateHydration): ReadHydration {
-	if (!isPlainObject(hydration) || !isPlainObject(hydration.values) || !isPlainObject(hydration.rowIds)) {
-		throw new Error('A hydration is an object with the values and the rowIds of a snapshot.');
+	const owned = hydration?.owned;
+	if (
+		!isPlainObject(hydration) ||
+		!isPlainObject(hydration.values) ||
+		!isPlainObject(hydration.rowIds) ||
+		(owned !== undefined && !Array.isArray(owned))
+	) {
+		throw new Error('A hydration is an object with the values, the rowIds and any `owned` list of a snapshot.');
 	}
 	const given = hydration.rowIds;
 	const taken = new Set<string>();
@@ -97,5 +119,5 @@ export function readHydration(hydration: FormStateHydration): ReadHydration {
 			throw new Error(`The hydration has row ids for '${path}', which is not an array in its values.`);
 		}
 	}
-	return { values, ids, taken };
+	return { values, ids, taken, owned: owned && Object.freeze([...owned]) };
 }

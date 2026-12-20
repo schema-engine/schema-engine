@@ -10,7 +10,14 @@ const SHARED_PRIMITIVES_ROOT = 'registry/shared/primitives';
 
 type BaseId = 'base-ui' | 'radix' | 'aria';
 type PrimitiveName =
-	'field' | 'combobox' | 'phone-input' | 'drop-zone' | 'masked-input' | 'number-field' | 'date-picker';
+	| 'field'
+	| 'combobox'
+	| 'phone-input'
+	| 'drop-zone'
+	| 'masked-input'
+	| 'number-field'
+	| 'date-picker'
+	| 'multiple-select';
 type ItemType = 'registry:lib' | 'registry:ui' | 'registry:item' | 'registry:component' | 'registry:file';
 
 interface CatalogFile {
@@ -52,6 +59,10 @@ interface Base {
 	primitives?: Partial<Record<PrimitiveName, PrimitiveOverride>>;
 	/** npm deps an element's override in this base imports beyond the element's own, by element stem. */
 	elementDependencies?: Record<string, string[]>;
+	/** The registry deps of an element whose override in this base imports others than the element's own, by element stem. */
+	elementRegistryDependencies?: Record<string, string[]>;
+	/** Shared primitive files this base does not install, by file name, because nothing of its own imports them. */
+	omitPrimitiveFiles?: string[];
 }
 
 /** Same-repo item stems. Resolved to `owner/repo/<stem><suffix>` per base. */
@@ -65,6 +76,7 @@ const PRIMITIVE_ITEM: Record<PrimitiveName, string> = {
 	'masked-input': 'schema-engine-form-masked-input-primitive',
 	'number-field': 'schema-engine-form-number-field-primitive',
 	'date-picker': 'schema-engine-form-date-picker-primitive',
+	'multiple-select': 'schema-engine-form-multiple-select-primitive',
 };
 
 interface PrimitiveSpec {
@@ -72,6 +84,8 @@ interface PrimitiveSpec {
 	description: string;
 	registryDependencies: string[];
 	dependencies: string[];
+	/** The bases that install it; every base when it says nothing. */
+	bases?: BaseId[];
 }
 
 const PRIMITIVES: Record<PrimitiveName, PrimitiveSpec> = {
@@ -118,6 +132,13 @@ const PRIMITIVES: Record<PrimitiveName, PrimitiveSpec> = {
 		registryDependencies: ['button', 'calendar', 'popover'],
 		dependencies: ['date-fns', 'lucide-react', 'react-day-picker'],
 	},
+	'multiple-select': {
+		title: 'Schema Engine multiple select',
+		description: 'A select of several options over ui/select, used by FormSelect.',
+		registryDependencies: ['select'],
+		dependencies: [],
+		bases: ['base-ui', 'radix'],
+	},
 };
 
 /**
@@ -158,6 +179,12 @@ const BASES: Base[] = [
 				description: 'React Aria number field primitive with stepper buttons used by FormNumber.',
 			},
 		},
+		elementDependencies: {
+			'inputs/form-slider': ['radix-ui'],
+		},
+		elementRegistryDependencies: {
+			'inputs/form-slider': [PRIMITIVE_ITEM.field],
+		},
 	},
 	{
 		id: 'aria',
@@ -181,6 +208,11 @@ const BASES: Base[] = [
 					'libphonenumber-js',
 				],
 			},
+			'date-picker': {
+				dependencies: ['@internationalized/date', 'date-fns', 'lucide-react', 'react-aria-components'],
+				description:
+					'React Aria calendar popover primitives for single dates and date ranges used by FormDate and FormDateRange.',
+			},
 			'drop-zone': {
 				dependencies: ['react-aria-components', 'lucide-react'],
 				description: 'Schema Engine dropzone primitive built on React Aria DropZone.',
@@ -190,6 +222,10 @@ const BASES: Base[] = [
 			'inputs/form-select': ['react-aria-components'],
 			'inputs/form-combobox': ['react-aria-components'],
 		},
+		elementRegistryDependencies: {
+			'inputs/form-select': ['select', PRIMITIVE_ITEM.field],
+		},
+		omitPrimitiveFiles: ['popover-button.tsx'],
 	},
 ];
 
@@ -331,7 +367,7 @@ const ELEMENTS: ElementSpec[] = [
 		title: 'Select',
 		description: 'Schema Engine select form element. Supports multiple selection with chips.',
 		ident: 'SelectElementRegistration',
-		registryDependencies: ['select', PRIMITIVE_ITEM.field],
+		registryDependencies: ['select', PRIMITIVE_ITEM['multiple-select'], PRIMITIVE_ITEM.field],
 		dependencies: ['lucide-react'],
 	},
 	{
@@ -364,14 +400,14 @@ const ELEMENTS: ElementSpec[] = [
 		title: 'Date',
 		ident: 'DateElementRegistration',
 		registryDependencies: [PRIMITIVE_ITEM['date-picker'], PRIMITIVE_ITEM.field],
-		dependencies: ['date-fns', 'react-day-picker'],
+		dependencies: ['date-fns'],
 	},
 	{
 		stem: 'inputs/form-date-range',
 		title: 'Date range',
 		ident: 'DateRangeElementRegistration',
 		registryDependencies: [PRIMITIVE_ITEM['date-picker'], PRIMITIVE_ITEM.field],
-		dependencies: ['date-fns', 'react-day-picker'],
+		dependencies: ['date-fns'],
 	},
 ];
 
@@ -433,41 +469,29 @@ function primitiveFiles(base: Base, name: PrimitiveName): CatalogFile[] {
 			target: '@ui/schema-engine/components/mask-format.ts',
 		});
 	}
+	if (name === 'date-picker' || (name === 'phone-input' && files[0]?.path.startsWith(SHARED_PRIMITIVES_ROOT))) {
+		const rel = 'popover-button.tsx';
+		files.push({
+			path: preferOverride(`registry/${base.id}/primitives/${rel}`, `${SHARED_PRIMITIVES_ROOT}/${rel}`),
+			type: 'registry:ui',
+			target: `@ui/schema-engine/components/${rel}`,
+		});
+	}
 	if (name === 'date-picker') {
+		const shared = (rel: string, type: ItemType = 'registry:ui'): CatalogFile => ({
+			path: preferOverride(`registry/${base.id}/primitives/${rel}`, `${SHARED_PRIMITIVES_ROOT}/${rel}`),
+			type,
+			target: `@ui/schema-engine/components/${rel}`,
+		});
 		files.push(
-			{
-				path: `${SHARED_PRIMITIVES_ROOT}/calendar.tsx`,
-				type: 'registry:ui',
-				target: '@ui/schema-engine/components/calendar.tsx',
-			},
-			{
-				path: `${SHARED_PRIMITIVES_ROOT}/date-input.tsx`,
-				type: 'registry:ui',
-				target: '@ui/schema-engine/components/date-input.tsx',
-			},
-			{
-				path: `${SHARED_PRIMITIVES_ROOT}/date-picker.tsx`,
-				type: 'registry:ui',
-				target: '@ui/schema-engine/components/date-picker.tsx',
-			},
-			{
-				path: `${SHARED_PRIMITIVES_ROOT}/date-range-picker.tsx`,
-				type: 'registry:ui',
-				target: '@ui/schema-engine/components/date-range-picker.tsx',
-			},
-			{
-				path: `${SHARED_PRIMITIVES_ROOT}/date-range-presets.ts`,
-				type: 'registry:lib',
-				target: '@ui/schema-engine/components/date-range-presets.ts',
-			},
-			{
-				path: `${SHARED_PRIMITIVES_ROOT}/date-utils.ts`,
-				type: 'registry:lib',
-				target: '@ui/schema-engine/components/date-utils.ts',
-			},
+			shared('date-input.tsx'),
+			shared('date-picker.tsx'),
+			shared('date-range-picker.tsx'),
+			shared('date-range-presets.ts', 'registry:lib'),
+			shared('date-utils.ts', 'registry:lib'),
 		);
 	}
-	return files;
+	return files.filter((file) => !base.omitPrimitiveFiles?.some((rel) => file.target.endsWith(`/${rel}`)));
 }
 
 /** `inputs/form-drop-zone` -> `drop-zone` */
@@ -512,7 +536,9 @@ function buildElementItem(base: Base, spec: ElementSpec): CatalogItem {
 		type: 'registry:item',
 		title: spec.title,
 		description: spec.description ?? `Schema Engine ${slug} form element.`,
-		registryDependencies: (spec.registryDependencies ?? []).map((dep) => resolveDep(base, dep)),
+		registryDependencies: (base.elementRegistryDependencies?.[spec.stem] ?? spec.registryDependencies ?? []).map(
+			(dep) => resolveDep(base, dep),
+		),
 		dependencies: [
 			...new Set([
 				...(spec.dependencies ?? []),
@@ -542,9 +568,12 @@ function recipeFileType(rel: string): ItemType {
 	return rel.endsWith('.tsx') ? 'registry:component' : 'registry:lib';
 }
 
-function recipeFile(rel: string): CatalogFile {
+function recipeFile(base: Base, rel: string): CatalogFile {
 	return {
-		path: `${SHARED_FORMS_ROOT}/recipes/${rel}`,
+		path: preferOverride(
+			`registry/${base.id}/overlays/forms/recipes/${rel}`,
+			`${SHARED_FORMS_ROOT}/recipes/${rel}`,
+		),
 		type: recipeFileType(rel),
 		target: `@components/schema-engine/forms/recipes/${rel}`,
 	};
@@ -564,7 +593,7 @@ function buildDefaultRecipeItem(base: Base): CatalogItem {
 		docs: 'Import schemaFormRecipeRegistrations from @/components/schema-engine/forms/recipes/registrations and pass them to createFormEngine({ recipes: [...] }). Import the recipe styles once in your global stylesheet: @import "./components/schema-engine/forms/recipes/recipes.css" layer(components); (the path is relative to that stylesheet: ../components/... from a Next.js app/globals.css).',
 		registryDependencies: DEFAULT_RECIPE_REGISTRY_DEPENDENCIES.map((dep) => resolveDep(base, dep)),
 		dependencies: DEFAULT_RECIPE_RUNTIME_DEPENDENCIES,
-		files: defaultRecipeFiles().map(recipeFile),
+		files: defaultRecipeFiles().map((rel) => recipeFile(base, rel)),
 	};
 }
 
@@ -579,7 +608,9 @@ function buildItems(base: Base): CatalogItem[] {
 			dependencies: ['clsx', 'tailwind-merge'],
 			files: [formFile(base, 'lib/utils.ts')],
 		},
-		...(Object.keys(PRIMITIVES) as PrimitiveName[]).map((name) => buildPrimitiveItem(base, name)),
+		...(Object.keys(PRIMITIVES) as PrimitiveName[])
+			.filter((name) => PRIMITIVES[name].bases?.includes(base.id) ?? true)
+			.map((name) => buildPrimitiveItem(base, name)),
 		...ELEMENTS.map((spec) => buildElementItem(base, spec)),
 	];
 }
@@ -628,6 +659,7 @@ const REGISTRY_DEP_BY_IMPORT: Array<[string, string]> = [
 	['@/components/ui/schema-engine/components/combobox', PRIMITIVE_ITEM.combobox],
 	['@/components/ui/schema-engine/components/masked-input', PRIMITIVE_ITEM['masked-input']],
 	['@/components/ui/schema-engine/components/number-field', PRIMITIVE_ITEM['number-field']],
+	['@/components/ui/schema-engine/components/multiple-select', PRIMITIVE_ITEM['multiple-select']],
 	['@/components/schema-engine/forms/lib/utils', UTILS],
 ];
 
@@ -642,7 +674,9 @@ const TRACKED_NPM_DEPENDENCIES = [
 	'lucide-react',
 	'@base-ui/react',
 	'cmdk',
+	'radix-ui',
 	'react-aria-components',
+	'@internationalized/date',
 	'react-phone-number-input',
 	'react-dropzone',
 ];

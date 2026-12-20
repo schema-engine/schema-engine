@@ -4,14 +4,14 @@ import type { RuiFormElement } from '@ecopages/radiant-ui/form';
 import '@ecopages/radiant-ui/form';
 import '@ecopages/radiant-ui/field';
 import { createFormStateContainer, FORM_ROOT } from '@schema-engine/forms/state-container';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 
 /**
  * The real `rui-form` and `rui-field` of Radiant UI over the real container of the engine, with no
  * Schema Engine element in between: what the instance relies on, tested on its own.
  */
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 const gate = { pending: [] as Array<() => void>, hold: false };
 vi.stubGlobal(

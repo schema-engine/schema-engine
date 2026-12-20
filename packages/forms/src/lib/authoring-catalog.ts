@@ -27,14 +27,22 @@ export function describeViewCatalogFromRecipes(
 		recipes: recipes.map((recipe) => describeRecipeFromRegistration(recipe, generateViewSchema)),
 		rules: {
 			noViewSingleStep: 'Omit view for a single-step form to render fields only.',
-			noViewMultiStep: `Omit view for a multi-step form and validateForm writes the engine's default wizard recipe as its view (${DEFAULT_WIZARD_RECIPE} unless createFormEngine({ defaultWizardRecipe }) names another). If that recipe is not registered, validateForm still succeeds and warns, then the form shows one step at a time without chrome and submit acts as Next before the last step.`,
+			noViewMultiStep: `Omit view for a multi-step form and validateForm writes the engine's default wizard recipe as its view (${DEFAULT_WIZARD_RECIPE} unless createFormEngine({ defaultWizardRecipe }) names another). If that recipe is not registered, validateForm still succeeds and warns, then the form shows one step at a time without chrome and submit acts as Next before the last step. To silence the warning, register the ${DEFAULT_WIZARD_RECIPE} recipe, which a renderer that owns navigation binds with its own render, or set an explicit view.$type.`,
 			oneViewPerForm:
 				'Each form has at most one view. Recipes are code-defined; forms select view.$type and pass slot config.',
 		},
 	};
 }
 
-export function getAuthoringInstructionsFromCatalog(catalog: ViewCatalog): string {
+/**
+ * The instructions an author or an agent reads: the rules and the registered recipes.
+ *
+ * @remarks `extra` is what a part of the engine that is not always there adds, as lines under the rules and as sections after the recipes.
+ */
+export function getAuthoringInstructionsFromCatalog(
+	catalog: ViewCatalog,
+	extra: { readonly rules?: readonly string[]; readonly sections?: readonly string[] } = {},
+): string {
 	const lines = [
 		'# Schema Engine form authoring',
 		'',
@@ -46,6 +54,7 @@ export function getAuthoringInstructionsFromCatalog(catalog: ViewCatalog): strin
 		'- Invalid view.$type or malformed slot config throws at validateForm and render.',
 		'- content is engine-owned and never appears in view JSON.',
 		'- Slot config has no $type; the recipe fixes block identity.',
+		...(extra.rules ?? []).map((rule) => `- ${rule}`),
 		'',
 		'## Registered recipes',
 		'',
@@ -58,5 +67,5 @@ export function getAuthoringInstructionsFromCatalog(catalog: ViewCatalog): strin
 		lines.push('');
 	}
 
-	return lines.join('\n');
+	return [...lines, ...(extra.sections ?? [])].join('\n');
 }

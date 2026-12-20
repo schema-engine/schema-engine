@@ -6,7 +6,8 @@ import {
 	FieldDescription,
 	FieldHint,
 } from '@/components/ui/schema-engine/components/field';
-import { useFormField, combineHandlers } from '@schema-engine/forms-react/hooks';
+import { useFormField } from '@schema-engine/forms-react/hooks';
+import { hasSettledOptions, isSameChoice, pickChoiceValues } from '@schema-engine/forms';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import type { CheckboxGroupFieldProps } from '@/components/schema-engine/forms/inputs/form-checkbox-group.types';
@@ -20,6 +21,7 @@ export function FormCheckboxGroup({
 	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
 		useFormField(config, {
 			controlled: true,
+			onChange: propsOnChange,
 			onFocus: propsOnFocus,
 			onBlur: propsOnBlur,
 		});
@@ -28,9 +30,13 @@ export function FormCheckboxGroup({
 	const isHorizontal = config.orientation === 'horizontal';
 	const labelId = config.label ? `${config.id}-label` : undefined;
 
+	/** A value shows the option spelled like it as chosen, as a native control does, whatever type each is. */
+	const isChosen = (itemValue: string | number) => selectedValues.some((item) => isSameChoice(item, itemValue));
+
 	const handleChange = (itemValue: string | number, checked: boolean) => {
-		const newValues = checked ? [...selectedValues, itemValue] : selectedValues.filter((v) => v !== itemValue);
-		combineHandlers(onChange, propsOnChange)(newValues);
+		const others = selectedValues.filter((item) => !isSameChoice(item, itemValue));
+		const keys = checked ? [...others, itemValue] : others;
+		onChange(pickChoiceValues(config.options, selectedValues, keys, hasSettledOptions(config)));
 	};
 
 	return (
@@ -58,7 +64,7 @@ export function FormCheckboxGroup({
 							>
 								<Checkbox
 									id={`${config.id}-${option.value}`}
-									isSelected={selectedValues.includes(option.value)}
+									isSelected={isChosen(option.value)}
 									onChange={(checked: boolean) => handleChange(option.value, Boolean(checked))}
 									isDisabled={fieldProps.disabled || option.disabled}
 									isReadOnly={fieldProps.readOnly}

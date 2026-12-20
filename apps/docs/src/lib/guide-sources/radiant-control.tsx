@@ -4,8 +4,8 @@ import { RuiFieldError } from '@ecopages/radiant-ui/field';
 import { announceControlConnect, registerFieldControl } from '@ecopages/radiant-ui/form';
 import { RuiLabel } from '@ecopages/radiant-ui/label';
 import * as z from 'zod/mini';
-import { defineInput, BaseFieldSchema } from '@schema-engine/forms';
-import { createRadiantFormEngine, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { defineInput, BaseFieldSchema, createFormEngine } from '@schema-engine/forms';
+import { schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { FormField } from '@schema-engine/forms-radiant/primitives';
 
 /**
@@ -63,4 +63,4 @@ export const ToneRegistration = defineInput({
 	),
 });
 
-export const engine = createRadiantFormEngine({ elements: [...schemaFormRegistrations, ToneRegistration] });
+export const engine = createFormEngine({ elements: [...schemaFormRegistrations, ToneRegistration] });

@@ -23,17 +23,20 @@ import {
 	resolveParticipation,
 	type SubmissionActionResult,
 } from '@schema-engine/forms';
-import type {
-	FormIssueFormatter,
-	FormStateErrorsInput,
-	FormStateHydration,
-	FormSubmissionIssue,
+import {
+	FormPathError,
+	type FormIssueFormatter,
+	type FormStateContainer,
+	type FormStateErrorsInput,
+	type FormStateHydration,
+	type FormSubmissionIssue,
 } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../contexts/form-instance-context.js';
 import { resolveFormEngine } from '../contexts/resolve-form-engine.js';
 import { formEngineContext } from './provider.js';
-import '@ecopages/radiant-ui/form';
-import type { RuiFormElement, RuiFormSubmitContext } from '@ecopages/radiant-ui/form';
+import { FormStore, type RuiFormElement, type RuiFormSubmitContext } from '@ecopages/radiant-ui/form';
+import { focusStep } from '../lib/focus-step.js';
+import { formHooks } from '../lib/form-hooks.js';
 import { createFormMeta, initialSteps, type FormMeta } from '../lib/instance-view.js';
 import { logger } from '../lib/logger.js';
 import { replaceFormData } from '../lib/native-form-data.js';
@@ -234,6 +237,7 @@ export class FormInstanceElement extends RadiantElement {
 		this.unmountRuntime = undefined;
 		this.unsubscribeRuntime?.();
 		this.unsubscribeRuntime = undefined;
+		formHooks.release?.(this);
 		super.disconnectedCallback();
 	}
 
@@ -307,6 +311,7 @@ export class FormInstanceElement extends RadiantElement {
 			current.host === ruiForm &&
 			current.defaultValues === defaultValues
 		) {
+			formHooks.bind?.(this, current.runtime.container);
 			return;
 		}
 		if (typeof ruiForm.connect !== 'function') {
@@ -331,7 +336,11 @@ export class FormInstanceElement extends RadiantElement {
 			previous: last && last.defaultValues === defaultValues ? last.runtime : undefined,
 			host: {
 				focus: (paths) => ruiForm.focusField(paths),
-				sync: () => ruiForm.sync(),
+				focusStep: (id) => focusStep(this, id),
+				sync: () => {
+					formHooks.sync?.(this);
+					ruiForm.sync();
+				},
 				submitNatively: (values) => this.submitNatively(engine, ruiForm, inFlight, values),
 			},
 			onSubmit: (data, helpers) => instanceCallbacks(this).onSubmit?.(data, helpers),
@@ -343,9 +352,37 @@ export class FormInstanceElement extends RadiantElement {
 		const bound: BoundForm = { config, engine, host: ruiForm, defaultValues, runtime, inFlight };
 		this.lastForm = bound;
 		this.bound = bound;
+		if (!last) this.keepEarlierChanges(ruiForm, runtime.container);
 		this.attachForm(bound);
 		this.watchRuntime(bound);
+		formHooks.bind?.(this, runtime.container);
 		this.publish();
+	}
+
+	/**
+	 * Writes into the first container what the user changed while the form had none.
+	 *
+	 * @remarks
+	 * Until the engine arrives `rui-form` holds the values in its own store, and `connect` writes the new store's values
+	 * over the controls, so a change the container is not given is replaced by the config's default. A field the user
+	 * left alone is not dirty there and takes that default. The runtime is not mounted yet, so its mount reports these
+	 * writes to `onChange` and `form_change`, as it reports any value written before it.
+	 *
+	 * A control can name a path the container takes no write for, as a field of the application's own in a row its list
+	 * does not have. That change is dropped with a warning, so it does not keep the form from binding.
+	 */
+	private keepEarlierChanges(host: RuiFormElement, container: FormStateContainer): void {
+		const own = host.formProvider.getContext()?.store;
+		if (!(own instanceof FormStore)) return;
+		for (const [name, changed] of Object.entries(own.dirty)) {
+			if (!changed) continue;
+			try {
+				container.setValue(name, own.getValue(name));
+			} catch (error) {
+				if (!(error instanceof FormPathError)) throw error;
+				logger.warn(`A change made before the engine was assigned is dropped: ${error.message}`);
+			}
+		}
 	}
 
 	/** Starts the runtime of the form, once per connection: `form_mount`, and the watch of the values for `form_change` and `onChange`. */

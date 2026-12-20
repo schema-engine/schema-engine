@@ -100,6 +100,11 @@ const ALLOWED_FENCES: AllowedFence[] = [
 		'ActionHandler',
 		'defineAction',
 	]),
+	{
+		page: 'forms/api-reference',
+		heading: 'The JSON Schema entry',
+		reason: 'Calls the functions on the engine the page built above, which is not a module.',
+	},
 	...declarations('forms/api-reference', [
 		'createFormEngine',
 		'defineInput / defineStatic',
@@ -138,8 +143,9 @@ const ALLOWED_FENCES: AllowedFence[] = [
  */
 const APP: Record<string, string> = {
 	'registrations.ts': "export { schemaFormRegistrations as elements } from '@schema-engine/forms-radiant';",
-	'engine.ts': `import { createRadiantFormEngine, schemaFormRegistrations } from '@schema-engine/forms-radiant';
-export const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });`,
+	'engine.ts': `import { createFormEngine } from '@schema-engine/forms';
+import { schemaFormRegistrations } from '@schema-engine/forms-radiant';
+export const engine = createFormEngine({ elements: schemaFormRegistrations });`,
 	'postal-code.ts': `import * as z from 'zod/mini';
 export const postalCode = {
 	$type: 'postalCode',

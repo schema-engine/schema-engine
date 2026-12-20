@@ -1,7 +1,7 @@
 {
 	"name": "@schema-engine/actions",
 	"type": "module",
-	"version": "0.9.1",
+	"version": "0.10.0",
 	"description": "Registered actions that run from plain data: serializable workflows of sequential and parallel steps, checked before they run",
 	"keywords": [
 		"schema-engine",
@@ -63,7 +63,7 @@
 		"esbuild": "^0.27.0",
 		"typescript": "catalog:",
 		"vitest": "catalog:",
-		"zod": "^4.5.0"
+		"zod": "^4.6.6"
 	},
 	"peerDependencies": {
 		"@schema-engine/registry": "workspace:^"

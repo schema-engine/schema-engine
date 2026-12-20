@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import {
+	Button as ButtonPrimitive,
 	ComboBox as ComboBoxPrimitive,
 	ComboBoxStateContext,
 	ComboBoxValue as ComboBoxValuePrimitive,
@@ -14,6 +15,9 @@ import {
 	TagGroup as TagGroupPrimitive,
 	TagList as TagListPrimitive,
 	composeRenderProps,
+	InputContext,
+	useSlottedContext,
+	type ButtonProps,
 	type ComboBoxValueProps,
 	type GroupProps,
 	type InputProps,
@@ -25,31 +29,64 @@ import {
 import { Check, ChevronDown, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-const Combobox = ComboBoxPrimitive;
+/**
+ * React Aria's `ComboBox`, which tells its caller of no selection while disabled or read-only.
+ *
+ * @remarks
+ * A popup that locking closed stays on screen while it leaves, and React Aria keeps the options it had, so one can
+ * still be pressed. An uncontrolled combobox keeps such a pick itself: pass `value` where that matters.
+ */
+const Combobox = (({ onChange, onSelectionChange, ...props }: React.ComponentProps<typeof ComboBoxPrimitive>) => {
+	const locked = Boolean(props.isDisabled || props.isReadOnly);
+
+	return (
+		<ComboBoxPrimitive
+			{...props}
+			onChange={locked ? undefined : onChange}
+			onSelectionChange={locked ? undefined : onSelectionChange}
+		/>
+	);
+}) as typeof ComboBoxPrimitive;
 
 function ComboboxValue({ ...props }: ComboBoxValueProps<object>) {
 	return <ComboBoxValuePrimitive {...props} />;
 }
 
+/** Whether the combobox around the caller is disabled or read-only, as it tells its input. */
+function useComboboxLock() {
+	const input = useSlottedContext(InputContext);
+	return { disabled: Boolean(input?.disabled), readOnly: Boolean(input?.readOnly) };
+}
+
+/** A React Aria `Button`, which the combobox around it wires to its list and names. */
 function ComboboxTrigger({
 	className,
 	children,
+	disabled,
+	isDisabled,
 	...props
-}: React.ComponentProps<'button'> & { children?: React.ReactNode }) {
+}: Omit<ButtonProps, 'className' | 'children'> & {
+	className?: string;
+	children?: React.ReactNode;
+	/** The same as `isDisabled`, as a `button` spells it. */
+	disabled?: boolean;
+}) {
 	return (
-		<button
-			type="button"
+		<ButtonPrimitive
+			isDisabled={disabled || isDisabled || undefined}
 			className={cn('text-muted-foreground inline-flex size-7 items-center justify-center rounded', className)}
 			{...props}
 		>
 			{children}
 			<ChevronDown className="size-4" />
-		</button>
+		</ButtonPrimitive>
 	);
 }
 
+/** Clears the value. It has no name of its own: the caller gives it one in the app's language, as `aria-label`. */
 function ComboboxClear({ className, ...props }: React.ComponentProps<'button'>) {
 	const state = React.useContext(ComboBoxStateContext);
+	const { disabled, readOnly } = useComboboxLock();
 	if (state?.inputValue === '') {
 		return null;
 	}
@@ -58,7 +95,10 @@ function ComboboxClear({ className, ...props }: React.ComponentProps<'button'>) 
 		<button
 			type="button"
 			className={cn('text-muted-foreground inline-flex size-7 items-center justify-center', className)}
-			onClick={() => state?.setValue(null)}
+			disabled={disabled}
+			onClick={() => {
+				if (!readOnly) state?.setValue(null);
+			}}
 			{...props}
 		>
 			<X className="size-4" />
@@ -95,6 +135,11 @@ function ComboboxInput({
 	);
 }
 
+/**
+ * The popup of the list.
+ *
+ * @remarks React Aria leaves an open list on screen until the next key or blur when its combobox is disabled or turns read-only, so this closes it.
+ */
 function ComboboxContent({
 	className,
 	anchor: _anchor,
@@ -104,6 +149,13 @@ function ComboboxContent({
 	children?: React.ReactNode;
 	anchor?: React.RefObject<HTMLDivElement | null>;
 }) {
+	const state = React.useContext(ComboBoxStateContext);
+	const { disabled, readOnly } = useComboboxLock();
+	const locked = disabled || readOnly;
+	React.useEffect(() => {
+		if (locked) state?.close();
+	}, [locked, state]);
+
 	return (
 		<PopoverPrimitive
 			className={cn(
@@ -169,15 +221,21 @@ function ComboboxChipList<T extends object>({
 	className,
 	...props
 }: Omit<TagListProps<T>, 'className'> & { className?: string }) {
+	const { disabled, readOnly } = useComboboxLock();
+
 	return (
 		<ComboBoxValuePrimitive className="contents">
 			{({ selectedItems, state }) => (
 				<TagGroupPrimitive
-					onRemove={(keys) => {
-						if (Array.isArray(state.value)) {
-							state.setValue(state.value.filter((key) => !keys.has(key)));
-						}
-					}}
+					onRemove={
+						disabled || readOnly
+							? undefined
+							: (keys) => {
+									if (Array.isArray(state.value)) {
+										state.setValue(state.value.filter((key) => !keys.has(key)));
+									}
+								}
+					}
 				>
 					<TagListPrimitive
 						className={cn('flex flex-wrap gap-1', className)}
@@ -194,11 +252,15 @@ function ComboboxChip({
 	className,
 	children,
 	showRemove = true,
+	removeDisabled,
 	...props
 }: Omit<TagProps, 'children'> & {
 	showRemove?: boolean;
+	removeDisabled?: boolean;
 	children?: React.ReactNode;
 }) {
+	const { disabled, readOnly } = useComboboxLock();
+
 	return (
 		<TagPrimitive
 			className={cn('bg-muted inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs', className)}
@@ -206,14 +268,13 @@ function ComboboxChip({
 		>
 			{children}
 			{showRemove ? (
-				<button
-					type="button"
+				<ButtonPrimitive
 					slot="remove"
-					aria-label="Remove"
+					isDisabled={disabled || readOnly || removeDisabled || undefined}
 					className="text-muted-foreground hover:text-foreground"
 				>
 					<X className="size-3" />
-				</button>
+				</ButtonPrimitive>
 			) : null}
 		</TagPrimitive>
 	);
@@ -221,6 +282,7 @@ function ComboboxChip({
 
 function ComboboxChipsInput({ className, ...props }: InputProps) {
 	const state = React.useContext(ComboBoxStateContext);
+	const { readOnly } = useComboboxLock();
 	return (
 		<InputPrimitive
 			className={cn(
@@ -230,6 +292,7 @@ function ComboboxChipsInput({ className, ...props }: InputProps) {
 			onKeyDown={(event) => {
 				if (
 					event.key === 'Backspace' &&
+					!readOnly &&
 					event.currentTarget.value === '' &&
 					Array.isArray(state?.value) &&
 					state.value.length > 0

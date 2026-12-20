@@ -5,6 +5,7 @@ const form = {
 	reset: () => undefined,
 	setValue: () => undefined,
 	getValue: () => undefined,
+	getDerived: () => undefined,
 	validate: async () => ({ outcome: 'passed' as const }),
 	checkValidity: async () => true,
 };
@@ -20,6 +21,7 @@ describe('buildFormActionContext', () => {
 		vi.setSystemTime(1_000);
 		const input = {
 			config: { id: 'contact' },
+			omitSensitive: (values: Record<string, unknown>) => values,
 			values: { email: 'person@example.com' },
 			formState: { isValid: true, errors: {}, touched: { email: true }, submitCount: 2 },
 			step: { id: 'second', position: 1, total: 2, startedAt: 950 },
@@ -41,6 +43,7 @@ describe('buildFormActionContext', () => {
 	test('counts each touched field by path as one interaction', () => {
 		const context = buildFormActionContext({
 			config: { id: 'contact' },
+			omitSensitive: (values) => values,
 			values: {},
 			formState: {
 				isValid: true,
@@ -62,9 +65,26 @@ describe('buildFormActionContext', () => {
 		expect(context.metadata.userInteractions).toBe(4);
 	});
 
+	test('hands the dirty map of the form state it is given to the context as it is', () => {
+		const dirty = { 'address.street': true, 'contacts.0.email': true } as const;
+		const context = buildFormActionContext({
+			config: { id: 'contact' },
+			omitSensitive: (values) => values,
+			values: {},
+			formState: { isValid: true, errors: {}, touched: {}, dirty, submitCount: 0 },
+			step: { id: 'main', position: 0, total: 1, startedAt: 1_900 },
+			mountedAt: 1_900,
+			form,
+			fetch,
+		});
+
+		expect(context.dirty).toBe(dirty);
+	});
+
 	test('reports the isValid of the form state it is given, never one recomputed from the errors', () => {
 		const input = {
 			config: { id: 'contact' },
+			omitSensitive: (values: Record<string, unknown>) => values,
 			values: {},
 			step: { id: 'main', position: 0, total: 1, startedAt: 1_900 },
 			mountedAt: 1_900,
@@ -146,6 +166,7 @@ describe('buildFormActionContext', () => {
 		};
 		const context = buildFormActionContext({
 			config: { id: 'contact' },
+			omitSensitive: (values) => values,
 			values: {},
 			step: { id: 'main', position: 0, total: 1, startedAt: 1_900 },
 			mountedAt: 1_900,

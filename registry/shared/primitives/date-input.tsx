@@ -4,9 +4,9 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { cn } from '@/lib/utils';
 
 type DateParts = {
-	day: number;
-	month: number;
-	year: number;
+	day: number | '';
+	month: number | '';
+	year: number | '';
 };
 
 type DateInputProps = {
@@ -16,16 +16,23 @@ type DateInputProps = {
 	disabled?: boolean;
 };
 
+/** The parts of `value`, all empty when there is no date. */
 function toParts(value?: Date): DateParts {
-	const date = value ? new Date(value) : new Date();
+	if (!value) {
+		return { day: '', month: '', year: '' };
+	}
 	return {
-		day: date.getDate(),
-		month: date.getMonth() + 1,
-		year: date.getFullYear(),
+		day: value.getDate(),
+		month: value.getMonth() + 1,
+		year: value.getFullYear(),
 	};
 }
 
-function isValidParts(parts: DateParts) {
+function isValidParts(parts: DateParts): parts is { day: number; month: number; year: number } {
+	if (parts.day === '' || parts.month === '' || parts.year === '') {
+		return false;
+	}
+
 	if (parts.month < 1 || parts.month > 12 || parts.year < 1000 || parts.year > 9999) {
 		return false;
 	}
@@ -41,7 +48,9 @@ function isValidParts(parts: DateParts) {
  * A new `value` is adopted during render rather than from an effect, so the
  * inputs never paint one frame of the previous date. The comparison is by
  * timestamp, so a fresh `Date` for the same instant cannot reset the draft
- * mid-edit. `committed` holds the last valid parts to revert to on blur.
+ * mid-edit. `committed` holds the last valid parts to revert to on blur. A date still
+ * missing a part stays as typed on blur, so it can be entered one part at a time; a
+ * complete date that does not exist reverts.
  */
 function DateInput({ value, onChange, className, disabled }: DateInputProps) {
 	const [parts, setParts] = useState<DateParts>(() => toParts(value));
@@ -71,17 +80,20 @@ function DateInput({ value, onChange, className, disabled }: DateInputProps) {
 			return;
 		}
 
-		const next = { ...parts, [field]: nextValue };
-		commit(next as DateParts);
+		commit({ ...parts, [field]: nextValue });
 	};
 
 	const handleBlur = (field: keyof DateParts, raw: string) => {
 		if (!raw) {
-			setParts(committed);
+			if (committed.day !== '') setParts(committed);
 			return;
 		}
 
 		const next = { ...parts, [field]: Number(raw) };
+		if (next.day === '' || next.month === '' || next.year === '') {
+			setParts(next);
+			return;
+		}
 		if (!isValidParts(next)) {
 			setParts(committed);
 			return;

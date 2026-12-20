@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import { renderToString } from '@ecopages/jsx/server';
+import { jsx } from '@ecopages/jsx/jsx-runtime';
+import { withRadiantServerCustomElementRenderBridge } from '@ecopages/radiant/server/radiant-element-ssr';
 import { FormField } from '@/elements/form-field';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { FormInstance } from '@/components/form-instance';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { renderRegisteredElement } from '@/components/internals/render-registered-element';
 import { FormElements } from '@/components/internals/form-elements';
@@ -17,7 +20,7 @@ describe('SSR array markup', () => {
 	});
 
 	test('applies an indexed initial value to a rendered child field', () => {
-		const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+		const engine = createFormEngine({ elements: schemaFormRegistrations });
 		const config = engine.validateElement({
 			$type: 'input',
 			id: 'role',
@@ -44,7 +47,7 @@ describe('SSR array markup', () => {
 	});
 
 	test('applies values through the scoped FormElements renderer', () => {
-		const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+		const engine = createFormEngine({ elements: schemaFormRegistrations });
 		const config = engine.validateElement({
 			$type: 'input',
 			id: 'role',
@@ -78,5 +81,44 @@ describe('SSR array markup', () => {
 		expect(html).toContain('Alice');
 		expect(html).toContain('Bob');
 		expect(html).toMatch(/hydration="[^"]*row-1[^"]*row-2/);
+	});
+
+	test.each([false, true])('renders the rows of an array inside a row, of an array disabled: %s', (disabled) => {
+		const engine = createFormEngine({ elements: schemaFormRegistrations });
+		const config = engine.validateForm({
+			id: 'nested-rows',
+			steps: [
+				{
+					id: 'main',
+					title: 'Main',
+					elements: [
+						{
+							$type: 'arrayElements',
+							id: 'people',
+							name: 'people',
+							disabled,
+							elements: [
+								{ $type: 'input', id: 'kind', name: 'kind' },
+								{
+									$type: 'arrayElements',
+									id: 'tags',
+									name: 'tags',
+									elements: [{ $type: 'input', id: 'tag', name: 'tag' }],
+								},
+							],
+						},
+					],
+				},
+			],
+		});
+		const html = withRadiantServerCustomElementRenderBridge(() =>
+			renderToString(
+				jsx(FormInstance, { config, engine, defaultValues: { people: [{ kind: 'a', tags: ['first'] }] } }),
+			),
+		);
+
+		expect(html).toContain('name="people.0.kind"');
+		expect(html).toContain('name="people.0.tags.0"');
+		expect(html).not.toContain('No items added yet');
 	});
 });

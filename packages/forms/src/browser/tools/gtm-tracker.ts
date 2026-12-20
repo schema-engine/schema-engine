@@ -33,27 +33,6 @@ export class GTMTracker {
 		}
 	}
 
-	static pushFormEvent(
-		eventType: 'form_mount' | 'form_step_complete' | 'form_submit' | 'form_abandon',
-		formData?: Record<string, unknown>,
-		metadata?: Record<string, unknown>,
-	): void {
-		const data: Record<string, unknown> = { form_event_type: eventType, ...metadata };
-
-		if (formData && eventType !== 'form_abandon') {
-			data.form_data = Object.fromEntries(
-				Object.entries(formData).filter(
-					([key]) =>
-						!key.toLowerCase().includes('password') &&
-						!key.toLowerCase().includes('ssn') &&
-						!key.toLowerCase().includes('credit'),
-				),
-			);
-		}
-
-		GTMTracker.push(eventType, data);
-	}
-
 	static initialize(containerId: string): void {
 		const browserWindow = getWindow();
 		if (!browserWindow) return;

@@ -47,6 +47,7 @@ The hooks come from `@schema-engine/forms-react/hooks` and have to run inside th
 | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `useFormContext()`                             | `getValues`, `setValue`, `validate`, `reset`, `setFocus`, `formatIssue`, `clearSubmission` and a lazy `formState` (`errors`, `isValid`, `submission`) |
 | `useWatch(path)`                               | The value at a path, a list of paths, or every value when called with none                                                                            |
+| `useDerived(id)`                               | The result of a [derivation](/docs/forms/derived-content#read-a-result), or `undefined` for an id the form does not list                              |
 | `useFieldArray(path)`                          | `fields` with stable ids, and `append`, `prepend`, `insert`, `swap`, `move`, `update`, `replace` and `remove`                                         |
 | `useFormField(config)` or `useFormField(path)` | One field's state and props, for a [widget](/docs/forms-react/widgets)                                                                                |
 | `useFormWizard()`                              | The wizard: see [Wizard](/docs/forms/wizard)                                                                                                          |
@@ -95,11 +96,11 @@ It renders the contact form of the [React quick start](/docs/forms-react/getting
 
 ## Write it
 
-| From                                                  | Does                                                                                                                              |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `setValue(path, value)`                               | Replaces the whole branch at the path. It is a change: it validates when the mode says so and drops what described the old value. |
-| `useFieldArray(path)` or `container.fieldArray(path)` | Adds, moves and removes rows. Each command is one update, and a row's state moves with it.                                        |
-| `reset(values?)`                                      | Restores the defaults, or replaces them with `values` first, and clears errors, marks and the submission: a fresh form.           |
+| From                                                  | Does                                                                                                                                                                                                                                         |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `setValue(path, value)`                               | Replaces the whole branch at the path. It is a change: it validates when the mode says so and drops what described the old value.                                                                                                            |
+| `useFieldArray(path)` or `container.fieldArray(path)` | Adds, moves and removes rows. Each command is one update, and a row's state moves with it.                                                                                                                                                   |
+| `reset(values?, { owned }?)`                          | Restores the defaults, or replaces them with `values` first, and clears errors, marks and the submission: a fresh form. `owned` keeps the hand-edited [bound defaults](/docs/forms/derived-content#load-a-stored-record) of a stored record. |
 
 A path with a segment that starts with `__`, or is `constructor` or `prototype`, is rejected, and so is a write to a row the array does not have: make rows with the array's commands.
 
@@ -142,7 +143,7 @@ The type of the values a form submits comes from the form config, and the form c
 
 **Each input declares the value its control writes.** `defineInput({ $type, schema, metadata, render, value })` takes `value`, a function of the configured element that returns any Standard Schema: a select's `options` become an enum (a list of it with `multiple`), a rating's `max` a bound. A container (an input that declares `childPaths: [{ keys: ['elements'], list: true }]`, with an optional `containerKind`) declares none, since its value is its children's; a static element has none. Every input of the Radiant and registry packages declares its own.
 
-**The engine composes them.** `engine.submissionSchema(config)` follows the rules the container submits by: dotted names nest (`address.street` is `{ address: { street } }`), a named container is an object of its children, a container of kind `array` is a list of rows that holds between the bounds validation holds it to, its `minItems` and `maxItems` (its JSON Schema says both), a one-child row is a list of values (unless `initialValues` or the child's `defaultValue` is a record (a list, such as a checkbox group's default, is none), or the child is a container of its own that is not an array, such as a group, which makes the rows objects of the array's children), and the config's `payload` keys are added as they are. A static element (one made with `defineStatic`) submits no value, even when it has a `name`, and neither does a container with no children or none that holds a value (a group of only static elements, or the `meta` a static named `meta.send` makes), or an array whose rows hold none, such as one whose only child is static: none of them has a key in the schema or the type. A key in `defaultValues` that no field declares is not submitted: `payload` is the one way to send extra data. The schema has `~standard.jsonSchema`, whose `input()` and `output()` throw when a value schema has no JSON Schema (a Zod schema exports with unrepresentable parts left open).
+**The engine composes them.** `engine.submissionSchema(config)` follows the rules the container submits by: dotted names nest (`address.street` is `{ address: { street } }`), a named container is an object of its children, a container of kind `array` is a list of rows that holds between the bounds validation holds it to, its `minItems` and `maxItems` (its JSON Schema says both), a one-child row is a list of values (unless `initialValues` or the child's `defaultValue` is a record (a list, such as a checkbox group's default, is none), or the child is a container of its own that is not an array, such as a group, which makes the rows objects of the array's children), and the config's `payload` keys are added as they are. A static element (one made with `defineStatic`) submits no value, even when it has a `name`, and neither does a container with no children or none that holds a value (a group of only static elements, or the `meta` a static named `meta.send` makes), or an array whose rows hold none, such as one whose only child is static: none of them has a key in the schema or the type. A key in `defaultValues` that no field declares is not submitted: `payload` is the one way to send extra data. `withJsonSchema(schema)` of `@schema-engine/forms/json-schema` adds `~standard.jsonSchema` to it, whose `input()` and `output()` throw when a value schema has no JSON Schema (a Zod schema exports with unrepresentable parts left open); the schema has none until then, so an app that only validates ships no converter.
 
 **A key is absent or present, by one rule.** A hidden or disabled field, a field of a skipped step and a field never written are missing keys. A key is required in the schema and the type only when the field has a blocking `required` rule (a `warning` one never refuses a submission) and neither it, a container around it nor its step has `constraints` or `disabled`; any of those can leave it out. A required key of an element that counts `false` as no answer, such as a checkbox, refuses `false` (`not: { const: false }` in the JSON Schema). An optional leaf field's empty value (`''` or `null`) is submitted as it is, so a PATCH can tell "cleared" from "untouched", and its type allows it. A list or a group has no such value: its empty value is its empty list or object.
 
@@ -207,6 +208,63 @@ export function LoadedProfile({
 `onChange`, `useWatch` and live reads stay `FormValues`: live values hold excluded and unfinished data. `defaultValues` take `DefaultValuesOf` (exported by `@schema-engine/forms`): the values type with every key optional at every depth and an empty value allowed in place of any leaf field. The rows of a list are as the values type has them: an optional scalar row may be empty, and the rows of a field whose declared value is a list (a checkbox group) may not.
 
 The type of a choice field (select, combobox, radio, checkbox group) is the union its declaration returns, such as `string | number | Array<string | number>` for a select, not the literal values of its `options`: a registration declares one value type for every configuration, and a function of the config cannot be read back at the type level. The runtime check is exact; narrow it in the application, as the example above does for `stars`. It takes only an option that is not `disabled`, and a list of options holds each option once: a value that breaks either is the field's `valueMismatch` error, and a `defaultValues` entry that breaks either is dropped with a warning.
+
+## What the JSON Schema of a submission guarantees
+
+The JSON Schema of `engine.submissionSchema(config)` (its `~standard.jsonSchema`, the one an OpenAPI document or an agent tool is given) describes the shape of the values and nothing the form decides at validation time. It says which keys exist and their types, what each field's value declaration says (an enum of options, a bound such as a rating's `max`), a list's `minItems` and `maxItems`, and which keys are required, but only for a field that is always required (a required text field still accepts `''` there, which the `required` rule refuses). Of the rules, only `required` and a list's `minItems` and `maxItems` reach it. It carries no other field rule (`minLength`, `maxLength`, `pattern`, `email`, `url`, `uuid`, `min`, `max`, `step` or any rule you register), and a field with `constraints` or `disabled` (or in a container or step that has them) is optional in it, whether or not it has a `required` rule: the form may or may not ask for it, depending on the other values. `~standard.validate` of the same schema checks the same shape and no rule. So a value the JSON Schema accepts can still be one the form refuses, and a consumer that treats the exported schema as the whole contract of valid values accepts values that the form would not have submitted.
+
+For the full check, run the engine's validation on the server, on the values it receives: `validateFormValues` with `engine.validations` as the registry, which applies every rule and constraint the form applies and answers the issues by field path. Use the JSON Schema to describe and to type the payload, and `validateFormValues` to accept it. In the example below the schema lists `email`, `code` and `buyer` as required strings, `vat` as optional (its `show` constraint depends on `buyer`) and nothing of the email, length or pattern rules; the check reports them.
+
+```ts title="submission-schema.ts"
+import { createDebounceScope, validateFormValues } from '@schema-engine/forms';
+import { withJsonSchema } from '@schema-engine/forms/json-schema';
+import { engine } from './engine';
+
+const signup = engine.validateForm({
+	id: 'signup',
+	steps: [
+		{
+			id: 'main',
+			title: 'Sign up',
+			elements: [
+				{ $type: 'input', id: 'email', name: 'email', rules: [{ $type: 'required' }, { $type: 'email' }] },
+				{
+					$type: 'input',
+					id: 'code',
+					name: 'code',
+					rules: [
+						{ $type: 'required' },
+						{ $type: 'minLength', value: 6 },
+						{ $type: 'pattern', value: '^[A-Z0-9]+$' },
+					],
+				},
+				{ $type: 'input', id: 'buyer', name: 'buyer', rules: [{ $type: 'required' }] },
+				{
+					$type: 'input',
+					id: 'vat',
+					name: 'vat',
+					constraints: [{ $type: 'show', field: 'buyer', operator: 'equals', value: 'company' }],
+					rules: [{ $type: 'required' }],
+				},
+			],
+		},
+	],
+});
+
+/** What an OpenAPI document or an agent tool is given: keys and types, not the field rules. */
+export const submissionJsonSchema = withJsonSchema(engine.submissionSchema(signup))['~standard'].jsonSchema.input({
+	target: 'draft-2020-12',
+});
+
+/** The check a server runs on values it receives: the same rules the form applies, by field path. */
+export const checkSignup = (values: Record<string, unknown>) =>
+	validateFormValues({
+		steps: signup.steps,
+		values,
+		registry: engine.validations,
+		debounceScope: createDebounceScope(),
+	});
+```
 
 ## Reset
 

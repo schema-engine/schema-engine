@@ -8,6 +8,8 @@ the contract is public through the package entries `@schema-engine/forms/state-c
 It is called a container, not a store, because `FormStore` is a class of Radiant UI; the engine's interface
 is `FormStateContainer`, its factory `createFormStateContainer` and its snapshot `FormStateSnapshot`.
 
+A field whose element binds a prop to a derivation, as a `select` binds its `options`, is checked against what the derivation answered only in the container of a form runtime, which gives `createRuntimeContainer` the value schema to use; one built with `createFormStateContainer` reads the prop as unknown. A check that judged such a field by a list that was replaced before it ended is overtaken.
+
 For a refused native post, pass `serverErrors` with `snapshot` to show field errors from the first render. The container ties each error to the restored values. An edit clears the affected error, and submit or reset clears them all.
 
 ## Ownership
@@ -45,14 +47,15 @@ how a path segment is spelled.
 Defaults are cloned (the `defaults` option and `reset(values)`): defaults and live values never share objects.
 
 The snapshot shows this as flat maps by exact path: `errors`, `warnings`, `touched`, `dirty` and `validating`,
-with `values`, `rowIds` and `isValid`. That is all of it: the defaults are what `reset` restores, and a rule that
-could not run is logged or rejected, never kept in the snapshot.
+with `values`, `rowIds`, `isValid` and, while a field with a bound default has been taken over, `owned` (the paths
+of those fields). That is all of it: the defaults are what `reset` restores, and a rule that could not run is logged
+or rejected, never kept in the snapshot.
 
 - **Errors are never inherited.** `errors['contacts']` is the array's own error and `errors['contacts.0.email']`
   the row's; both can be present. The error of a field is the entry for exactly its path.
 - **An error is an issue with every issue of its path.** Every issue is `{ type, source, ruleId?, params?,
 message? }`: `type` is the rule type (`'minLength'`), `'valueMismatch'` for a value the element's value
-  declaration refuses, the `ValidityState` flag of a native control (`'typeMismatch'`) or the server's code; `ruleId` is the author's stable id of the rule, so two `pattern`
+  declaration refuses, `'rowsNotReported'` at a list that has more rows with an error than a validation reports (`params.count`), the `ValidityState` flag of a native control (`'typeMismatch'`) or the server's code; `ruleId` is the author's stable id of the rule, so two `pattern`
   rules stay apart; `params` is serializable and is what a translation interpolates (`{ minLength: 8 }`, for a rule
   and for a native control alike, named like the constraint); `message` is only the text the author wrote
   on the rule, or what the server or control sent, and may be
@@ -168,6 +171,19 @@ The config's steps carry their `id` and `constraints` for this.
   check failed, or a recorded check decided it) and otherwise waits for its normal timing.
 - The rule is the engine's, not the container's: `validateFormValues` applies it too.
 
+## Bound defaults
+
+A runtime whose form binds a `defaultValue` to a derivation gives the container hooks through the internals of
+`createRuntimeContainer` (`../derivations/bound-defaults.ts`); the container itself knows no derivation. A commit that
+changes the values, the defaults or what takes part calls them, and what they write is part of the same notification:
+the default of a path, and its value while the user has not taken the field over. Such a write is no edit, so it marks
+nothing touched or dirty. The hooks are told of every write from outside before it commits, which is how the `owned` of
+the state follows whose each field is; a `write` entry that says `owned` decides it for its field instead.
+`reset` tells them the values and the `owned` list it was given before it commits, and commits the list they answer with (the bound-default fields of a stored record that stay the user's; none without one). `validate`, `checkValidity` and `submit` first wait until
+nothing they need is still running, asking again after each answer, and end `overtaken` when that is given up or the
+form was reset meanwhile. An explicit check that records belongs to the submission or step change of the runtime it started in,
+whose signal ends it at once, `overtaken`, with nothing recorded and no field left `validating` for it.
+
 ## Reset generation
 
 `reset` is the only way back to the defaults, and any caller may use it, so what lives around the container
@@ -245,14 +261,14 @@ values` is `true`). No key can reach the prototype, since every path segment tha
 `selectFieldState`, `selectValue`, `toFieldArrayValue`, `toHydration`, `issueText`, `FORM_ROOT`, `FormPathError` and
 `FormIssueFormatter`; `FormValidationFailure` comes from `@schema-engine/forms`. The conformance suite is not part of it: it has its own entry, `@schema-engine/forms/testing`.
 
-`createFormStateContainer({ config, registry, defaults?, snapshot? })` is the whole option list: the elements, the
-validation timing and the payload come from the normalized form config.
+`createFormStateContainer({ config, registry, defaults?, snapshot?, serverErrors? })` is the whole option
+list: the elements, the validation timing and the payload come from the normalized form config.
 
 ### Hydration
 
 A server builds a container, renders its state, and serializes the part of the snapshot a client needs:
-`toHydration(container.getServerSnapshot())` is `{ values, rowIds }`, both plain and serializable (opaque values
-such as files aside). The client passes it back as `snapshot`, with the same `defaults`:
+`toHydration(container.getServerSnapshot())` is `{ values, rowIds }`, plus `owned` when the snapshot has it, all
+plain and serializable (opaque values such as files aside). The client passes it back as `snapshot`, with the same `defaults`:
 
 ```ts
 const client = createFormStateContainer({ config, registry, defaults, snapshot: hydration });
@@ -268,7 +284,7 @@ defaults with new row ids. Without `snapshot` the container starts from `default
 ## Contract
 
 [types.ts](./types.ts) is the contract: `subscribe`, a stable immutable `getSnapshot`, a stable
-`getServerSnapshot`, `subscribeFieldEvents` and the commands `getValue`, `getFocusedPath`, `setValue`, `setValues`, `focus`, `blur`, `reportNative`, `reset`,
+`getServerSnapshot`, `subscribeFieldEvents` and the commands `getValue`, `getFocusedPath`, `setValue`, `setValues`, `write`, `focus`, `blur`, `reportNative`, `reset`,
 `validate`, `checkValidity`, `submit` and `fieldArray`. No member depends on how it is called.
 
 Reads are pure selectors over the snapshot, memoized per snapshot and path, so they are safe as selectors
@@ -300,6 +316,10 @@ it is a programming error, nothing to catch and match on.
 - Unchanged branches keep their references. Opaque values, such as an array of `File` objects, are never
   copied, frozen or diffed, and are compared by reference.
 - `setValue` replaces the whole branch, and `setValues` the whole tree.
+- `write(entries)` writes several paths as one change, each as `setValue` does, except that an array at the path of a
+  list gives it new rows as `fieldArray(path).replace` does. An entry's `owned` says whose a field with a bound default
+  is once the change is in, so what a write changed can be put back as it was. `FormRuntime.container` has it; on
+  `FormStateContainer` it is optional, for a container written against an earlier release.
 - `validate` is `invalid` while any error, from any source, or any native fact, remains at the
   validated paths that take part; `checkValidity` gives the same answer without writing. Writing identical
   errors changes nothing and notifies nobody.
@@ -314,6 +334,8 @@ it is a programming error, nothing to catch and match on.
   other state (see Hydration).
 - A row operation validates the array's own rules, not its rows, and `reset` gives every row a new id.
 - A command notifies subscribers once, including when it starts a validation.
+- A write over a whole array takes the facts of the rows it removes with it, even for a field that held no value.
+- A fact reported while a check of its path is running keeps that check from passing the path.
 - A visit commits only when it ends with a value other than the one at its `focus`; a write that is no visit is
   never a focus or a commit, and `getFocusedPath()` follows the visit's row (see Field visits and commits).
 

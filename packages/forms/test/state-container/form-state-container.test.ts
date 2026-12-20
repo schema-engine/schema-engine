@@ -17,6 +17,7 @@ import {
 	InputElementContract,
 	SwitchElementContract,
 } from '@/default-elements';
+import { withJsonSchema } from '@/json-schema';
 
 const registry = createDefaultValidationRegistry();
 const isValidating = (store: FormStateContainer): boolean => Object.keys(store.getSnapshot().validating).length > 0;
@@ -1069,7 +1070,7 @@ describe('required on a boolean and the bounds of a list', () => {
 			((schema['~standard'].validate(value) as { issues?: { path?: unknown[] }[] }).issues ?? []).map(
 				({ path }) => path,
 			);
-		const json = schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as {
+		const json = withJsonSchema(schema)['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as {
 			properties: Record<string, unknown>;
 		};
 

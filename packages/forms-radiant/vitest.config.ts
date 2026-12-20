@@ -5,6 +5,7 @@ import { defineConfig } from 'vitest/config';
 import { playwright } from '@vitest/browser-playwright';
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { radiant } from '@ecopages/vite-plugin-radiant';
+import { browserNetworkCommands } from './test/support/browser-network-commands.ts';
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -59,7 +60,6 @@ const browserOptimizedDeps = [
 	'@ecopages/radiant-ui/select',
 	'@ecopages/radiant-ui/slider',
 	'@ecopages/radiant-ui/switch',
-	'@ecopages/radiant-ui/tag-group',
 	'@ecopages/radiant-ui/textarea',
 ];
 
@@ -94,6 +94,7 @@ export default defineConfig({
 							contextOptions: { permissions: ['clipboard-read', 'clipboard-write'] },
 						}),
 						instances: [{ browser: 'chromium' }],
+						commands: browserNetworkCommands,
 					},
 				},
 			},

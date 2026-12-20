@@ -8,6 +8,7 @@ import { loggableError, logger } from '../../lib/logger.js';
 import {
 	controlMatches,
 	isNativeControl,
+	lacksOption,
 	readControl,
 	readNativeFact,
 	sameValue,
@@ -17,11 +18,13 @@ import {
 
 /**
  * Who owns the value of a control. An uncontrolled control keeps its own value, which the registry reads and
- * writes back, and `rendered` is the value React gave it when the field rendered. A controlled control is
- * rendered by a component from the container's value, and the registry only reads its validity.
+ * writes back, and `rendered` is the value React gave it when the field rendered, as `options` are the options the field
+ * had then. A controlled control is rendered by a component from the container's value, and the registry only reads its
+ * validity.
  */
 export type FieldBinding =
-	{ readonly mode: 'controlled' } | { readonly mode: 'uncontrolled'; readonly rendered: unknown };
+	| { readonly mode: 'controlled' }
+	| { readonly mode: 'uncontrolled'; readonly rendered: unknown; readonly options?: unknown };
 
 /**
  * What a field tells its application about a visit, its `onFocus` and `onBlur` options, which the registry calls after the form has heard, and how the registry moves focus into the field.
@@ -74,8 +77,8 @@ export interface FieldRegistry {
 	 * when it leaves, unless another control of the path remains.
 	 */
 	register(path: string, element: HTMLElement, binding: FieldBinding, listener: FieldVisitListener): () => void;
-	/** Writes what the user did to `element` into the container and reports its validity. */
-	change(path: string, element: HTMLElement): void;
+	/** Writes what the user did to `element`, a control of a field with `options`, into the container and reports its validity. */
+	change(path: string, element: HTMLElement, options?: unknown): void;
 	/**
 	 * Says that the focus event `event` was heard by the field at `path`, and that the field is where focus is now.
 	 *
@@ -572,15 +575,51 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		}
 	};
 
-	const settle = (path: string, control: NativeControl, rendered: unknown): void => {
+	/**
+	 * Brings a control that was just registered and the value the form holds together.
+	 *
+	 * @remarks
+	 * A control that still shows what the server rendered takes the value; one that shows something else was edited
+	 * before hydration, and the form takes that. A single select with no option for its rendered value shows its first
+	 * one instead, which is no edit; any other option is.
+	 */
+	const settle = (
+		path: string,
+		control: NativeControl,
+		{ rendered, options }: Extract<FieldBinding, { mode: 'uncontrolled' }>,
+	): void => {
 		const value = selectValue(container.getSnapshot(), path);
 		if (controlMatches(control, value)) return;
-		if (controlMatches(control, rendered)) {
+		const fallback = lacksOption(control, rendered) && (control as HTMLSelectElement).selectedIndex <= 0;
+		if (controlMatches(control, rendered) || fallback) {
 			writeControl(control, value);
 			return;
 		}
-		const read = readControl(control, value);
+		const read = readControl(control, value, options);
 		if (!sameValue(read, value)) container.setValue(path, read);
+	};
+
+	/**
+	 * Writes the value into a select again whenever its options change.
+	 *
+	 * @remarks
+	 * A select keeps the option that is selected, not the value it was given, so a list that is replaced selects the first
+	 * option, or the value comes back to an option that was added after it was dropped. The form holds the value either way:
+	 * the control shows it, or shows nothing where the list has no option for it, never another option.
+	 */
+	const followOptions = (path: string, select: HTMLSelectElement): MutationObserver => {
+		const observer = new MutationObserver(() => {
+			writeControl(select, selectValue(container.getSnapshot(), path));
+			reportNative(path);
+		});
+		observer.observe(select, {
+			childList: true,
+			subtree: true,
+			attributes: true,
+			attributeFilter: ['value'],
+			characterData: true,
+		});
+		return observer;
 	};
 
 	return {
@@ -618,9 +657,14 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 			}
 			listenIn(element);
 			if (visit?.listener === listener) visit.left = undefined;
-			if (binding.mode === 'uncontrolled' && isNativeControl(element)) settle(path, element, binding.rendered);
+			let options: MutationObserver | undefined;
+			if (binding.mode === 'uncontrolled' && isNativeControl(element)) {
+				settle(path, element, binding);
+				if (element instanceof HTMLSelectElement) options = followOptions(path, element);
+			}
 			reportNative(path);
 			return () => {
+				options?.disconnect();
 				followContainer();
 				const remaining = (controls.get(path) ?? []).filter((control) => control !== registration);
 				if (remaining.length > 0) controls.set(path, remaining);
@@ -635,9 +679,9 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 				container.reportNative({ [path]: null });
 			};
 		},
-		change(path, element) {
+		change(path, element, options) {
 			if (!isNativeControl(element)) return;
-			container.setValue(path, readControl(element, selectValue(container.getSnapshot(), path)));
+			container.setValue(path, readControl(element, selectValue(container.getSnapshot(), path), options));
 			reportNative(path);
 		},
 		claim(path, event, listener) {

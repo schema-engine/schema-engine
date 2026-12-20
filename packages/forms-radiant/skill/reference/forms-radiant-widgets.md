@@ -124,13 +124,37 @@ export const starsFieldRegistration = defineInput({
 });
 ```
 
+## Your own markup around a built-in control
+
+To restyle or rebuild what surrounds `select`, `combobox`, `radio`, `checkbox-group` or `slider`, write no host: `defineControlField(tag, { control, render })` defines the custom element `tag` around the Radiant UI control of `control` and returns the `render` of the element. The tag holds the declared value (a number stays a number, a single choice is one value), the field gives it label, error, `disabled` and `readOnly`, and `render` receives `name`, `disabled` and what the control holds: `value: string[]`, `options`, `selectionMode`, `placeholder` and the renderer's `messages` for `select` and `combobox` (which also gets `readOnly`, to put on its input, and `selectedLabel`, for the input a server prints); `value: string` and `options` for `radio`; `value: string[]`, `options` and `orientation` for `checkbox-group`; `value: number[]`, `min`, `max`, `step`, `orientation` and `readOnly` for `slider`. Forward `disabled` to the control (a `radio` takes it from its `options`, which already carry it). A checkbox or input of your own in or beside the control is no part of the value and stays usable while the field is read-only (a `RuiCheckbox` inside a checkbox group, or a radio inside a radio group, is an option). Call it at module scope, in a module the server and client both import. A second call with the same tag and `control` replaces `render` and renders the fields on the page again (so a saved file works in development); two widgets sharing a tag and `control` are not told apart, the last wins. It throws, naming the tag, for another `control` on a taken tag, a tag something else defined, a name that is not a custom element name or holds a `.`, and the `se-` and `rui-` prefixes.
+
+```tsx title="radiant/acme-radio.tsx"
+import { RuiRadioGroup } from '@ecopages/radiant-ui/radio-group';
+import { defineControlField } from '@schema-engine/forms-radiant/primitives';
+import { RadioElementContract } from '@schema-engine/forms/default-elements';
+
+export const acmeRadioRegistration = {
+	...RadioElementContract,
+	render: defineControlField('acme-radio', {
+		control: 'radio',
+		render: ({ name, options, value }) => (
+			<div class="acme-radio">
+				<RuiRadioGroup name={name} options={options} value={value} />
+			</div>
+		),
+	}),
+};
+```
+
+Pass it to the engine after the packaged registrations: the last one of a `$type` wins.
+
 ## Read-only
 
 `FormField` takes `readOnly` (`FieldGroup` passes the config's), and the field then keeps the value from the user while every control stays focusable, submitted and validated. It cancels a press on a checkbox, radio or file input (a label press and a Space reach it as a click), the arrow keys of a radio group and every text edit (`beforeinput`), and when the control announces a change another way, as a custom host does with `input` and `change`, it stops the event before the form hears it and writes the form's value back through the host's `write`. It marks `aria-readonly` on the host's declared ARIA target when its role takes it and on every checkbox inside, once it runs in the browser. Code still writes the value. A native text control should also carry `readonly`, as the built-in ones do. A built-in select or combobox still opens its list, and a pick changes nothing.
 
 ## Focus and blur
 
-A widget reports no focus or blur itself. `FormField` is a `rui-field`, which watches focus inside its element and tells the container, through `rui-form`, one `focus` and one `blur` per visit to the field; the container keeps the value at focus and reports a commit when the user leaves the field changed, which is what a `field_commit` action answers. A move between the field's controls, into a popup it owns (a portaled select or combobox list), a press of a label whose control takes focus back, or a window focus loss is no leave; a label bound to no focusable control is one. So keep every control of the field inside the `FormField`, and make sure a press of the widget puts focus inside it: the stars host above renders buttons, which take focus, and a surface that takes none (a drop area) focuses its control when it is pressed, as `se-drop-zone` focuses its file input. Focus the form moves itself (`focusField`, the first error after a failed submit) is `source: 'program'`. This needs `@ecopages/radiant-ui` 0.8.3 or later.
+A widget reports no focus or blur itself. `FormField` is a `rui-field`, which watches focus inside its element and tells the container, through `rui-form`, one `focus` and one `blur` per visit to the field; the container keeps the value at focus and reports a commit when the user leaves the field changed, which is what a `field_commit` action answers. A move between the field's controls, into a popup it owns (a portaled select or combobox list), a press of a label whose control takes focus back, or a window focus loss is no leave; a label bound to no focusable control is one. So keep every control of the field inside the `FormField`, and make sure a press of the widget puts focus inside it: the stars host above renders buttons, which take focus, and a surface that takes none (a drop area) focuses its control when it is pressed, as `se-drop-zone` focuses its file input. Focus the form moves itself (`focusField`, the first error after a failed submit) is `source: 'program'`.
 
 ## Native facts
 
@@ -138,14 +162,14 @@ What a control says about its own value reaches the container as a native fact, 
 
 ## Registering the widget
 
-Register the widget with `defineInput` (`forms.md`) and pass it to the engine. A Radiant engine is `createRadiantFormEngine`, which is `createFormEngine` with the Radiant recipes bound; the packaged widgets are `schemaFormRegistrations`, or the named registrations of `@schema-engine/forms-radiant/registrations`, each of which loads only its own widget (`forms-radiant.md`). Build your own registration with `defineInput`; to bind a default element contract, spread it and add `render`, as `defineInput({ ...InputElementContract, render: TextField })` does.
+Register the widget with `defineInput` (`forms.md`) and pass it to the engine. A Radiant engine is `createFormEngine`, with no recipe until you pass one; the packaged widgets are `schemaFormRegistrations`, or the named registrations of `@schema-engine/forms-radiant/registrations`, each of which loads only its own widget (`forms-radiant.md`). Build your own registration with `defineInput`; to bind a default element contract, spread it and add `render`, as `defineInput({ ...InputElementContract, render: TextField })` does.
 
 ```ts title="radiant/engine.ts"
-import { createRadiantFormEngine } from '@schema-engine/forms-radiant';
+import { createFormEngine } from '@schema-engine/forms';
 import { starsFieldRegistration } from './stars-field';
 import { textFieldRegistration } from './text-field';
 
-export const engine = createRadiantFormEngine({ elements: [textFieldRegistration, starsFieldRegistration] });
+export const engine = createFormEngine({ elements: [textFieldRegistration, starsFieldRegistration] });
 ```
 
 Replacing a packaged widget is the same registration under the same `$type`, listed after it: the last one wins.

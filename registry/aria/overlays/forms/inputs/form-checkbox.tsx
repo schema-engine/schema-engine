@@ -6,7 +6,7 @@ import {
 	FieldContent,
 	FieldHint,
 } from '@/components/ui/schema-engine/components/field';
-import { useFormField, combineHandlers } from '@schema-engine/forms-react/hooks';
+import { useFormField } from '@schema-engine/forms-react/hooks';
 import type { CheckboxFieldProps } from '@/components/schema-engine/forms/inputs/form-checkbox.types';
 
 export function FormCheckbox({
@@ -18,6 +18,7 @@ export function FormCheckbox({
 	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, containerStyles } =
 		useFormField(config, {
 			controlled: true,
+			onChange: propsOnChange,
 			onFocus: propsOnFocus,
 			onBlur: propsOnBlur,
 		});
@@ -32,7 +33,7 @@ export function FormCheckbox({
 						isSelected={Boolean(value)}
 						isReadOnly={fieldProps.readOnly}
 						isInvalid={fieldProps['aria-invalid']}
-						onChange={combineHandlers(onChange, propsOnChange)}
+						onChange={onChange}
 						autoFocus={config.autoFocus}
 						aria-label={config.label}
 					/>

@@ -47,9 +47,8 @@ function bindRegistry<TContract extends BaseRegistration, const TBindings>(
 	bindings: TBindings,
 ): BoundRegistry<TContract, TBindings>;
 
-type RegistryBindings<TRegistry extends ReadOnlyRegistry, TBinding extends object = object> = {
-	readonly [K in TRegistry['$type']]: TBinding;
-};
+type RegistryBindings<TRegistry extends ReadOnlyRegistry, TBinding extends object = object> =
+	TRegistry extends ReadOnlyRegistry<infer TContract> ? { readonly [K in TContract['$type']]: TBinding } : never;
 
 type BoundRegistration<TContract extends BaseRegistration, TBindings> = TContract & TBindings[TContract['$type']];
 
@@ -90,7 +89,8 @@ type RegistryErrorCode =
 	| 'unknown-accepted-type'
 	| 'definition-name-clash'
 	| 'action-arguments-not-an-object'
-	| 'invalid-declaration';
+	| 'invalid-declaration'
+	| 'invalid-bindable';
 
 declare class RegistryError extends Error {
 	readonly code: RegistryErrorCode;
@@ -131,6 +131,7 @@ What `createRegistry` and `bindRegistry` throw when the registrations or binding
 | `'definition-name-clash'`          | A definition a schema brought along takes the name of a `$type` or of another definition                                                                                                                                 | `key`, the name; `$type`, the owner |
 | `'action-arguments-not-an-object'` | A domain package (forms) refused to write the JSON Schema of an action whose arguments schema does not export as a plain object schema at its root, where the keys the engine owns are added                             |                                     |
 | `'invalid-declaration'`            | A domain package refuses a declaration of a registration other than its child paths                                                                                                                                      | None; `$type` is the registration   |
+| `'invalid-bindable'`               | A domain package (forms) refused an element whose `bindable` names a key the engine owns, thrown when the engine is built                                                                                                | `key`, the key                      |
 
 A parse throws a `RegistryError` only when a schema contradicts its registration, never for a bad document. [`assertStandardSchema`](#assertstandardschema) on its own and the other errors raised while parsing, such as a Standard Schema that validates asynchronously, are plain `Error`s, and `parseYaml` throws [`YamlDocumentError`](#yaml-subpath).
 
@@ -173,12 +174,12 @@ type StandardSchemaSafeParseResult<T> =
 ## standardSchema
 
 ```typescript
-function standardSchema<TOutput>(
+function standardSchema<TOutput, TInput = unknown>(
 	validate: (value: unknown) => StandardSchemaV1.Result<TOutput>,
-): StandardSchemaV1<unknown, TOutput>;
+): StandardSchemaV1<TInput, TOutput>;
 ```
 
-Builds a Standard Schema from a function, for a registration whose check is not a schema library's. `validate` returns `{ value }` for an input that passes and `{ issues }` for one that does not, and it must be synchronous. The schema reports `schema-engine` as its vendor.
+Builds a Standard Schema from a function, for a registration whose check is not a schema library's. `TInput` only types what the schema accepts, so an authoring type can be inferred from it. `validate` returns `{ value }` for an input that passes and `{ issues }` for one that does not, and it must be synchronous. The schema reports `schema-engine` as its vendor.
 
 ## safeParseNode
 
@@ -404,7 +405,7 @@ What the default reads, for Zod:
 | `zod/mini`                                                                    | None                                                   | Throws `'schema-without-json-schema'` |
 | A classic schema that embeds a `zod/mini` one (every schema of layout is one) | Provided, but Zod's converter throws for the mini part | Throws, from Zod's converter          |
 
-Zod keeps the converter behind `~standard.jsonSchema` partial on purpose, so an app that uses one flavour bundles only that flavour's converters. Its complete converter is `z.toJSONSchema`, which writes all three, so the way to export Zod schemas is a `resolve` that calls it, as [the example](/docs/registry/resolve-a-document#the-json-schema-of-the-document) does: `(schema, { io, target }) => (schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined)`. `resolve` receives any Standard Schema, so `instanceof` narrows it to a Zod schema, and `undefined` lists a schema that is not Zod as an open node, explicitly. Zod writes a union of primitives as a `type` list (`type: ['string', 'number', 'boolean']`), which is valid JSON Schema, but strict Ajv refuses it unless it is created with `allowUnionTypes: true`.
+Zod keeps the converter behind `~standard.jsonSchema` partial on purpose, so an app that uses one flavour bundles only that flavour's converters. Its complete converter is `z.toJSONSchema`, which writes all three, so the way to export Zod schemas is a `resolve` that calls it, as [the example](/docs/registry/resolve-a-document#the-json-schema-of-the-document) does: `(schema, { io, target }) => (schema instanceof $ZodType ? z.toJSONSchema(schema, { io, target }) : undefined)` (`$ZodType` is from `zod/v4/core`). `resolve` receives any Standard Schema, so `instanceof` narrows it to a Zod schema, and `undefined` lists a schema that is not Zod as an open node, explicitly. Zod writes a union of primitives as a `type` list (`type: ['string', 'number', 'boolean']`), which is valid JSON Schema, but strict Ajv refuses it unless it is created with `allowUnionTypes: true`.
 
 Then each child path is replaced, and only its slot, so `required`, `minItems`, `maxItems` and the sibling keys stay as the schema wrote them:
 
@@ -627,6 +628,7 @@ interface JSONSchemaEmbedder {
 
 ```ts title="document-schema.ts"
 import * as z from 'zod/mini';
+import { $ZodType } from 'zod/v4/core';
 import { createRegistry, exportTreeSchema, type ExportTreeSchemaOptions } from '@schema-engine/registry';
 import { readStandardJSONSchema } from '@schema-engine/registry/json-schema';
 
@@ -640,7 +642,7 @@ const blocks = createRegistry('Block', [
 ]);
 
 export const resolve: ExportTreeSchemaOptions['resolve'] = (schema, { $type, io, target }) => {
-	if (schema instanceof z.core.$ZodType) return z.toJSONSchema(schema, { io, target });
+	if (schema instanceof $ZodType) return z.toJSONSchema(schema, { io, target });
 	const converter = readStandardJSONSchema(schema);
 	if (converter === undefined) throw new Error(`The schema of '${$type}' sets no ~standard.jsonSchema.`);
 	return converter[io]({ target });

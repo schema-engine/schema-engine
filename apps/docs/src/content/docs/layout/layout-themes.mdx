@@ -120,7 +120,7 @@ const theme = createLayoutTheme({ appearance: [...builtInAxes] });
 const compiled = createFormEngine({ elements, layout: theme });
 ```
 
-`createRadiantFormEngine` takes the same `layout` option. There are no separate `grid` or `appearance` engine options. `engine.extend()` does not take `layout`; the extended engine keeps its source's theme. `engine.getLayout()` returns the theme the engine runs on.
+`createFormEngine` takes the same `layout` option for every renderer. There are no separate `grid` or `appearance` engine options. `engine.extend()` does not take `layout`; the extended engine keeps its source's theme. `engine.getLayout()` returns the theme the engine runs on.
 
 The engine rejects a value that is neither a theme nor `{ grid, appearance }`, and it names the cause. A spread copy or a JSON copy of a compiled theme has lost its brand, so it throws `Invalid layout option: unknown key 'id'` and asks for the compiled theme itself, rather than compile its keys as options and silently drop the axes.
 

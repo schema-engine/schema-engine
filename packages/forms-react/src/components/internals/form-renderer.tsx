@@ -57,6 +57,7 @@ function StepFields({
 		<div
 			className={`se-form-step ${step.className ?? ''}`.trim()}
 			data-se-step={step.id}
+			data-se-step-title={step.title || `Step ${config.steps.indexOf(step) + 1}`}
 			style={step.style}
 			{...getAppearanceAttributes(step.appearance)}
 		>

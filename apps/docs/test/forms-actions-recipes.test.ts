@@ -4,6 +4,7 @@ import * as registryPackage from '@schema-engine/registry';
 import * as formsPackage from '@schema-engine/forms';
 import * as browserPackage from '@schema-engine/forms/browser';
 import * as radiantPackage from '@schema-engine/forms-radiant';
+import { ArrayElementContract, InputElementContract } from '@schema-engine/forms/default-elements';
 import * as z from 'zod/mini';
 import { titledRunner } from './snippet-harness';
 
@@ -22,6 +23,7 @@ interface Sent {
 	url: string;
 	method: string;
 	body: unknown;
+	headers: Headers;
 	signal: AbortSignal | undefined;
 }
 
@@ -37,6 +39,7 @@ function recordFetch(hold: (request: Sent) => boolean = () => false) {
 			url: String(url),
 			method: init.method ?? 'GET',
 			body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
+			headers: new Headers(init.headers),
 			signal: init.signal ?? undefined,
 		};
 		sent.push(request);
@@ -66,13 +69,14 @@ function mountSignup() {
 		};
 	};
 	const { engine, signup } = createSignup(view);
-	const results: Array<{ trigger: string; actionIds: string[] }> = [];
+	const results: Array<{ trigger: string; actionIds: string[]; reported: formsPackage.SubmissionActionResult[] }> =
+		[];
 	const runtime = formsPackage.createFormRuntime({
 		engine,
 		config: signup,
 		host: { focus: () => {} },
 		onActionResults: (reported, trigger) => {
-			results.push({ trigger, actionIds: reported.map((result) => result.actionId) });
+			results.push({ trigger, actionIds: reported.map((result) => result.actionId), reported: [...reported] });
 		},
 	});
 	const unmount = runtime.mount();
@@ -161,6 +165,285 @@ describe('forms/actions recipes', () => {
 			await new Promise((resolve) => setTimeout(resolve, 600));
 
 			expect(to('/api/profile')).toEqual([]);
+		});
+	});
+
+	describe('save-changes.ts', () => {
+		test('replaces what the server holds with the dirty fields: a field put back to its default and a reset arrive as an empty set', async () => {
+			const { to } = recordFetch();
+			const { runtime } = mountSignup();
+			const bodies = () => to('/api/profile/changes').map((request) => request.body);
+
+			runtime.container.setValue('email', 'ada@example.com');
+			await vi.waitFor(() => expect(to('/api/profile/changes')).toHaveLength(1), { timeout: 2000 });
+			expect(to('/api/profile/changes')[0]).toMatchObject({ method: 'PUT', body: { email: 'ada@example.com' } });
+
+			runtime.container.setValue('email', undefined);
+			await vi.waitFor(() => expect(to('/api/profile/changes')).toHaveLength(2), { timeout: 2000 });
+			expect(bodies()[1]).toEqual({});
+
+			runtime.container.setValue('name', 'Ada');
+			await vi.waitFor(() => expect(to('/api/profile/changes')).toHaveLength(3), { timeout: 2000 });
+			expect(bodies()[2]).toEqual({ name: 'Ada' });
+
+			runtime.container.reset();
+			await vi.waitFor(() => expect(to('/api/profile/changes')).toHaveLength(4), { timeout: 2000 });
+			expect(bodies()[3]).toEqual({});
+		});
+
+		test('sends the values of its dispatch, so a save that waited behind another does not send what the user did meanwhile', async () => {
+			const sent: unknown[] = [];
+			let release: (() => void) | undefined;
+			vi.stubGlobal(
+				'fetch',
+				vi.fn((_url: string, init: RequestInit = {}) => {
+					sent.push(JSON.parse(typeof init.body === 'string' ? init.body : '{}'));
+					if (sent.length > 1) return Promise.resolve(new Response(null, { status: 200 }));
+					return new Promise<Response>((resolve) => {
+						release = () => resolve(new Response(null, { status: 200 }));
+					});
+				}),
+			);
+			const { runtime } = mountSignup();
+
+			runtime.container.setValue('email', 'first');
+			await vi.waitFor(() => expect(sent).toHaveLength(1), { timeout: 2000 });
+			runtime.container.setValue('email', 'second');
+			await new Promise((resolve) => setTimeout(resolve, 500));
+			runtime.container.setValue('email', undefined);
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			release?.();
+			await vi.waitFor(() => expect(sent).toHaveLength(3), { timeout: 2000 });
+
+			expect(sent).toEqual([{ email: 'first' }, { email: 'second' }, {}]);
+		});
+
+		test('sends a revision that only grows, so the endpoint can tell a request from an older one', async () => {
+			const { to } = recordFetch();
+			const { runtime } = mountSignup();
+			const revisions = () =>
+				to('/api/profile/changes').map((request) => Number(request.headers.get('x-draft-revision')));
+
+			runtime.container.setValue('email', 'ada@example.com');
+			await vi.waitFor(() => expect(to('/api/profile/changes')).toHaveLength(1), { timeout: 2000 });
+			runtime.container.reset();
+			await vi.waitFor(() => expect(to('/api/profile/changes')).toHaveLength(2), { timeout: 2000 });
+
+			const [first, second] = revisions();
+			expect(first).toBeGreaterThan(0);
+			expect(second).toBeGreaterThan(first!);
+		});
+
+		test('an endpoint that compares the revision keeps the newer write when an older one that was aborted arrives late', async () => {
+			const runner = titledRunner(pages, packages, { Request, Response });
+			const { createDraftEndpoint } = runner.load('save-changes-endpoint.ts') as {
+				createDraftEndpoint: () => {
+					read: () => { revision: number; changes: Record<string, unknown> };
+					handle: (request: Request) => Promise<Response>;
+				};
+			};
+			const endpoint = createDraftEndpoint();
+			const delayed: Request[] = [];
+			vi.stubGlobal(
+				'fetch',
+				vi.fn((url: string, init: RequestInit = {}) => {
+					const request = new Request(`http://localhost${url}`, init);
+					if (delayed.length > 0 || !(typeof init.body === 'string' && init.body.includes('first')))
+						return endpoint.handle(request);
+					delayed.push(request);
+					return new Promise<Response>((_resolve, reject) => {
+						init.signal?.addEventListener(
+							'abort',
+							() => reject(new DOMException('Aborted', 'AbortError')),
+							{ once: true },
+						);
+					});
+				}),
+			);
+			const { runtime } = mountSignup();
+
+			runtime.container.setValue('email', 'first');
+			await vi.waitFor(() => expect(delayed).toHaveLength(1), { timeout: 2000 });
+			runtime.container.reset();
+			await vi.waitFor(() => expect(endpoint.read().revision).toBeGreaterThan(0), { timeout: 2000 });
+			const held = endpoint.read();
+			expect(held.changes).toEqual({});
+
+			expect(await endpoint.handle(delayed[0]!)).toMatchObject({ status: 409 });
+			expect(endpoint.read()).toBe(held);
+		});
+
+		test('two writers share the endpoint: the one whose request arrives late is answered 409, and its save counts as superseded, not as failed', async () => {
+			const runner = titledRunner(pages, packages, { Request, Response });
+			const { createDraftEndpoint } = runner.load('save-changes-endpoint.ts') as {
+				createDraftEndpoint: () => {
+					read: () => { revision: number; changes: Record<string, unknown> };
+					handle: (request: Request) => Promise<Response>;
+				};
+			};
+			const endpoint = createDraftEndpoint();
+			const late: Array<() => Promise<Response>> = [];
+			let calls = 0;
+			vi.stubGlobal(
+				'fetch',
+				vi.fn((url: string, init: RequestInit = {}) => {
+					calls += 1;
+					const deliver = () => endpoint.handle(new Request(`http://localhost${url}`, init));
+					if (calls > 1) return deliver();
+					return new Promise<Response>((resolve) => {
+						late.push(() => deliver().then((response) => (resolve(response), response)));
+					});
+				}),
+			);
+			const older = mountSignup();
+			const newer = mountSignup();
+
+			older.runtime.container.setValue('email', 'older@example.com');
+			await vi.waitFor(() => expect(late).toHaveLength(1), { timeout: 2000 });
+			newer.runtime.container.setValue('email', 'newer@example.com');
+			await vi.waitFor(() => expect(endpoint.read().changes).toEqual({ email: 'newer@example.com' }), {
+				timeout: 2000,
+			});
+			const held = endpoint.read();
+
+			expect((await late[0]!()).status).toBe(409);
+			await vi.waitFor(() =>
+				expect(older.results.some((entry) => entry.actionIds.includes('save-changes'))).toBe(true),
+			);
+
+			expect(endpoint.read()).toBe(held);
+			const reported = older.results
+				.flatMap((entry) => entry.reported)
+				.filter(({ actionId }) => actionId === 'save-changes');
+			expect(reported.map(({ success }) => success)).toEqual([true]);
+			expect(JSON.stringify(reported)).not.toContain('409');
+		});
+
+		test('the revision follows the clock, so a tab that loaded earlier still wins with a later edit, and a clock that steps back does not lower it', async () => {
+			const runner = titledRunner(pages, packages, { Request, Response });
+			const { createDraftEndpoint } = runner.load('save-changes-endpoint.ts') as {
+				createDraftEndpoint: () => {
+					read: () => { revision: number; changes: Record<string, unknown> };
+					handle: (request: Request) => Promise<Response>;
+				};
+			};
+			const endpoint = createDraftEndpoint();
+			vi.stubGlobal(
+				'fetch',
+				vi.fn((url: string, init: RequestInit = {}) =>
+					endpoint.handle(new Request(`http://localhost${url}`, init)),
+				),
+			);
+			const earlier = mountSignup();
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			const later = mountSignup();
+
+			later.runtime.container.setValue('email', 'later@example.com');
+			await vi.waitFor(() => expect(endpoint.read().changes).toEqual({ email: 'later@example.com' }), {
+				timeout: 2000,
+			});
+			earlier.runtime.container.setValue('email', 'earlier@example.com');
+			await vi.waitFor(() => expect(endpoint.read().changes).toEqual({ email: 'earlier@example.com' }), {
+				timeout: 2000,
+			});
+
+			const revision = endpoint.read().revision;
+			const clock = vi.spyOn(Date, 'now').mockReturnValue(1000);
+			try {
+				earlier.runtime.container.setValue('email', 'stepped-back@example.com');
+				await vi.waitFor(() => expect(endpoint.read().changes).toEqual({ email: 'stepped-back@example.com' }), {
+					timeout: 2000,
+				});
+				expect(endpoint.read().revision).toBeGreaterThan(revision);
+			} finally {
+				clock.mockRestore();
+			}
+		});
+
+		test('sends a cleared value as null and the whole list of an array whose rows changed, so no key overlaps another', async () => {
+			const { to } = recordFetch();
+			const runner = titledRunner(pages, packages, { navigator: {}, Blob });
+			const { saveChangesAction, saveChanges } = runner.load('save-changes.ts') as {
+				saveChangesAction: formsPackage.BuilderActionRegistration;
+				saveChanges: Record<string, unknown>;
+			};
+			const engine = formsPackage
+				.createFormEngine({
+					elements: [InputElementContract, ArrayElementContract].map((contract) => ({
+						...contract,
+						render: () => null,
+					})),
+				})
+				.extend({ actions: [saveChangesAction] });
+			const config = engine.validateForm({
+				id: 'contacts-form',
+				steps: [
+					{
+						id: 'main',
+						title: 'Main',
+						elements: [
+							{ $type: 'input', id: 'city', name: 'city' },
+							{
+								$type: 'arrayElements',
+								id: 'contacts',
+								name: 'contacts',
+								elements: [
+									{ $type: 'input', id: 'email', name: 'email' },
+									{ $type: 'input', id: 'note', name: 'note' },
+								],
+							},
+						],
+					},
+				],
+				actions: [saveChanges],
+			});
+			const runtime = formsPackage.createFormRuntime({
+				engine,
+				config,
+				defaults: {
+					city: 'Turin',
+					contacts: [
+						{ email: 'a', note: 'x' },
+						{ email: 'b', note: 'y' },
+					],
+				},
+				host: { focus: () => {} },
+			});
+			mounted.push(runtime.mount());
+			const marked = () => Object.keys(runtime.container.getSnapshot().dirty).toSorted();
+			const sent = async (count: number) => {
+				await vi.waitFor(() => expect(to('/api/profile/changes')).toHaveLength(count), { timeout: 2000 });
+				return to('/api/profile/changes')[count - 1]?.body;
+			};
+
+			runtime.container.setValue('city', undefined);
+			expect(marked()).toEqual(['city']);
+			expect(await sent(1)).toEqual({ city: null });
+
+			runtime.container.reset();
+			expect(await sent(2)).toEqual({});
+
+			runtime.container.fieldArray('contacts').append({ email: 'c', note: 'z' });
+			expect(marked()).toEqual(['contacts', 'contacts.2.email', 'contacts.2.note']);
+			expect(await sent(3)).toEqual({
+				contacts: [
+					{ email: 'a', note: 'x' },
+					{ email: 'b', note: 'y' },
+					{ email: 'c', note: 'z' },
+				],
+			});
+
+			runtime.container.reset();
+			expect(await sent(4)).toEqual({});
+
+			runtime.container.fieldArray('contacts').remove(0);
+			expect(marked()).toEqual(['contacts', 'contacts.0.email', 'contacts.0.note']);
+			expect(await sent(5)).toEqual({ contacts: [{ email: 'b', note: 'y' }] });
+
+			runtime.container.reset();
+			runtime.container.setValue('contacts.1.note', 'z');
+			expect(marked()).toEqual(['contacts.1.note']);
+			expect(await sent(7)).toEqual({ 'contacts.1.note': 'z' });
 		});
 	});
 

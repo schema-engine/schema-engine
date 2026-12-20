@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
 	catalog,
@@ -167,7 +167,26 @@ describe('schema-engine GitHub registry catalog', () => {
 		}
 	});
 
-	test('form wrappers live in registry/shared/forms with aria overlays only', () => {
+	test.each([
+		['schema-engine-form-date-picker-primitive-radix', 'registry/radix/primitives/popover-button.tsx'],
+		['schema-engine-form-phone-primitive-radix', 'registry/radix/primitives/popover-button.tsx'],
+		['schema-engine-form-date-picker-primitive', 'registry/shared/primitives/popover-button.tsx'],
+		['schema-engine-form-phone-primitive', 'registry/shared/primitives/popover-button.tsx'],
+	])('%s ships the popover button of its port', (name, source) => {
+		const item = catalog.find((entry) => entry.name === name);
+
+		expect(item?.files.map((file) => file.path)).toContain(source);
+	});
+
+	test('the Radix slider is the port override, over Radix itself and not the app slider', () => {
+		const slider = catalog.find((entry) => entry.name === 'schema-engine-form-slider-radix');
+
+		expect(slider?.files[0]?.path).toBe('registry/radix/overlays/forms/inputs/form-slider.tsx');
+		expect(slider?.dependencies).toContain('radix-ui');
+		expect(slider?.registryDependencies).not.toContain('slider');
+	});
+
+	test('form wrappers live in registry/shared/forms unless a port overrides them', () => {
 		const sharedWrapper = catalog.find((entry) => entry.name === 'schema-engine-form-input');
 		const radixWrapper = catalog.find((entry) => entry.name === 'schema-engine-form-input-radix');
 		const ariaWrapper = catalog.find((entry) => entry.name === 'schema-engine-form-input-aria');
@@ -179,6 +198,37 @@ describe('schema-engine GitHub registry catalog', () => {
 		expect(
 			ariaCheckbox?.files.some((file) => file.path === 'registry/aria/overlays/forms/inputs/form-checkbox.tsx'),
 		).toBe(true);
+	});
+
+	test('every primitive a registry item installs is imported by a registry file, so an app gets no copy nothing uses', () => {
+		const repo = path.resolve(import.meta.dirname, '../../../..');
+		const sources = (dir: string): string[] =>
+			readdirSync(path.join(repo, dir), { withFileTypes: true }).flatMap((entry) => {
+				const entryPath = `${dir}/${entry.name}`;
+				if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : sources(entryPath);
+				return /\.tsx?$/.test(entry.name) ? [entryPath] : [];
+			});
+		const files = new Map(
+			sources('registry')
+				.filter((file) => !/\/(?:ui-stubs|type-tests)\//.test(file))
+				.map((file) => [file, readFileSync(path.join(repo, file), 'utf8')]),
+		);
+		const installed = new Map<string, string>();
+		for (const item of catalog) {
+			for (const file of item.files) {
+				const stem = /\/schema-engine\/components\/(.+)\.tsx$/.exec(file.target)?.[1];
+				if (stem) installed.set(file.path, stem);
+			}
+		}
+
+		expect(installed.size).toBeGreaterThan(0);
+		for (const [file, stem] of installed) {
+			const imported = new RegExp(
+				`from '(?:\\./|\\.\\./|@/components/ui/schema-engine/components/)(?:[\\w./-]*/)?${stem}'`,
+			);
+			const users = [...files].filter(([other, text]) => other !== file && imported.test(text));
+			expect(users.length, `${file} is installed and no registry file imports it`).toBeGreaterThan(0);
+		}
 	});
 
 	test('item names are unique across all bases', () => {

@@ -21,12 +21,13 @@ const unmount = runtime.mount(); // form_mount once per runtime, and the change 
 runtime.container; // the form state
 runtime.getSnapshot(); // { submission: { status, failures, submitCount }, current, navigating, steps }; `FormWizard` is its `current`, `steps`, `navigating` and `next`/`back`/`goTo`
 runtime.getServerSnapshot();
+runtime.getDerived('years-left'); // the held result of a derivation (idle, pending, ready or error), computed when read; `context.form.getDerived` in an action answers the same; an asynchronous one (`async: true`) is `idle` with reason `unmounted` until `mount()` and tells `subscribe` listeners when it settles
 runtime.subscribe(listener);
 
 await runtime.next(); // NavigationOutcome
 await runtime.back();
 await runtime.goTo('payment');
-await runtime.submit(); // SubmitOutcome
+await runtime.submit(); // SubmitOutcome; submit({ signal }) gives up what it started when the signal aborts
 runtime.clearSubmission();
 ```
 
@@ -76,8 +77,8 @@ A form whose config (or engine) changes while it is in use, as in a live editor 
 - The current step is kept when the new config has a step with its id, with the visited and complete steps that survive (a kept step that is now skipped is left on mount, as always); otherwise the form starts on its first step.
 - When the values differ from the previous runtime's, `onChange` reports them on mount and one `form_change` names the changed paths once `form_mount` settled; a change that touched no value reports nothing. `form_mount` runs as for any new runtime, and `snapshot` and `serverErrors` are ignored.
 
-`createFormRuntime<TAction,
-TValues>` types the callbacks by `TValues`, the values type of the config, which a renderer passes.
+`createFormRuntime<TAction, TValues>` types the callbacks by `TValues`, the values type of the config, which a renderer
+passes.
 There is no `runtime.reset()` and no `dispose()`: `container.reset()` is the only reset, and the cleanup of
 `mount()` is the only teardown.
 
@@ -88,6 +89,10 @@ There is no `runtime.reset()` and no `dispose()`: `container.reset()` is the onl
 - `focus(paths)`: focuses the first control with an error among `paths` (the paths of the step's fields that
   have an error); the host picks the first in its document. React gives the field registry's `focusFirst`;
   Radiant the first invalid `se-field` / `rui-field` in document order.
+- `focusStep(id)` (optional): focuses the step the user arrived on, called as soon as `next`, `back`, `goTo` or a submit
+  that acts as `next` makes a step current, so a keyboard or screen reader user keeps their place. It is not called for a
+  step left because it became skipped, nor when errors take focus. Both renderers wait for the step to be shown, then
+  focus its container unless the user has put focus elsewhere.
 - `sync()`: writes the controls' values into the container and reports their native validity, as a submit
   does. The runtime calls it before it validates for `next`, `goTo` and `submit`, and before an action's
   `form.validate()` or `form.checkValidity()`. React has none: its controls write as the user types.
@@ -120,7 +125,7 @@ type SubmitOutcome = Extract<
 | `overtaken` | An edit or a row move outran the check, so there is no verdict: nothing is shown, focused or counted.                                                                                                                                                                                                   |
 | `refused`   | There was nowhere to go: the last active step, an unknown or skipped step, the current step, or a step not reachable in `linear` navigation.                                                                                                                                                            |
 | `busy`      | Another command was running.                                                                                                                                                                                                                                                                            |
-| `cancelled` | A reset or an unmount revoked the command before its values were captured, which then wrote nothing.                                                                                                                                                                                                    |
+| `cancelled` | A reset, an unmount or the `signal` of a submit revoked the command. What it had already done stays done: a step change may be published, and a submission cut by an unmount may have run its actions or `onSubmit`.                                                                                    |
 
 ## Snapshot
 
@@ -169,7 +174,7 @@ so they cannot go stale.
   values tree is a change (`form_change`, with the dotted paths whose value changed in `changed`, which the runtime compares itself, and `onChange`; a reset reaches only `onChange`, which gets the values the container holds when it is called, so an edit that a `form_change` action discarded by resetting at once is never reported), an error, a touch or a validation result never is. The
   baseline is the server snapshot, so a value written before the effect ran is still reported. `form_change` waits until `form_mount` settled, as a store waits for its rehydration, so a draft restored on `form_mount` is read before `auto_save` writes over it: the baseline stays where it was meanwhile, and once `form_mount` settled one `form_change` reports every path that changed since (a form with no `form_mount` among its actions and the mount step's does not wait; one that never settles holds `form_change` for good; a cut `form_mount` keeps the wait until its retry settled; a form removed for good before then reports nothing to `form_change`). The cleanup fires `form_unmount` once per unmount, after it started the pending debounced runs, which it does not abort, and before it aborts the triggers in flight, with no signal to abort and no result reported, and it stops
   the watch and revokes the command in flight; the actions of `form_mount`, `form_change` and the step triggers get an abort signal that an unmount or a reset aborts (`ActionDispatchInput.signal`), so the sequence stops and no `onActionResults` follows; the submission lifecycle's signal is aborted by an unmount only. A debounced run (`debounce` on a trigger item of `form_change`, `field_focus` or `field_commit`) waits for quiet with the dispatcher's timer: the runtime flushes it before `step_leave`, before `form_submit_start` and on unmount (it starts the run and does not await it, so a slow save never blocks the step or the submit, and the entry's lane keeps the order), cancels it on a reset, and routes its result to `onActionResults` under its trigger. For `form_change` it merges the `changed` paths of the updates of its wait, and those of the earlier run it replaced before that run finished, with the dispatcher's `mergeContext`. `step` triggers and `form_mount` do nothing before `mount()`, and the runtime watches the container only while mounted. Mounting again is allowed (React's strict effects do).
-- **Field events.** While mounted, `mount()` listens to `container.subscribeFieldEvents` and turns a `focus` into `field_focus` and a `commit` into `field_commit`, for the actions of the form and of the step of the visit (see below), with `field` on the context (`{ path, value, previous, valid, source }`) and the field path as the lane. A commit dispatches once `container.checkValidity([path])` has answered (so `field.valid` is known, whatever the validation mode, with nothing recorded or shown; the check runs the field's rules once more, so an asynchronous rule is called again and a debounced rule's delay applies, and it is skipped when no entry answers the field); a newer commit of the same field, a reset or an unmount drops the wait. A commit whose value the field no longer holds when it is published (a subscriber of the container wrote another while the blur was delivered) is not checked: its `valid` is `false`, like that of a check whose rules could not run, and no `validity` of `'valid'` or `'invalid'` runs for it. `fields` is applied through `accept`, before the check and before any timer. A commit ends the pending or queued debounced run of each entry that answers its field as it arrives (`accept` answering `'supersede'`), without waiting for the check, so the value it replaced is not saved while the new one is being checked, nor when it turns out not to be valid; `validity` is applied after the check, through `accept` again. The step actions that answer are those of the step that was current when the visit began (recorded at the `focus`), not the current one, so a field that a step change unmounts commits to its own step and a path that two steps hold answers with the step the user was in. A renderer that never reports focus to the container fires no field trigger.
+- **Field events.** While mounted, `mount()` listens to `container.subscribeFieldEvents` and turns a `focus` into `field_focus` and a `commit` into `field_commit`, for the actions of the form and of the step of the visit (see below), with `field` on the context (`{ path, value, previous, valid, source }`, `valid` being `undefined` on `field_focus`) and the field path as the lane. A commit dispatches once `container.checkValidity([path])` has answered (so `field.valid` is known, whatever the validation mode, with nothing recorded or shown; the check runs the field's rules once more, so an asynchronous rule is called again and a debounced rule's delay applies, and it is skipped when no entry answers the field); a newer commit of the same field, a reset or an unmount drops the wait. A commit whose value the field no longer holds when it is published (a subscriber of the container wrote another while the blur was delivered) is not checked: its `valid` is `false`, like that of a check whose rules could not run, and no `validity` of `'valid'` or `'invalid'` runs for it. `fields` is applied through `accept`, before the check and before any timer. A commit ends the pending or queued debounced run of each entry that answers its field as it arrives (`accept` answering `'supersede'`), without waiting for the check, so the value it replaced is not saved while the new one is being checked, nor when it turns out not to be valid; `validity` is applied after the check, through `accept` again. The step actions that answer are those of the step that was current when the visit began (recorded at the `focus`), not the current one, so a field that a step change unmounts commits to its own step and a path that two steps hold answers with the step the user was in. A renderer that never reports focus to the container fires no field trigger.
 - **`next()`** syncs the host, validates the current step's fields, and on failure focuses the step's errors
   and returns `invalid`. On success it marks the step complete and moves to the next active step. On the last
   active step it returns `refused`. It never marks the form submitted. An overtaken check stays put without
@@ -179,6 +184,8 @@ so they cannot go stale.
   the config's `navigation`: `linear` (default) needs the target to be visited and validates the current step
   and every active step in between, landing on the first that fails; `free` reaches any active step without
   validating.
+- **`submit()`** takes an optional `signal`. Aborting it gives up the command that call started, and the call ends `cancelled` at once, without waiting for its rules, step actions, a derived default or bound options, with its check recording nothing; another command runs on, a `busy` call gives up
+  nothing, and a submission whose actions started runs to its end. A signal aborted already starts nothing.
 - **`submit()`** before the last active step acts as `next()`. On the last active step it runs
   `container.submit()` (every active step takes part), then the actions, then `onSubmit`. On `invalid` it moves
   to the first active step with an error, firing the step triggers, and focuses that step's error paths; an

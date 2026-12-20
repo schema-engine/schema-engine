@@ -5,6 +5,13 @@ import type { JSONSchemaTarget } from '@schema-engine/registry';
 import { createFormEngine } from '@/engine/create-form-engine';
 import type { ValidationRegistration } from '@/schemas/validation';
 import { anyValue } from '../lib/any-value';
+import {
+	generateActionConfigSchema,
+	generateFormConfigSchema,
+	generateJSONSchemaCollection,
+	getActionConfigStandardSchema,
+	getFormConfigStandardSchema,
+} from '@/json-schema';
 
 const converted: string[] = [];
 
@@ -64,33 +71,33 @@ describe('a JSON Schema target the export does not support throws before any sch
 
 	test.each(rejected)('generateFormConfigSchema, target %j', (target) => {
 		converted.length = 0;
-		expect(() => engine.generateFormConfigSchema({ target: unsupported(target) })).toThrow(message(target));
+		expect(() => generateFormConfigSchema(engine, { target: unsupported(target) })).toThrow(message(target));
 		expect(converted).toEqual([]);
 	});
 
 	test.each(rejected)('generateJSONSchemaCollection, target %j', (target) => {
 		converted.length = 0;
-		expect(() => engine.generateJSONSchemaCollection({ target: unsupported(target) })).toThrow(message(target));
+		expect(() => generateJSONSchemaCollection(engine, { target: unsupported(target) })).toThrow(message(target));
 		expect(converted).toEqual([]);
 	});
 
 	test.each(rejected)('generateActionConfigSchema, target %j', (target) => {
 		converted.length = 0;
-		expect(() => engine.generateActionConfigSchema('ping', { target: unsupported(target) })).toThrow(
+		expect(() => generateActionConfigSchema(engine, 'ping', { target: unsupported(target) })).toThrow(
 			message(target),
 		);
 		expect(converted).toEqual([]);
 	});
 
 	test('generateActionConfigSchema throws for an action the engine lacks too, so the target is always checked', () => {
-		expect(() => engine.generateActionConfigSchema('missing', { target: unsupported('draft-7') })).toThrow(
+		expect(() => generateActionConfigSchema(engine, 'missing', { target: unsupported('draft-7') })).toThrow(
 			message('draft-7'),
 		);
 	});
 
 	test.each(rejected)('the Standard form converter, input and output, target %j', (target) => {
 		converted.length = 0;
-		const { jsonSchema } = engine.getFormConfigStandardSchema()['~standard'];
+		const { jsonSchema } = getFormConfigStandardSchema(engine)['~standard'];
 		expect(() => jsonSchema.input({ target })).toThrow(message(target));
 		expect(() => jsonSchema.output({ target })).toThrow(message(target));
 		expect(converted).toEqual([]);
@@ -98,7 +105,7 @@ describe('a JSON Schema target the export does not support throws before any sch
 
 	test.each(rejected)('the Standard action converter, input and output, target %j', (target) => {
 		converted.length = 0;
-		const { jsonSchema } = engine.getActionConfigStandardSchema('ping')!['~standard'];
+		const { jsonSchema } = getActionConfigStandardSchema(engine, 'ping')!['~standard'];
 		expect(() => jsonSchema.input({ target })).toThrow(message(target));
 		expect(() => jsonSchema.output({ target })).toThrow(message(target));
 		expect(converted).toEqual([]);
@@ -112,12 +119,12 @@ describe('the Standard JSON Schema names are the ones the export writes', () => 
 		['draft-04', 'http://json-schema.org/draft-04/schema#'],
 	] as const)('generateFormConfigSchema, target %s, passes it to a schema that exports itself', (target, dialect) => {
 		converted.length = 0;
-		expect(engine.generateFormConfigSchema({ target }).$schema).toBe(dialect);
+		expect(generateFormConfigSchema(engine, { target }).$schema).toBe(dialect);
 		expect(new Set(converted)).toEqual(new Set([target]));
 	});
 
 	test('openapi-3.0 is accepted', () => {
-		expect(() => engine.generateFormConfigSchema({ target: 'openapi-3.0' })).not.toThrow();
+		expect(() => generateFormConfigSchema(engine, { target: 'openapi-3.0' })).not.toThrow();
 	});
 });
 
@@ -152,7 +159,7 @@ describe('a draft-04 export names its resources by id, which a draft-04 validato
 			['draft-04', 'id', '$id'],
 			['draft-07', '$id', 'id'],
 		] as const) {
-			const { schemas } = engine.generateJSONSchemaCollection({ target, uri }) as unknown as {
+			const { schemas } = generateJSONSchemaCollection(engine, { target, uri }) as unknown as {
 				schemas: Record<string, Record<string, unknown>>;
 			};
 
@@ -165,7 +172,7 @@ describe('a draft-04 export names its resources by id, which a draft-04 validato
 	});
 
 	test('an entry whose schema has an id of its own refers to it, and is addressed by the collection id', () => {
-		const { schemas } = resourceEngine.generateJSONSchemaCollection({ target: 'draft-04', uri }) as unknown as {
+		const { schemas } = generateJSONSchemaCollection(resourceEngine, { target: 'draft-04', uri }) as unknown as {
 			schemas: Record<string, Record<string, unknown>>;
 		};
 
@@ -177,7 +184,7 @@ describe('a draft-04 export names its resources by id, which a draft-04 validato
 	});
 
 	test('the form config document is addressed by id for draft-04', () => {
-		const document = engine.generateFormConfigSchema({ target: 'draft-04' }) as unknown as Record<string, unknown>;
+		const document = generateFormConfigSchema(engine, { target: 'draft-04' }) as unknown as Record<string, unknown>;
 
 		expect(document.id).toBe('form-config-schema');
 		expect(document).not.toHaveProperty('$id');

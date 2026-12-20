@@ -1,0 +1,578 @@
+---
+title: 'Derived content'
+description: 'Compute a value from the fields of a form with a derivation: a registered function a form document names, synchronous or asynchronous, held by the engine as idle, pending, ready or error. Define one, wire its inputs, fetch from a listed origin, read its result and test it.'
+order: 18
+---
+
+# Derived content
+
+Some of what a form shows is not typed by the visitor but worked out from what they typed: the years left until retirement, a total, a sum insured. A derivation is a function of named inputs that the form document names. The engine computes it when something reads it, holds the answer, and keeps it while the inputs stay the same.
+
+A derivation is a registration like an element or an action: it is registered with the engine once, and the form document names it by `$type`. It has no forms type, so the same derivation can be registered in another engine.
+
+For a form that uses one end to end, see the [Derived content example](/docs/examples/derived-content).
+
+## Define a derivation
+
+`defineDerivation` takes a `$type`, `metadata` and four parts, each a Standard Schema or a function:
+
+- `schema` checks the keys an entry of the form writes beside its `id` and `inputs`. Those two, `$type` and `debounce` are checked by the engine, so `schema` never lists them.
+- `input` checks the resolved values of the inputs, which the engine reads from the fields and from other derivations.
+- `output` checks what `derive` returned.
+- `derive({ inputs, config, signal, fetch })` computes the answer. A derivation that answers over time says `async: true` and `derive` returns a promise of the answer; the types check the two against each other. A synchronous one must be pure: the same inputs and config always give the same answer, because the engine reuses a result for inputs that did not change. An asynchronous one is [held while it runs](#derive-asynchronously) and should give the same answer for the same inputs within a session, since the engine keeps it.
+
+```ts title="derivations.ts"
+import * as z from 'zod/mini';
+import { defineDerivation } from '@schema-engine/forms';
+
+export const yearsLeft = defineDerivation({
+	$type: 'years-left',
+	metadata: { name: 'Years left', description: 'Years from an age to the retirement age' },
+	schema: z.strictObject({ retirementAge: z.number() }),
+	input: z.strictObject({ age: z.number() }),
+	output: z.number(),
+	derive: ({ inputs, config }) => Math.max(0, config.retirementAge - inputs.age),
+});
+
+export const insuredSum = defineDerivation({
+	$type: 'insured-sum',
+	metadata: { name: 'Insured sum' },
+	schema: z.strictObject({ share: z.number() }),
+	input: z.strictObject({ salary: z.number(), years: z.number() }),
+	output: z.number(),
+	derive: ({ inputs, config }) => Math.round(inputs.salary * inputs.years * config.share),
+});
+```
+
+## Use it in a form
+
+Register the derivations with `createFormEngine({ derivations })`, and list entries in the form's `derivations`. An entry is `{ $type, id, inputs, ...config }`. Each key of `inputs` is an input name the derivation's `input` declares, and its value is a field, written as a constraint writes `field` (a bare name is a root field, a dotted name is a path from the root, `$.age` anchors at the root), or `{ $from: 'years-left' }`, the result of another derivation. `{ $from, path: 'peak.capital' }` reads a member of an object result.
+
+```ts title="pension.ts"
+import { createFormEngine } from '@schema-engine/forms';
+import { NumberElementContract } from '@schema-engine/forms/default-elements';
+import { insuredSum, yearsLeft } from './derivations';
+
+export const engine = createFormEngine({
+	elements: [{ ...NumberElementContract, render: () => null }],
+	derivations: [yearsLeft, insuredSum],
+});
+
+export const pension = engine.validateForm({
+	id: 'pension',
+	steps: [
+		{
+			id: 'you',
+			title: 'About you',
+			elements: [
+				{ $type: 'number', name: 'age', label: 'Age' },
+				{ $type: 'number', name: 'salary', label: 'Salary' },
+			],
+		},
+	],
+	derivations: [
+		{ $type: 'years-left', id: 'years-left', retirementAge: 65, inputs: { age: 'age' } },
+		{
+			$type: 'insured-sum',
+			id: 'insured-sum',
+			share: 0.5,
+			inputs: { salary: 'salary', years: { $from: 'years-left' } },
+		},
+	],
+});
+```
+
+`createFormEngine({ derivations })` takes what `defineDerivation` returns and no other object, and an application that never imports `defineDerivation` bundles none of the derivation code. A repeated `$type` replaces the earlier one, as for elements; `createFormEngine({ duplicates: 'error' })` throws instead, and `extend` inherits the registered derivations. A repeated `id` in one form is an issue.
+
+## Derive asynchronously
+
+Declare an asynchronous derivation with `async: true`, and `derive` returns a promise of the answer: the engine holds it as `pending` while the request is on its way, and `ready` or `error` once it settles. A `derive` that returns a promise without the declaration is an `error` (`derivationFailed`, `params.reason: 'promise'`), and `async: true` with a `derive` that returns the answer at once does not compile. Nothing else changes in the registration or the document. `fetch` is the request function of the derivation, and `signal` ends the request when its answer is not wanted any more.
+
+```ts title="projection.ts"
+import * as z from 'zod/mini';
+import { defineDerivation } from '@schema-engine/forms';
+
+export const pensionProjection = defineDerivation({
+	$type: 'pension-projection',
+	metadata: { name: 'Pension projection' },
+	schema: z.strictObject({ url: z.string() }),
+	input: z.strictObject({ age: z.number(), salary: z.number() }),
+	output: z.strictObject({
+		monthlyPension: z.number(),
+		series: z.array(z.strictObject({ year: z.number(), capital: z.number() })),
+	}),
+	async: true,
+	derive: async ({ inputs, config, fetch, signal }) => {
+		const response = await fetch(config.url, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(inputs),
+			signal,
+		});
+		return response.json();
+	},
+});
+```
+
+The engine reads each derivation lazily, so a request starts when something reads the result, not when a field changes. The rules:
+
+- **One run at a time, the newest wins.** Each derivation has one lane. When the inputs change while a run is in flight, that run is aborted and its answer dropped, and the run for the new inputs starts. An answer never overwrites a newer one, and a late answer for inputs that were overtaken never shows.
+- **`pending` keeps the last answer.** While a new run is on its way, `value` is the last answer (`undefined` before the first). A derivation that reads a `pending` one is `pending` too.
+- **Inputs that stop being usable end the run.** When a field is hidden, disabled or cleared, or the form resets, or the runtime unmounts, the run is aborted. `reset` also clears what the engine kept, and starts a new session.
+- **A change ends the run it overtook at once.** The run is aborted when the inputs change, not at the next read, and an answer is kept only if its inputs are still the current ones. Nothing new starts until something reads the result. A derivation that is read only by another one is not asked while that one cannot run (an input of its own is empty). The readers of a result are the derivations and the bound elements of the form: a run whose readers are all hidden is aborted and none starts while they are (see [Bind a prop to a result](#bind-a-prop-to-a-result)), and a run that nobody in the form reads, which `getDerived`, an action or the debugger may, is aborted only when its own inputs change.
+- **`debounce` waits for quiet.** `debounce: 300` on the entry, or `{ wait, maxWait }` as for [actions](/docs/forms/actions), restarts a wait at each change of the inputs and asks only when it ends. It delays an asynchronous derivation only; a synchronous one answers at once.
+- **A `derive` that ignores `signal` holds its lane.** The engine drops its answer when it is aborted, but cannot stop it, so the next run waits for it to settle. Pass `signal` on, as above, unless `derive` only awaits `fetch`, which rejects as soon as `signal` aborts.
+- **Answers are cached for the session.** The answer for the inputs a derivation was asked is kept, up to 32 per derivation. Going back to inputs it already answered is `ready` at once with no request. `reset` clears the cache, and a change of the form's config makes a new runtime, which starts with an empty one. Only `ready` answers are kept: an `error` is asked again. Inputs that have no exact written form (a `File`, a `Map`, a `Date`, a class instance, `NaN`) are never cached, since two different ones could share a key. A synchronous derivation is not cached, since its result is kept while its inputs stay the same.
+- **`derive` is not called before the form is mounted.** Before it is (server markup, the first render) an asynchronous derivation is `idle` with `reason: 'unmounted'`, and `derive` is not called, so nothing is requested on a server. Mounting runs it, and `debounce` delays its call until the wait ends. The engine calls `derive` once per run.
+
+### The origins a derivation may reach
+
+The `fetch` a derivation receives reaches the page's own origin and the origins the engine lists in `derivationOrigins`. It sends only http and https URLs without a username or password, resolves each URL once and sends the one it checked, follows a redirect only inside that set (a response that says it was redirected, from a request function that followed one on its own, is refused), and rejects for a response that is not 2xx, so `derive` need not check `ok`. When `derive` passes its own `signal` (`AbortSignal.timeout(5000)`), its end is an `error` with `params.reason: 'timeout'` or `'aborted'`. Each entry of `derivationOrigins` is an http or https origin exactly (`https://api.example.com`, with no path, query or credentials; a trailing slash is accepted and dropped), and `createFormEngine` throws an error that names `derivationOrigins` and the entry for any other, such as a `blob:` or `wss:` one. It checks the list when the engine has a derivation registered: an engine with none holds no derivation code and does not read it. `extend` adds its origins to the parent's. The requests go through the engine's `fetch`, so a test replaces it.
+
+```ts title="engine.ts"
+import { createFormEngine } from '@schema-engine/forms';
+import { pensionProjection } from './projection';
+
+export const engine = createFormEngine({
+	elements: [],
+	derivations: [pensionProjection],
+	derivationOrigins: ['https://api.example.com'],
+});
+```
+
+A browser hides where a redirect leads, so there any redirect is refused, as `originRefused` with the reason `'redirect'`: ask the final URL. A server runtime inspects each hop and follows one that stays inside the set.
+
+## What the form checks
+
+`validateForm` checks each entry as a node of the derivation registry and then the whole of them together. Every issue is at the path of the key that is wrong, and all of them are reported at once.
+
+| Code                              | When                                                                                                                      |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `forms/derivation-cycle`          | Inputs lead back to a derivation, directly, through another one, through a field's `defaultValue` or through constraints  |
+| `forms/unknown-derivation`        | A `$from` names no derivation of the form, in an input or in a bound prop of an element, or an engine has none registered |
+| `forms/derivation-inputs`         | `inputs` misses a name the derivation declares, or names one it does not. Read from the JSON Schema of `input`            |
+| `forms/derivation-input-kind`     | The field an input reads holds a kind of value the input cannot take, such as text for a number                           |
+| `forms/derivation-path`           | The `path` of a `$from` names no member of the answer of that derivation, in an input or in a bound prop                  |
+| `forms/bound-without-key`         | An element binds a prop and has no `id`, by which a renderer finds it again                                               |
+| `forms/unbindable-key`            | An element binds a listed key its schema lacks or requires, or a `defaultValue` where no field holds one                  |
+| `forms/malformed-reference`       | A `defaultValue` is an object with a `$` key that is not `{ $from, path? }`                                               |
+| `forms/unread-derivation`         | Under `strict` only: a derivation no other derivation and no bound element reads                                          |
+| `forms/derivation-row`            | An input reads a field inside an array row, which has no single value                                                     |
+| `forms/derivation-empty-source`   | An input is written as `$.`, which names no field: an empty path would read the whole form                                |
+| `registry/duplicate-identity`     | Two derivations of the form have the same `id`                                                                            |
+| `forms/unknown-derivation-source` | With `strict: true`, an input reads a field the form does not declare. Without it, a warning logged once                  |
+
+A check that needs the keys of `input` reads its JSON Schema, and is skipped for a schema that has none. A derivation that no other derivation and no bound element reads is not an issue, since `getDerived`, an action and the debugger read a result too, but it is logged once as a warning (`forms/unread-derivation`), which catches a derivation whose binding was misspelled. Under `strict` the same finding is an issue with that code, at the `id` of the derivation, with the derivation in its `params`.
+
+## Bind a prop to a result
+
+An element shows a result by binding one of its props to it. The element's registration lists the keys a document may bind in `bindable`, on `defineStatic`, `defineInput`, `defineStaticContract` and `defineInputContract`. A key is bindable only when it is optional or has a default, since until the derivation has an answer the prop is what its schema makes of an absent value. A listed key the schema requires or does not declare is not bindable: the registration still builds, `render` gets no `derived` entry for the key, and a document that binds it is `forms/unbindable-key`, with the reason. So a contract spread with a schema of your own keeps working when that schema requires `options`, say. The engine reads which keys a Zod object schema (or one piped from it) declares and requires; the types say it for a schema of another library. Building an engine throws a `RegistryError` with code `invalid-bindable` for a key the engine owns (`$type`, `appearance`, `elements`, `derived`, `defaultValue`), in any registration, written by hand or not; a field's `defaultValue` is [bound without being listed](#take-a-fields-default-from-a-derivation). An element that binds a prop needs a non-empty `id`, which both renderers use to find it again; a `name` does not stand in for it.
+
+```tsx title="capital-chart.tsx"
+import * as z from 'zod/mini';
+import { BaseStaticSchema, defineStatic } from '@schema-engine/forms';
+
+const PointSchema = z.strictObject({ year: z.number(), capital: z.number() });
+
+export const capitalChart = defineStatic({
+	$type: 'capital-chart',
+	metadata: { name: 'Capital chart', category: 'content' },
+	schema: z.extend(BaseStaticSchema, {
+		$type: z.literal('capital-chart'),
+		data: z.optional(z.array(PointSchema)),
+		emptyText: z.optional(z.string()),
+	}),
+	bindable: ['data'],
+	render: ({ data, emptyText, derived }) => (
+		<figure aria-label="Capital by year" aria-busy={derived.data?.status === 'pending' || undefined}>
+			{data?.length ? (
+				<ul>
+					{data.map((point) => (
+						<li key={point.year}>{`${point.year}: ${point.capital}`}</li>
+					))}
+				</ul>
+			) : (
+				<p>{emptyText}</p>
+			)}
+		</figure>
+	),
+});
+```
+
+The schema stays the shape `render` receives. In the document, a bindable key takes `{ $from, path? }` wherever it takes a literal: `$from` is the id of a derivation of the form, and `path` reads a member of an object answer, as in an input. The JSON Schema export lists the key as `anyOf` its own schema and that reference, so a document that binds is valid against the exported schema. A schema from another library that exports through Standard JSON Schema is widened the same way when it lists the key under `properties`; one that does not is exported as it writes it, and the engine logs a warning. A schema without JSON Schema, such as Valibot, is open and accepts the reference as it is. A reference at a key that is not listed in `bindable` fails the element's schema at that key.
+
+```ts title="chart-config.ts"
+import { createFormEngine } from '@schema-engine/forms';
+import { pensionProjection } from './projection';
+import { NumberElementContract } from '@schema-engine/forms/default-elements';
+import { capitalChart } from './capital-chart';
+
+export const engine = createFormEngine({
+	elements: [{ ...NumberElementContract, render: () => null }, capitalChart],
+	derivations: [pensionProjection],
+	derivationOrigins: ['https://api.example.com'],
+});
+
+export const quote = engine.validateForm({
+	id: 'quote',
+	steps: [
+		{
+			id: 'you',
+			title: 'About you',
+			elements: [
+				{ $type: 'number', id: 'age', name: 'age', label: 'Age' },
+				{ $type: 'number', id: 'salary', name: 'salary', label: 'Salary' },
+				{
+					$type: 'capital-chart',
+					id: 'capital',
+					data: { $from: 'projection', path: 'series' },
+					emptyText: 'Fill in your age and salary.',
+				},
+			],
+		},
+	],
+	derivations: [
+		{
+			$type: 'pension-projection',
+			id: 'projection',
+			url: 'https://api.example.com/pension/projection',
+			inputs: { age: 'age', salary: 'salary' },
+		},
+	],
+});
+```
+
+A renderer gives `render` the props with each bound key resolved, and a `derived` map of the held result of each bound key. A key the document wrote as a literal is left as it is and has no entry in `derived`, so an element written for literals needs no change. Both renderers render the element again each time a result it reads changes: the values of the form, or an answer that settles.
+
+| `derived.data.status` | What `data` is                                                                |
+| --------------------- | ----------------------------------------------------------------------------- |
+| `idle`                | What the key's schema makes of an absent value, here `undefined`              |
+| `pending`             | The last answer, or what the schema makes of an absent value before the first |
+| `ready`               | The member `path` names, or the whole answer, which the key's schema accepted |
+| `error`               | The same as `pending` with no answer; `issues` say why                        |
+
+The result an element is given is its own: the member `path` names is checked against the schema of the key it feeds, so one answer can fit one element and not another. A value the key's schema refuses is an `error` with an `outputMismatch` issue, at the paths inside the value, for that element only. A `path` that names no member of a `ready` answer, an own index of an array (`items.0`, never `items.length`) included, is an `error` with a `pathMissing` issue, never `ready`, even when the answer is `undefined`. The key's own schema is what checks a value. A schema that is not a Zod object has none to offer, so the whole schema checks the element with the value in place, as the other keys are rendered; a failure at another key, such as a sibling that a `transform` made no longer valid input, leaves the value unchecked, and it is an `error` with an `outputMismatch` issue and `reason: 'unchecked'`, never `ready`. An issue holds types and paths, never a value, and the engine writes no text for it.
+
+An asynchronous derivation is asked only for what takes part. An element takes part unless it is hidden, inside a container that is, in a skipped step, or in an array row the form has dropped, worked out for each place it renders, a row for each row of its array. When the only elements that bind a derivation, and the derivations that read it, are all out, a request on its way is aborted, and reading the derivation starts nothing until one takes part again. Meanwhile it keeps the settled result it has for the inputs of now, an `error` included, and is otherwise `idle` with reason `hidden`: an answer for other inputs is never `ready`. Once one takes part again it asks, with the last answer in `value` while `pending`. A derivation that no bound element reads is not managed this way, since an action or the debugger may read it.
+
+On the server, Radiant prints each bound element with the results a runtime that is not mounted holds over the start values, as React does: a synchronous derivation is `ready`, and an asynchronous one is `idle` with reason `unmounted`. The props of an element reach the client from the form's config, so a document is plain data; a function or a class instance in an element's props is not part of that.
+
+### Recipes
+
+Show a figure that is worked out from the fields, such as a sum, and say when it is on its way. `output` with `aria-live="polite"` is a live region that a screen reader announces when its text changes, and `aria-busy` tells it the text is about to:
+
+```tsx title="figure.tsx"
+import * as z from 'zod/mini';
+import { BaseStaticSchema, defineStatic } from '@schema-engine/forms';
+
+export const figure = defineStatic({
+	$type: 'figure',
+	metadata: { name: 'Figure', category: 'content' },
+	schema: z.extend(BaseStaticSchema, {
+		$type: z.literal('figure'),
+		label: z.string(),
+		value: z.optional(z.number()),
+	}),
+	bindable: ['value'],
+	render: ({ label, value, derived }) => (
+		<p>
+			{label}:{' '}
+			<output aria-live="polite" aria-busy={derived.value?.status === 'pending' || undefined}>
+				{value ?? '-'}
+			</output>
+		</p>
+	),
+});
+```
+
+The document binds it to a sum, `{ $type: 'figure', id: 'sum', label: 'Insured sum', value: { $from: 'insured-sum' } }`, or to a member of an object answer, `{ $from: 'projection', path: 'monthlyPension' }`. The default elements of this package set no `aria-busy` of their own: the four choice elements, which bind their `options`, keep what their control already says, and an element of yours, written as above, is where it belongs.
+
+A renderer author who writes a host for elements calls `resolveBoundProps(engine, config, read)` with the normalized element and a reader of results, such as `runtime.getDerived`, and renders the props it returns: the config itself for an element that lists no `bindable` key, else the config with `BoundProps`. The same object comes back while no result the element reads has changed for that config and that reader, so it can be a store snapshot, as long as the reader is the same function each time. `runtime.getDerived` is. A host reads whether or not its element takes part: a read asks for nothing the form does not want.
+
+A bound key of an input feeds no derived rule: `derivedRules` reads it as `undefined`, whatever default the schema gives it. The field's `value` declaration reads the resolved prop where the form checks a value, and `undefined` where no result can be known, as in the server's `submissionSchema`. The static types of the two callbacks say what the schema declares, so declare the key `| undefined` in a parameter to have the compiler hold a callback to that.
+
+## Bind the options of a choice
+
+The `options` of `select`, `radio`, `checkbox-group` and `combobox` are required in a document, as a list or as a reference: a document with neither is refused, and the JSON Schema lists `options` as required. A document writes `{ $from, path? }` where it would write the list, and the control renders the list the derivation answered (`[]` until it has one) and renders again when it changes. The answer must be a list of options (`value`, `label`, and optionally `disabled` and `description`, with no two options of the same value, which is what a literal list must be too); an answer that is not is an `error` with `outputMismatch` for that element, and the control keeps the last list it accepted, or offers nothing before it had one.
+
+```ts title="breeds.ts"
+import * as z from 'zod/mini';
+import { defineDerivation } from '@schema-engine/forms';
+
+const BREEDS = {
+	dog: [
+		{ value: 'labrador', label: 'Labrador' },
+		{ value: 'pug', label: 'Pug' },
+	],
+	cat: [
+		{ value: 'siamese', label: 'Siamese' },
+		{ value: 'persian', label: 'Persian' },
+	],
+};
+
+export const breedsOf = defineDerivation({
+	$type: 'breeds-of',
+	metadata: { name: 'Breeds of an animal', description: 'The breeds an animal has, from a table' },
+	schema: z.strictObject({}),
+	input: z.strictObject({ animal: z.enum(['dog', 'cat']) }),
+	output: z.array(z.strictObject({ value: z.string(), label: z.string() })),
+	derive: ({ inputs }) => [...BREEDS[inputs.animal]],
+});
+```
+
+The element is the same as with a literal list, and the form names the derivation once:
+
+```ts title="breed-config.ts"
+export const elements = [
+	{
+		$type: 'select',
+		id: 'animal',
+		name: 'animal',
+		label: 'Animal',
+		options: [
+			{ value: 'dog', label: 'Dog' },
+			{ value: 'cat', label: 'Cat' },
+		],
+	},
+	{ $type: 'select', id: 'breed', name: 'breed', label: 'Breed', options: { $from: 'breeds-of' } },
+];
+
+export const derivations = [{ $type: 'breeds-of', id: 'breeds-of', inputs: { animal: 'animal' } }];
+```
+
+This is how to show an option only when another value allows it: write the options as a derivation of that value. Pair it with an asynchronous derivation and the list comes from a server, as a fetched list of the professions of a country does. The Examples [A choice that depends on another field](/docs/examples/breed-by-animal) and [A profile with lists from a server](/docs/examples/profession-by-country) run both. There is no per-option `constraints`: a derivation already decides which options exist.
+
+What the form does with the list:
+
+- **While the list is not known.** The control shows the last list it accepted while the next is `pending`, and after an `error` or an answer that is not a list of options. Before any list, and while the derivation is `idle`, it offers nothing. The form judges the field by the same list, so an `idle` derivation, or one that failed before it had a list, refuses every selected value; an empty optional field still passes. While the first answer is on its way the control offers nothing, and a check waits for it.
+- **A kept selection.** A new list never changes what the form holds. A choice the new list does not hold stays what the form holds, the control shows it as chosen by nothing, and the field is refused with `valueMismatch`, as a value of a disabled option is. The visitor chooses again, or the list holds it again. A control finds the option of a value by its text, as a native select does, so `1` shows an option of `'1'` as chosen; the form still refuses it, since the type differs, and a pick among several choices writes the value the option declares. In a control that holds several choices (a checkbox group, and a `multiple` select or combobox), a pick made while the result of the list is `ready` writes only what can be chosen from it: a value the list lacks, or whose option is `disabled`, is left out, since the visitor cannot unchoose it. While the result is `pending`, `idle` or an `error`, a pick keeps those values, as the list that follows may offer them. A list written in the document is always ready. A restored or default value is kept the same way while its list is on its way.
+- **When it is judged.** A submit and the checks of a step wait for the lists that are on their way, for as long as the derivation takes, so a `derive` that fetches sets a timeout of its own (`AbortSignal.timeout`). A check whose list is replaced before it ends runs again, and one that a reset or an unmount ends is `overtaken`. Each choice is judged against its list: a single value must be an option of it, and a value of a `multiple` select or a checkbox group is refused whole when one of its values is not. A field that is touched, or already shows an error, is judged again when its list changes. A field that was never touched and never failed is not: it is judged at the next check, such as the submit.
+- **Where no list can be known.** The value schema of the field in the static views is `string` or `number`, with no `enum`: the submission schema of a server, the check of a native `FormData` post, and the agent tool accept any text or number for a bound choice, and the server that must hold the line asks the same source and checks membership itself. A native post still reads the values as the derivation declares them (a number option arrives as a number) through the `output` schema of the derivation.
+- **A custom choice element** declares `options` with `choiceOptions`, optional or with a default so that it is bindable (a required key is not, see [Bind a prop to a result](#bind-a-prop-to-a-result); the built-in `options` is required and bindable through a bound fallback that a custom element cannot declare, and one rebuilt from the built-in key, such as with a new description, loses it), lists it in `bindable`, and builds its `value` declaration from the options with `optionValue` and `optionList`, which take `undefined` for a list that cannot be known and then check only the type: declare `options` `| undefined` in the declaration's parameter.
+- **In TypeScript.** On an engine with no derivation, `options` of a form is typed as a list. On one with derivations, `defineForm` reads the config: it types `options` as a list or a reference only for an element type the config writes a reference on, or whose elements it cannot read from a literal. `validateForm` cannot read what a document writes, so there check `Array.isArray(element.options)` first. A registration typed by hand (`InputRegistration<'select', S>`) does not say what it binds, so with derivations each key its schema can leave out is typed as possibly holding a reference.
+
+### Lists written in the document
+
+To declare dependent options in plain JSON, with nothing fetched and no derivation for each pair of fields, register one derivation of your own that picks a list by the value of another field. The engine ships none: it is a few lines of your app, and each form writes its own lists.
+
+```ts title="options-by.ts"
+import * as z from 'zod/mini';
+import { defineDerivation } from '@schema-engine/forms';
+
+const OptionSchema = z.strictObject({ value: z.string(), label: z.string() });
+
+export const optionsBy = defineDerivation({
+	$type: 'options-by',
+	metadata: { name: 'Options by a value', description: 'The options the form writes for the value of a field' },
+	schema: z.strictObject({ lists: z.record(z.string(), z.array(OptionSchema)) }),
+	input: z.strictObject({ key: z.union([z.string(), z.number()]) }),
+	output: z.array(OptionSchema),
+	derive: ({ inputs, config }) => config.lists[inputs.key] ?? [],
+});
+```
+
+The form lists it as any derivation, with its lists in the entry and the field it follows as `key`, and the breed select above reads it with `options: { $from: 'breeds-of' }` as before:
+
+```ts title="written-breeds.ts"
+export const derivations = [
+	{
+		$type: 'options-by',
+		id: 'breeds-of',
+		lists: {
+			dog: [
+				{ value: 'labrador', label: 'Labrador' },
+				{ value: 'pug', label: 'Pug' },
+			],
+			cat: [
+				{ value: 'siamese', label: 'Siamese' },
+				{ value: 'persian', label: 'Persian' },
+			],
+		},
+		inputs: { key: 'animal' },
+	},
+];
+```
+
+A value the lists do not write gives no option. `key` takes a number as well as a text, since the value of an option may be either.
+
+A control of a renderer takes the resolved list like a literal one, and the renderers add no ARIA of their own to React Aria or Radiant UI controls: the control keeps the roles and states it already has.
+
+## Take a field's default from a derivation
+
+A field's `defaultValue` takes `{ $from, path? }` where it takes a literal, without `bindable` and without an `id`. The field holds the answer as its value and follows the derivation until the visitor changes it. From then on the field is the visitor's: their value stays and only the default moves on underneath, so `reset` gives the field the latest answer back.
+
+Prefill a field with a suggestion:
+
+```ts title="plan.ts"
+import { createFormEngine, createFormRuntime } from '@schema-engine/forms';
+import { NumberElementContract } from '@schema-engine/forms/default-elements';
+import { yearsLeft } from './derivations';
+
+export const engine = createFormEngine({
+	elements: [{ ...NumberElementContract, render: () => null }],
+	derivations: [yearsLeft],
+});
+
+export const plan = engine.validateForm({
+	id: 'plan',
+	steps: [
+		{
+			id: 'you',
+			title: 'About you',
+			elements: [
+				{ $type: 'number', name: 'age', label: 'Age' },
+				{ $type: 'number', name: 'years', label: 'Years to work', defaultValue: { $from: 'years-left' } },
+			],
+		},
+	],
+	derivations: [{ $type: 'years-left', id: 'years-left', retirementAge: 65, inputs: { age: 'age' } }],
+});
+
+const runtime = createFormRuntime({ engine, config: plan, host: { focus: () => {} } });
+runtime.container.setValue('age', 45); // `years` is 20
+runtime.container.setValue('years', 10); // the visitor's own
+runtime.container.setValue('age', 50); // `years` stays 10
+runtime.container.reset(); // `years` follows the derivation again
+```
+
+A field is the visitor's once they change it to something other than its current default, and it stays theirs when the derivation later answers that same value: a derivation never decides whose a field is. It follows again once the visitor changes it back to the current default, or the form is reset. The `dirty` of the form says only whether the value differs from the default, so a field that is the visitor's is not dirty while the two happen to be equal. A value your code writes (`setValue`, `setValues`, `submit({ values })`, a `fieldArray` command or an action) counts as the visitor's, one they emptied included. The snapshot of the container lists these fields in `owned`, so a new config over the same runtime keeps them where it still binds their default, and so does a client that hydrates a server render from `toHydration(snapshot)`.
+
+### Load a stored record
+
+A record you saved and open again must come back with the fields the visitor wrote by hand still theirs. Store `owned` of the snapshot beside the record, and give both back when you load it:
+
+```ts title="edit-plan.ts"
+import { createFormRuntime } from '@schema-engine/forms';
+import { engine, plan } from './plan';
+
+const host = { focus: () => {} };
+
+// Saving: the values, and the fields the visitor took over
+const runtime = createFormRuntime({ engine, config: plan, host });
+const { values, owned } = runtime.container.getSnapshot();
+
+// Opening the record in a form that is already running
+runtime.container.reset(values, { owned });
+
+// Or building the runtime for it
+export const edit = createFormRuntime({ engine, config: plan, defaults: values, owned, host });
+```
+
+The fields `owned` names keep their value when the values their derivation reads change, and the form is not dirty once the record is loaded: the record is the default, and the field the visitor wrote differs from the answer only once its inputs move. Without `owned`, the record's value for a bound field is pinned only until the values the derivation reads change, and the field then follows the answer again. A path that is not a field with a bound default is ignored, as it is in a hydration; a list that is not an array of strings throws. `reset()` with no list gives every bound field back to its derivation. A runtime built over another with `previous`, a form that binds no default, and a hydration with its own `owned` ignore the `owned` option, and a malformed list throws in each case.
+
+The React `FormProvider` and `FormRenderer` and the Radiant renderer take no `owned` prop. To open a record on the first render, pass `snapshot={toHydration(stored)}` (its `owned` is read, and its row ids come with it), or call `reset(values, { owned })` once the form is mounted.
+
+**Show a computed value.** Add `readOnly: true` and the visitor cannot edit the field, so it always follows. It is validated by its rules and submitted like any field (`disabled` would leave it out). The engine does not enforce `readOnly`: the renderer sets the control to read-only, and the agent tool does not write the field. To show a value that is not submitted, bind a [static element](#bind-a-prop-to-a-result) instead.
+
+```ts title="insured.ts"
+export const insured = {
+	$type: 'number',
+	name: 'insured',
+	label: 'Insured sum',
+	readOnly: true,
+	defaultValue: { $from: 'insured-sum' },
+};
+```
+
+What the field holds:
+
+- **An answer the field takes.** The answer goes through the field's `value` declaration, its options included. One it refuses is dropped, with one warning in the log that names the path and the code, never the value, so the visitor is never shown an error they cannot fix.
+- **No answer yet.** While the result is `pending`, or after it failed, the field keeps what it holds. While it is `idle` (an input is empty or invalid), or once an answer was refused, the field has what the form gives it without the binding, usually nothing.
+- **A value you give.** `defaultValues` of the runtime, or `reset(values)`, that names a bound field wins until the values the derivation reads change, unless the field is listed in `owned` of the same call: then it stays the visitor's (see [Load a stored record](#load-a-stored-record)).
+- **A hidden field** is left as it is and its derivation is not read for it. Shown again, it takes the current answer, unless the visitor's value is in it.
+- **A new config** keeps what the visitor edited and replaces a value they did not.
+
+**Checks wait.** A submit, a step change and `validate` or `checkValidity(paths)` wait for a field they check that is not yet the visitor's: for the derivation that writes it, for those of the options that judge it, and for those of the bound fields these read, `debounce` included. A field that takes no part (hidden or disabled) is not waited for. If an input changes before the check resumes, it waits for the new answer too. `field_commit` waits only for the fields it checks. A check that a reset or an unmount overtakes ends `overtaken`. It waits for as long as a derivation takes, so a `derive` that fetches sets a timeout of its own (`AbortSignal.timeout`). The checks a form runs by itself while the visitor types do not wait, and before the form is mounted, where no asynchronous derivation is asked, a check judges what the field holds.
+
+Before the form is mounted, and on a server, a field holds the answer of a synchronous derivation and nothing for an asynchronous one, which is not called. A widget that shows that a suggestion is on its way reads `derived.defaultValue`, the held result as the field took it, from the props `resolveBoundProps` gives its `render`; the value itself is the field's.
+
+Only a field takes a bound default. A static element, a fieldset, an array and a field inside an array row refuse it (`forms/unbindable-key`). An engine with no derivation registered knows no references, and refuses the object as `forms/unknown-derivation` at its `$from`, since it would otherwise be a literal default that no field takes and the engine drops.
+
+## Change a parameter
+
+A derivation's own keys, such as `retirementAge` above, are read once when the form is validated, and a derivation is never edited in place. To change one, validate a new config and give it to the form: a renderer starts a new runtime over the one it replaces, and `createFormRuntime` takes it as `previous`. What the visitor edited survives: their values and the fields they own, wherever the new config still has the field with the same `$type`. A field they never touched takes the new answer, every result is computed again and a request in flight is aborted. If the parameter is state your application holds, keep it outside the form and build the new config from it, rather than adding a field to carry it, which would be part of the submission.
+
+## Read a result
+
+`runtime.getDerived(id)` answers with a result, or `undefined` for an id the form does not list. It never throws, and it computes only when it is asked: a derivation nobody reads is never called. The same object comes back while nothing it depends on changes, so it is as cheap to call on every render as once.
+
+The runtime snapshot holds no derived results of its own: `runtime.subscribe` notifies when an asynchronous answer settles, and, once the runtime is mounted, when the values of the form or what takes part in it change; a subscriber reads `getDerived` again. In React, read a result with [`useDerived(id)`](/docs/forms-react/hooks#usederived). A hand-written `useSyncExternalStore(runtime.subscribe, () => runtime.getDerived(id))` is correct only on a mounted runtime and with a snapshot that is the same object until the result changes, which `getDerived` is. The debugger follows a result that settles.
+
+| `status`  | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `idle`    | `reason: 'unmounted'`: an asynchronous derivation read before the form is mounted. `reason: 'hidden'`: an asynchronous derivation with no settled result for its inputs of now, while everything that reads it takes part nowhere. `reason: 'absent'`: an input is `undefined`, `''` or `null`, or sits in a field that takes no part (hidden, disabled or in a skipped step). Nothing is wrong, and nothing is logged. `reason: 'invalid'`: every input is present and `input` refused one; `issues` are `inputMismatch`, with the path and the code of the schema, never a value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `pending` | An asynchronous derivation is waiting for quiet (`debounce`) or for its request. `value` is the last answer, or `undefined` before the first                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `ready`   | `value` is the answer `output` accepted. A synchronous derivation is `ready` in the same pass that made its inputs valid                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `error`   | `issues` say why: `derivationFailed` when `derive` throws or rejects (`params.reason: 'threw'`, and the text of its `Error` as `message`), or a schema throws instead of answering (`'inputSchema'`, `'outputSchema'`), or `derive` returns a promise without `async: true` (`'promise'`), or its request got a response that is not 2xx (`params.reason: 'status'`, with `params.status`) or failed (`'network'`), or `derive` ended it with a signal of its own (`'timeout'`, `'aborted'`), and `originRefused` when the request is to an origin the engine does not list, or a redirect that cannot be checked (`params.reason: 'origin'` with the `origin`, or `'redirect'`); the engine writes no text of its own for these, `outputMismatch` when `output` refused the answer, `pathMissing` for a `path` the answer lacks, `upstreamFailed` when a derivation it reads is an `error` and its own field inputs are present (with one of them empty it is `idle` with `reason: 'absent'`; once it is filled, `upstreamFailed`). `value` keeps the last answer |
+
+A run that is aborted because newer inputs came is not a failure and leaves no trace. A derivation that reads one that is `idle` is `idle` too, and `invalid` with an `inputMismatch` issue naming the input and `upstream` when the one it reads is. Each failure is logged once per derivation and kind, with the id, the `$type` and the paths, and never a value; a thrown `Error` goes to the log as it is.
+
+```ts title="read.ts"
+import { createFormRuntime } from '@schema-engine/forms';
+import { engine, pension } from './pension';
+
+const runtime = createFormRuntime({ engine, config: pension, host: { focus: () => {} } });
+
+runtime.container.setValue('age', 45);
+
+/** `{ status: 'ready', value: 20 }` */
+export const years = runtime.getDerived('years-left');
+```
+
+## Read it in an action
+
+An action reads a result with `context.form.getDerived(id)`, which answers what the runtime does for the values the form holds when the action runs. A context built by hand for a test supplies it too (`getDerived: () => undefined` when the action reads none). Check `status` before using `value`.
+
+```ts title="read-quote.ts"
+import * as z from 'zod/mini';
+import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
+import type { BuilderActionBaseContext, FormActionTrigger } from '@schema-engine/forms';
+
+const defineFormAction = defineAction<BuilderActionBaseContext, FormActionTrigger>();
+
+export const readQuote = defineFormAction<ActionConfigBase<'read_quote'>>({
+	$type: 'read_quote',
+	schema: z.strictObject({}),
+	metadata: { name: 'Read quote', defaultTriggers: ['form_change'] },
+	execute: ({ form }) => {
+		const result = form.getDerived('insured-sum');
+		return result?.status === 'ready' ? { success: true, data: result.value } : { success: true };
+	},
+});
+```
+
+## Test a derivation
+
+`runDerivation(registration, { config, inputs, fetch, origins })` from `@schema-engine/forms/testing` runs a registration through its `input` and `output` schemas exactly as the engine does and returns the result, so a test fails where a form would show `error`. `config` is checked by the registration's `schema` and throws when it is wrong, since that is a mistake of the test. It needs no test runner and reaches no network of its own: `fetch` is the one you pass, and a request `derive` makes without one fails as a network failure (`derivationFailed` with `params.reason: 'network'`, and no text). `id` names the entry in the issues of the result, and is the `$type` by default. For an asynchronous derivation `runDerivation` returns a promise of the result; a synchronous one returns the result. The `fetch` you pass is given the same origin policy as the engine's: `origins` lists the origins beyond the page's that it may reach, and a request to any other is an `originRefused` result, so a fake `fetch` tests that too.
+
+```ts title="years-left-result.ts"
+import { runDerivation } from '@schema-engine/forms/testing';
+import { yearsLeft } from './derivations';
+
+/** `{ status: 'ready', value: 20 }` */
+export const ready = runDerivation(yearsLeft, { config: { retirementAge: 65 }, inputs: { age: 45 } });
+
+/** `{ status: 'idle', reason: 'absent' }`: an empty input is not an error. */
+export const empty = runDerivation(yearsLeft, { config: { retirementAge: 65 }, inputs: { age: '' } });
+```
+
+```ts title="projection-result.ts"
+import { runDerivation } from '@schema-engine/forms/testing';
+import { pensionProjection } from './projection';
+
+const fetch = async () => new Response(JSON.stringify({ monthlyPension: 1667, series: [{ year: 2030, capital: 10 }] }));
+
+/** `{ status: 'ready', value: { monthlyPension: 1667, series: [{ year: 2030, capital: 10 }] } }` */
+export const ready = await runDerivation(pensionProjection, {
+	config: { url: 'https://api.example.com/pension/projection' },
+	inputs: { age: 45, salary: 40000 },
+	fetch,
+	origins: ['https://api.example.com'],
+});
+```
+
+To test a form, give the engine a fake `fetch` and use fake timers: a `debounce` and a request that takes a delay then run without a real clock. The [Derived content example](/docs/examples/derived-content) tests a pending result, a late answer overtaken by a newer one, a failed answer, a refused origin and a cache hit this way.
+
+## Where a result is read
+
+A result is read with `getDerived`, in an action, by a bound prop or a bound default of an element, or in the debugger, whose **Derived** section lists each derivation with its status and reason and the type and path of its issues, never a value, and follows a result that settles. The debugger reads every derivation, so in development a derivation nothing else reads is run (an asynchronous one makes its request) because the debugger lists it, and a form in production without the debugger does not.

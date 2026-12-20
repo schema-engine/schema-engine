@@ -1,3 +1,4 @@
+import type { DerivedResult } from '../derivations/types.js';
 import type { FormFetch } from '../lib/form-fetch.js';
 import type { FormActionTrigger } from '../actions/triggers.js';
 import type { ActionRuntimeContext } from '@schema-engine/actions';
@@ -40,6 +41,14 @@ export interface BuilderActionBaseContext {
 	formId: string;
 	/** Current form data (all fields) */
 	formData: Record<string, unknown>;
+	/**
+	 * `values` without what the form's config marks as secret: a password input or an element with `sensitive: true`, at any depth.
+	 *
+	 * @remarks
+	 * Pass it values of the form's own shape, such as `formData`. It decides by the elements, never by the names of the keys, so a nested
+	 * password or a password input under another name is left out, and a field named `token` is kept.
+	 */
+	omitSensitive: (values: Record<string, unknown>) => Record<string, unknown>;
 	/** The id of the current step. */
 	stepId: string;
 	/** The 0-based position of the current step among the steps that are not skipped. */
@@ -54,8 +63,30 @@ export interface BuilderActionBaseContext {
 	 * Call `form.checkValidity()` to validate the current values.
 	 */
 	isValid: boolean;
-	/** Validation errors by dotted field path; `'__root__'` is the form itself. Warnings are not included. */
+	/**
+	 * Validation errors by dotted field path; `'__root__'` is the form itself. Warnings are not included.
+	 *
+	 * @remarks
+	 * The `errors` and `dirty` maps are plain records keyed by dotted path, as the container's snapshot hands them out, so a path
+	 * that is not in the map but is named like a method of `Object.prototype` (`toString`, `valueOf` and `hasOwnProperty` are legal
+	 * field names) reads that method. Read a path by its own key: `Object.hasOwn(context.errors, path)` and `context.dirty?.[path] === true`.
+	 */
 	errors: Readonly<Record<string, FormStateError>>;
+	/**
+	 * The fields whose value differs from the form's defaults, by dotted path, `true` at each.
+	 *
+	 * @remarks
+	 * The runtime always sets it; a hand-built context may leave it out, and absent means no field is dirty. Read a path as `context.dirty?.[path] === true`,
+	 * by its own key, as the remarks of `errors` say.
+	 * It says what differs now, not who wrote the value or when: a value an action wrote with `form.setValue` is dirty like one the user typed,
+	 * a field put back to its default is no longer dirty, and `form.reset` clears every mark. A `form_change` action therefore cannot tell a user's edit
+	 * from an action's by this map alone. An array's own mark means its row count changed, and its rows are compared by index, so appending a row
+	 * does not make the existing rows dirty. The map is the one current when the trigger was dispatched, and every action of that trigger shares it, so a write
+	 * an action makes shows to the actions of the next trigger and not to the others of its own. On a submission, `form_submit` sees the writes of `form_submit_start`
+	 * and `form_submit_success` those of `form_submit`. On `form_submit_start` and `form_submit`, `formData` holds the values being submitted while `dirty` is the live
+	 * form state, so a write made by an earlier trigger of the submission is in `dirty` and not in `formData`.
+	 */
+	dirty?: Readonly<Record<string, true>>;
 	/** Form metadata and timing information */
 	metadata: {
 		/**
@@ -112,6 +143,13 @@ export interface BuilderActionBaseContext {
 		/** Set field value */
 		setValue: (name: string, value: unknown) => void;
 		getValue: (name: string) => unknown;
+		/**
+		 * The result of the derivation `id` for the values the form holds now, or `undefined` when the form lists none by that id.
+		 *
+		 * @remarks
+		 * Read-only: the same answer the runtime's `getDerived` gives. Check `status` before using `value`: a derivation whose inputs are empty is `idle`.
+		 */
+		getDerived: (id: string) => DerivedResult | undefined;
 		/**
 		 * Validates the whole form, recording and showing its errors, and says how that ended.
 		 *

@@ -28,6 +28,7 @@ const config: StorybookConfig = {
 		},
 	],
 	addons: [
+		getAbsolutePath('@storybook/addon-a11y'),
 		getAbsolutePath('@storybook/addon-docs'),
 		getAbsolutePath('@storybook/addon-vitest'),
 		'msw-storybook-addon',
@@ -52,8 +53,8 @@ const config: StorybookConfig = {
 						replacement: resolve(__dirname, '../../../registry/base-ui/primitives/number-field.tsx'),
 					},
 					{
-						find: '@/components/ui/calendar',
-						replacement: resolve(__dirname, '../../../registry/shared/primitives/calendar.tsx'),
+						find: '@/components/ui/schema-engine/components/multiple-select',
+						replacement: resolve(__dirname, '../../../registry/base-ui/primitives/multiple-select.tsx'),
 					},
 					{
 						find: '@/components/ui/schema-engine/components',

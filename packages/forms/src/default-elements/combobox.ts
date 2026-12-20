@@ -1,13 +1,13 @@
 import * as z from 'zod/mini';
 import { BaseFieldSchema } from '../schemas/base-field.js';
 import { defineInputContract } from './define-contract.js';
-import { ChoiceOptionSchema, ChoiceOptionsSchema, optionList, optionValue } from './option-value.js';
+import { ChoiceOptionSchema, choiceOptionsKey, optionList, optionValue } from './option-value.js';
 
 /** The option of a `combobox`: {@link ChoiceOptionSchema}. */
 export const ComboboxOptionSchema = ChoiceOptionSchema;
 
 export const ComboboxFieldExtensionSchema = z.object({
-	options: ChoiceOptionsSchema.check(z.describe('Available options for the combobox field')),
+	options: choiceOptionsKey('Available options for the combobox field'),
 	multiple: z.optional(z.boolean()),
 	autoComplete: z.optional(z.string()),
 	autoFocus: z.optional(z.boolean()),
@@ -33,6 +33,7 @@ export const ComboboxElementContract = defineInputContract({
 	$type: 'combobox',
 	appearanceAxes: ['size'],
 	schema: ComboboxFieldConfigSchema,
+	bindable: ['options'],
 	value: comboboxFieldValue,
 	metadata: {
 		name: 'Combobox Field',

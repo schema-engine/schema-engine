@@ -1,8 +1,9 @@
 import * as z from 'zod/mini';
+import { en } from 'zod/v4/locales';
 import { createRegistry } from '@schema-engine/registry';
 import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
 
-z.config(z.locales.en());
+z.config(en());
 
 /**
  * The services the actions of a checkout call.

@@ -5,6 +5,7 @@ import * as z from 'zod/mini';
 import { createFormEngine } from '@/engine/create-form-engine';
 import { defineInput } from '@/types';
 import { anyValue } from '../lib/any-value';
+import { generateFormConfigSchema } from '@/json-schema';
 
 const field = defineInput({
 	value: anyValue,
@@ -171,7 +172,7 @@ describe('a YAML form', () => {
 	});
 
 	test('the editor schema header names the generated schema', () => {
-		const schema = engine.generateFormConfigSchema({ io: 'input', target: 'draft-07' });
+		const schema = generateFormConfigSchema(engine, { io: 'input', target: 'draft-07' });
 
 		expect(schema).toMatchObject({ type: 'object' });
 		expect(stringifyYaml(contactJson, { schemaUrl: './contact.schema.json' })).toMatch(

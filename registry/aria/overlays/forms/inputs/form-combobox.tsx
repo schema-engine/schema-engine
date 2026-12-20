@@ -1,7 +1,8 @@
 import type * as React from 'react';
 import { Text } from 'react-aria-components';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
-import { combineHandlers, useFormField } from '@schema-engine/forms-react/hooks';
+import { useFormField } from '@schema-engine/forms-react/hooks';
+import { findChoiceOption, hasSettledOptions, pickChoiceValues } from '@schema-engine/forms';
 import {
 	Combobox,
 	ComboboxChips,
@@ -17,11 +18,6 @@ import {
 } from '@/components/ui/schema-engine/components/combobox';
 import type { ComboboxFieldProps, ComboboxOption } from '@/components/schema-engine/forms/inputs/form-combobox.types';
 
-/** The value of the option a key stands for, as the option declares it: a number stays a number. */
-function optionValueOf(options: readonly { value: string | number }[], key: string) {
-	return options.find((option) => String(option.value) === key)?.value ?? key;
-}
-
 export function FormCombobox({
 	onChange: propsOnChange,
 	onBlur: propsOnBlur,
@@ -31,18 +27,24 @@ export function FormCombobox({
 	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
 		useFormField(config, {
 			controlled: true,
+			onChange: propsOnChange,
 			onFocus: propsOnFocus,
 			onBlur: propsOnBlur,
 		});
 	const isMultiple = Boolean(config.multiple);
 	const values = isMultiple ? (Array.isArray(value) ? value : []) : value == null || value === '' ? [] : [value];
-	const selectedKeys = values.map(String);
+	/** A value shows the option spelled like it as chosen, as a native select does, whatever type each is. */
+	const selectedKeys = values.filter((item) => findChoiceOption(config.options, item) !== undefined).map(String);
+	const settled = hasSettledOptions(config);
 	const anchor = useComboboxAnchor();
 
 	const handleChange = (next: React.Key | null | React.Key[]) => {
-		const keys = next == null ? [] : Array.isArray(next) ? next : [next];
-		const nextValues = keys.map((key) => optionValueOf(config.options, String(key)));
-		combineHandlers(onChange, propsOnChange)(isMultiple ? nextValues : (nextValues[0] ?? ''));
+		const keys = (next == null ? [] : Array.isArray(next) ? next : [next]).map(String);
+		if (isMultiple) {
+			onChange(pickChoiceValues(config.options, values, keys, settled));
+			return;
+		}
+		onChange(keys[0] === undefined ? '' : (findChoiceOption(config.options, keys[0])?.value ?? keys[0]));
 	};
 
 	return (
@@ -72,8 +74,12 @@ export function FormCombobox({
 				{isMultiple ? (
 					<div ref={anchor}>
 						<ComboboxChips>
-							<ComboboxChipList<ComboboxOption>>
-								{(item) => <ComboboxChip id={String(item.value)}>{item.label}</ComboboxChip>}
+							<ComboboxChipList<ComboboxOption> dependencies={[settled]}>
+								{(item) => (
+									<ComboboxChip id={String(item.value)} removeDisabled={item.disabled && !settled}>
+										{item.label}
+									</ComboboxChip>
+								)}
 							</ComboboxChipList>
 							<ComboboxChipsInput placeholder={config.placeholder} />
 						</ComboboxChips>

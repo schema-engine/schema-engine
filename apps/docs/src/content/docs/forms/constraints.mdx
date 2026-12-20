@@ -118,7 +118,124 @@ Last, it refuses a `value` the source field could never hold, checked against th
 | `disable` | The field is disabled                                                    |
 | `require` | The field is required, as with a `required` rule                         |
 
-A field with several constraints combines them: its `show` constraints are alternatives (one is enough), any `hide` that holds hides the field, and a field is disabled when any `disable` holds or any `enable` does not. `require` adds to a `required` rule the field already has.
+A field with several constraints combines them: its `show` constraints are alternatives (one is enough), any `hide` that holds hides the field, and a field is disabled when any `disable` holds or any `enable` does not. `require` adds to a `required` rule the field already has. [Combining constraints](#combining-constraints) says why, and what that lets you write.
+
+## Combining constraints
+
+Only `show` is a permission: a field with `show` constraints stays hidden until one holds, so each further `show` is another way to be shown, and they are alternatives. `hide`, `disable` and a failing `enable` are vetoes, and a veto that holds applies on its own: `hide` hides, `disable` disables, and `enable` fires when its comparison fails, so several `enable` constraints all have to hold. A `hide` that holds beats every `show`. `require` is neither: it only adds, and one that holds is enough.
+
+A constraint carries one comparison and there is no group form, so how constraints on different fields combine is set by the effect: `show`, `hide`, `disable` and `require` combine with "or", `enable` with "and". The opposite effect with the opposite operator turns "or" into "and", which is how the two "and" rows for visibility are written. Where no opposite effect reaches the wish, it cannot be written on the target field itself:
+
+| You want                                          | Write                                                                                     |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Shown when A or B                                 | Two `show` constraints                                                                    |
+| Shown when A and B                                | Two `hide` constraints with the complementary operators: hide when not A, hide when not B |
+| Hidden when A or B                                | Two `hide` constraints                                                                    |
+| Hidden when A and B                               | Two `show` constraints with the complementary operators                                   |
+| Disabled when A or B                              | Two `disable` constraints                                                                 |
+| Enabled only when A and B                         | Two `enable` constraints                                                                  |
+| Required when A or B                              | Two `require` constraints                                                                 |
+| A or B, or A and B, as values of one source field | One constraint with `in`, `contains_any` or `contains_all`                                |
+| Enabled when A or B, on independent fields        | Not on the field itself                                                                   |
+| Disabled when A and B, on independent fields      | Not on the field itself                                                                   |
+| Required when A and B, on independent fields      | Not on the field itself                                                                   |
+
+Complementary operators come in pairs, `equals` with `not_equals`, `in` with `not_in`, `contains` with `not_contains`, and `is_empty` with `is_not_empty`: each is the exact opposite of the other for every value. The numeric comparisons are not opposites, since an empty field satisfies neither `greater_than_or_equal: 4` nor `less_than: 4`; see [the edges](#operators).
+
+```ts title="combine-constraints.ts"
+import { engine } from './engine';
+
+export const subscription = engine.defineForm({
+	id: 'subscription',
+	steps: [
+		{
+			id: 'plan',
+			title: 'Your plan',
+			elements: [
+				{ $type: 'input', id: 'plan', name: 'plan', label: 'Plan' },
+				{ $type: 'input', id: 'region', name: 'region', label: 'Region' },
+				{
+					$type: 'input',
+					id: 'promo-code',
+					name: 'promoCode',
+					label: 'Promo code',
+					constraints: [
+						{ field: 'plan', operator: 'equals', value: 'pro', $type: 'show' },
+						{ field: 'region', operator: 'equals', value: 'eu', $type: 'show' },
+					],
+				},
+				{
+					$type: 'input',
+					id: 'vat-number',
+					name: 'vatNumber',
+					label: 'VAT number',
+					constraints: [
+						{ field: 'plan', operator: 'not_equals', value: 'pro', $type: 'hide' },
+						{ field: 'region', operator: 'not_equals', value: 'eu', $type: 'hide' },
+					],
+				},
+				{
+					$type: 'input',
+					id: 'legacy-note',
+					name: 'legacyNote',
+					label: 'Legacy note',
+					constraints: [
+						{ field: 'plan', operator: 'not_equals', value: 'free', $type: 'show' },
+						{ field: 'region', operator: 'not_equals', value: 'eu', $type: 'show' },
+					],
+				},
+				{
+					$type: 'input',
+					id: 'seats',
+					name: 'seats',
+					label: 'Seats',
+					constraints: [
+						{ field: 'plan', operator: 'equals', value: 'team', $type: 'enable' },
+						{ field: 'region', operator: 'equals', value: 'eu', $type: 'enable' },
+					],
+				},
+				{
+					$type: 'input',
+					id: 'team-or-eu',
+					name: 'teamOrEu',
+					label: 'Team or EU',
+					readOnly: true,
+					defaultValue: 'yes',
+					constraints: [
+						{ field: 'plan', operator: 'equals', value: 'team', $type: 'show' },
+						{ field: 'region', operator: 'equals', value: 'eu', $type: 'show' },
+					],
+				},
+				{
+					$type: 'input',
+					id: 'onboarding',
+					name: 'onboarding',
+					label: 'Onboarding call',
+					constraints: [{ field: 'teamOrEu', operator: 'is_not_empty', $type: 'enable' }],
+				},
+				{
+					$type: 'input',
+					id: 'discount',
+					name: 'discount',
+					label: 'Discount',
+					constraints: [{ field: 'plan', operator: 'in', value: ['team', 'business'], $type: 'enable' }],
+				},
+			],
+		},
+	],
+});
+```
+
+With this form:
+
+- `promoCode` is shown for the plan `pro` or the region `eu`.
+- `vatNumber` is shown only for the plan `pro` and the region `eu`: it is hidden when either differs.
+- `legacyNote` is hidden only for the plan `free` and the region `eu`.
+- `seats` is enabled only for the plan `team` and the region `eu`.
+- `onboarding` is enabled for the plan `team` or the region `eu`, through the helper field `teamOrEu`.
+- `discount` is enabled for the plan `team` or `business`: alternatives on one source field are one `in`.
+
+No constraint on `onboarding` itself writes "enabled for the plan `team` or the region `eu`": two `enable` constraints must both hold, and `disable` with the complementary operators disables when either fails, not only when both do. A helper field writes it. `teamOrEu` is read-only, starts with a value and has the two `show` constraints, which are alternatives, so it is shown for the plan `team` or the region `eu` and hidden otherwise. A later constraint reads a hidden field as absent, so `onboarding`, which follows the helper, has one `enable` constraint with `is_not_empty` on it, which holds exactly when the helper is shown. The helper is a field of the form: the user sees it and its value is submitted while it is shown, so label it for that, or draw it away in your renderer. The other combinations are written the same way, with a helper whose `show` or `hide` constraints hold the "or" or the "and" and one constraint on the target that reads it. There is no group form (`any` or `all` around a list of conditions).
 
 ## Hidden and disabled fields do not submit
 
@@ -177,25 +294,6 @@ constraintHolds(condition, { weight: 'abc' }); // false
 ```
 
 `field` resolves like a constraint's: a bare name is a sibling of `fieldPath`, so `country` with `fieldPath` `contacts.0.email` reads `contacts.0.country`. Without `fieldPath` it reads the top level. `constraintHolds` does not validate the condition: pass a valid one, as the `ConstraintCondition` type describes. A value of the wrong kind for its operator (`in: 'abc'`, `contains_any: 'a'`), which `validateForm` refuses in a form's constraints, has no defined result here.
-
-## Migrating from 0.7
-
-The operators changed meaning in 0.8, so that each has one:
-
-| 0.7                                                         | 0.8                            |
-| ----------------------------------------------------------- | ------------------------------ |
-| `contains: ['sales', 'partnership']` (is one of)            | `in: ['sales', 'partnership']` |
-| `not_contains: ['admin']` (is not one of)                   | `not_in: ['admin']`            |
-| `equals: 'sports'` on a checkbox group holding `['sports']` | `contains: 'sports'`           |
-
-`validateForm` refuses the first two forms, and the third on a field whose registration says it holds a list. One change it cannot catch, since `contains` is valid on a list field: 0.7 read a one-item list as its item, so `contains: 'sp'` held for `['sports']` as a substring, and now asks for the item `'sp'`. Check `contains` on list fields for a substring.
-
-Edge results that changed:
-
-- `not_contains` holds for an object source value (it did not), and checks a source list of any length item by item (a list of two or more items never matched before).
-- `contains` no longer reads a number as text, so `contains: '2'` does not hold for `123`.
-- `greater_than` and `less_than` no longer read `''`, `null`, `[]` or `false` as `0`, so `less_than: 18` no longer holds for an empty field.
-- `equals: {...}`, `greater_than: 'abc'` and other values no source could match are refused.
 
 ## Where to go next
 

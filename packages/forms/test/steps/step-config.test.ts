@@ -85,11 +85,11 @@ describe('step constraints and navigation in a form config', () => {
 		);
 	});
 
-	test('the unused step rules are gone from the shape', () => {
-		expect(() => engine.validateForm(form([step('a', [input('x')], { rules: { anything: true } })]))).not.toThrow();
-		expect(
-			engine.validateForm(form([step('a', [input('x')], { rules: { anything: true } })])).steps[0],
-		).not.toHaveProperty('rules');
+	test('the unused step rules are gone from the shape, so a step that sets them is refused', () => {
+		expect(engine.safeValidateForm(form([step('a', [input('x')], { rules: { anything: true } })]))).toMatchObject({
+			success: false,
+			issues: [{ path: ['steps', 0, 'rules'], code: 'forms/unknown-step-key', params: { key: 'rules' } }],
+		});
 	});
 
 	test('duplicate step ids are rejected, naming the second step', () => {

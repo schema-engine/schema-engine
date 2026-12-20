@@ -445,6 +445,14 @@ export interface ValidationContext {
 	 * dotted name is absolute from the form root.
 	 */
 	readonly resolve: (fieldRef: string) => unknown;
+	/**
+	 * The references the rule's registration declares through its `dependsOn`, as authored.
+	 *
+	 * @remarks
+	 * Set by the registry for the rule being built; absent on a context made by hand. Resolve them with
+	 * {@link ValidationContext.resolve}.
+	 */
+	readonly dependsOn?: readonly string[];
 	/** Debounced work shared by parses that receive this scope. */
 	readonly debounceScope: DebounceScope;
 	/**
@@ -454,12 +462,29 @@ export interface ValidationContext {
 	 * @remarks Set from the element's registration (`falseIsUnanswered`); absent, `false` is an answer.
 	 */
 	readonly falseIsUnanswered?: boolean;
-	/** Makes the requests of a rule: the engine's `fetch`, with its CSRF policy applied. The registry sets it, and it is the only way to set it. */
+	/**
+	 * Aborts when the check this context belongs to is overtaken: a newer check of the same field replaced it, the form was
+	 * reset or the runtime unmounted.
+	 *
+	 * @remarks
+	 * Absent for a scope built by hand, and for a check nothing can overtake. {@link ValidationContext.fetch} is already
+	 * bound to it, so a handler that makes its requests through `fetch` ends them with no code of its own; one that waits
+	 * on something else passes it on. The answer of an aborted check is dropped.
+	 */
+	readonly signal?: AbortSignal;
+	/** Makes the requests of a rule: the engine's `fetch`, with its CSRF policy applied, ended with `signal` when there is one. The registry sets it, and it is the only way to set it. */
 	readonly fetch: FormFetch;
 }
 
-/** What a caller of `createSchema` gives: a {@link ValidationContext} without `fetch`, which the registry supplies. */
-export type ValidationScope = Omit<ValidationContext, 'fetch'>;
+/**
+ * The signal of a check as a caller gives it: the signal, or a function that makes it when something first reads it.
+ *
+ * @remarks A function keeps a check that never reads its signal, as one with only synchronous rules does not, from paying for joining signals.
+ */
+export type CheckSignal = AbortSignal | (() => AbortSignal | undefined);
+
+/** What a caller of `createSchema` gives: a {@link ValidationContext} without `fetch` and `dependsOn`, which the registry supplies. */
+export type ValidationScope = Omit<ValidationContext, 'fetch' | 'dependsOn'>;
 
 /**
  * Validation rule registration: the shared registration shape plus the handler that builds the rule's schema.

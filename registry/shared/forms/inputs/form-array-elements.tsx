@@ -1,9 +1,15 @@
 import { Button } from '@/components/ui/button';
 import { Trash2, Plus } from 'lucide-react';
 import { FieldContent, FieldGroupRoot, FieldHint, FieldLabel } from '@/components/ui/schema-engine/components/field';
-import { useFormField, useFieldArray } from '@schema-engine/forms-react/hooks';
+import { useMemo } from 'react';
+import { useFormEngine, useFormField, useFieldArray } from '@schema-engine/forms-react/hooks';
 import { ChildGrid, FormElements } from '@schema-engine/forms-react/primitives';
-import { arrayItemScope, createArrayRowDefault, usesScalarArrayItem } from '@schema-engine/forms';
+import {
+	arrayItemScope,
+	createArrayRowDefault,
+	isNormalizedElementConfig,
+	usesScalarArrayItem,
+} from '@schema-engine/forms';
 import type { ArrayElementsProps } from './form-array-elements.types';
 import { cn } from '@/components/schema-engine/forms/lib/utils';
 
@@ -129,6 +135,30 @@ function ArrayActions({ canAdd, disabled, addButtonText, onAdd }: ArrayActionsPr
 }
 
 /**
+ * The array's children as the engine knows them.
+ *
+ * @remarks
+ * A custom render that copies the children loses what the engine marked on them, which decides the shape of a row and
+ * without which an element is not rendered. Such a child is validated again on its own, so it keeps what the render
+ * gave it. One the engine refuses is kept as given, and the failure is logged.
+ */
+function useEngineChildren(elements: ArrayElementsProps['elements']): ArrayElementsProps['elements'] {
+	const { engine } = useFormEngine();
+	return useMemo(() => {
+		if (!elements.some((element) => !isNormalizedElementConfig(element))) return elements;
+		return elements.map((element) => {
+			if (isNormalizedElementConfig(element)) return element;
+			try {
+				return engine.validateElement(element);
+			} catch (error) {
+				console.error('An array child is not valid for its engine, so it renders as given', error);
+				return element;
+			}
+		});
+	}, [elements, engine]);
+}
+
+/**
  * Array field that manages dynamic lists of form fields.
  * Field paths and instance ids are composed at render time.
  *
@@ -137,7 +167,8 @@ function ArrayActions({ canAdd, disabled, addButtonText, onAdd }: ArrayActionsPr
  * group's `aria-describedby` names the array's description and error. The group carries no `aria-invalid`: its role
  * takes none, and its rows are fields of their own, valid while the array's count is not.
  */
-export function FormArrayElements(config: ArrayElementsProps) {
+export function FormArrayElements(given: ArrayElementsProps) {
+	const config = { ...given, elements: useEngineChildren(given.elements) };
 	const { fields, append, remove } = useFieldArray(config.name);
 
 	const { error, errorProps, descriptionProps, fieldProps, containerStyles } = useFormField(config);
@@ -146,8 +177,9 @@ export function FormArrayElements(config: ArrayElementsProps) {
 
 	const disabled = Boolean(config.disabled);
 
+	/** @remarks `append` takes one row or a list of them, so a row that is itself a list has to be passed in one. */
 	const handleAdd = () => {
-		append(createArrayRowDefault(config, scalar));
+		append([createArrayRowDefault(config, scalar)]);
 	};
 
 	const handleRemove = (index: number) => {

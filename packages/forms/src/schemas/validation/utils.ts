@@ -1,5 +1,6 @@
 import * as z from 'zod/mini';
-import type { ValidationScope, ValidationRule, BaseValidationRule } from './types.js';
+import { $ZodAsyncError } from 'zod/v4/core';
+import type { CheckSignal, ValidationScope, ValidationRule, BaseValidationRule } from './types.js';
 import type { BaseField } from '../base-field.js';
 import type { ValidationRegistry } from './validation-registry.js';
 import { getListBounds, walkLeafFields } from '../../lib/field-scope.js';
@@ -197,6 +198,8 @@ export interface ValidationContextInput {
 	debounceScope?: DebounceScope;
 	/** Whether the field's element counts `false` as no answer: see {@link ValidationContext.falseIsUnanswered}. */
 	falseIsUnanswered?: boolean;
+	/** Ends the check's requests when it aborts: see {@link ValidationContext.signal}. A function is called once, when the signal is first read. */
+	signal?: CheckSignal;
 }
 
 /**
@@ -213,14 +216,23 @@ export function createValidationContext({
 	fieldPath = '',
 	debounceScope,
 	falseIsUnanswered,
+	signal,
 }: ValidationContextInput = {}): ValidationScope {
-	return {
+	const scope: ValidationScope = {
 		values,
 		fieldPath,
 		resolve: (fieldRef) => getValueAtPath(values, resolveFieldRef(fieldRef, fieldPath)),
 		debounceScope: debounceScope ?? createDebounceScope(),
 		...(falseIsUnanswered ? { falseIsUnanswered } : {}),
+		...(typeof signal === 'function' ? {} : signal ? { signal } : {}),
 	};
+	if (typeof signal !== 'function') return scope;
+	let made: AbortSignal | undefined;
+	return Object.defineProperty(scope, 'signal', {
+		enumerable: true,
+		configurable: true,
+		get: () => (made ??= signal()),
+	});
 }
 
 /**
@@ -258,7 +270,7 @@ function skippingEmpty(schema: z.ZodMiniType, required: boolean, falseIsUnanswer
 			try {
 				report(z.safeParse(schema, value));
 			} catch (error) {
-				if (!(error instanceof z.core.$ZodAsyncError)) throw error;
+				if (!(error instanceof $ZodAsyncError)) throw error;
 				return z.safeParseAsync(schema, value).then(report);
 			}
 		}),

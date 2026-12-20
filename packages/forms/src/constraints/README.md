@@ -2,7 +2,9 @@
 
 A constraint `{ field, operator, value, $type }` makes one element depend on the value of another. This folder evaluates
 constraints. The schema is `ConstraintLogicSchema` in `schemas/base-field.ts`, and `validateForm` checks constraints in
-`lib/validate-form/constraint-checks.ts`. The operators and their edge rules are on the
+`lib/validate-form/constraint-checks.ts`. `comparison.ts` holds the comparison operators and the number check that the
+evaluator and the schema share. It stays apart from `schemas/base-field.ts`, so a bundle of the runtime or the state
+container does not hold the schema of an authored form. The operators and their edge rules are on the
 [Constraints](https://schema-engine.com/docs/forms/constraints) docs page.
 
 ## Which field `field` names
@@ -22,7 +24,10 @@ constraints. The schema is `ConstraintLogicSchema` in `schemas/base-field.ts`, a
 
 `evaluateConstraints({ constraints, values, fieldPath, baseRequired })` resolves each source in the value tree and
 answers `{ shouldShow, shouldDisable, isRequired }`. `show` constraints are alternatives, any `hide` that holds wins,
-`enable` disables while it does not hold, and `require` adds to `baseRequired`. `evaluateResolvedConstraints` takes the
+`enable` disables while it does not hold (so several `enable` constraints must all hold), and `require` adds to
+`baseRequired`. A permission (`show`) is satisfied by one constraint and every veto applies on its own, which is why
+conditions on independent fields combine by "or" except for `enable`; the constraints docs page lists what can and
+cannot be written on the target field, and the helper field that writes the rest. `evaluateResolvedConstraints` takes the
 values already keyed by authored name. Renderers never call these: `resolveParticipation` in `engine/value-validation.ts`
 does, and renderers read its result from the container.
 

@@ -15,30 +15,42 @@ const formsPackageRoot = path.resolve(dirname, '../forms/src');
  *
  * @remarks
  * `registry/shared/primitives` holds the shared implementations, and `registry/base-ui/primitives` the ones the
- * default (Base UI) port replaces, so a test that renders the registry's combobox or number field resolves them
+ * default (Base UI) port replaces, so a test that renders the registry's combobox, multiple select or number field resolves them
  * from there, as the Storybook project does.
  */
-const baseUiPrimitives = ['combobox', 'number-field'].map((name) => ({
+const baseUiPrimitives = ['combobox', 'multiple-select', 'number-field'].map((name) => ({
 	find: `@/components/ui/schema-engine/components/${name}`,
 	replacement: path.resolve(dirname, `../../registry/base-ui/primitives/${name}.tsx`),
 }));
 
 /**
- * Resolves a primitive the React Aria port overrides to its own file when a React Aria overlay imports it, as the
- * registry's catalog selects it for that port.
+ * Resolves what the React Aria port overrides to its own file when a React Aria file imports it, as the registry's
+ * catalog selects it for that port.
  *
  * @remarks
  * The aliases above resolve every import to the Base UI port. `vi.mock` cannot stand in for an override, because a
- * browser-mode mock keeps the export names of the module it replaces, and the React Aria combobox exports more.
+ * browser-mode mock keeps the export names of the module it replaces, and the React Aria combobox exports more. The
+ * date, phone and drop zone primitives, the array and wizard overlays and the shadcn components copied into `registry/aria/ui-stubs` resolve their `@/components/ui`
+ * imports to those copies, so a popup renders on React Aria's own `popover`, `button` and `calendar`; the other aria
+ * files keep the shared stubs and the mocks of their tests.
  */
 const ariaOverlayPrimitives: Plugin = {
 	name: 'aria-overlay-primitives',
 	enforce: 'pre',
 	resolveId(id, importer) {
 		if (!importer?.includes('/registry/aria/')) return null;
-		return /[\\/]primitives[\\/]combobox(?:\.tsx)?$/.test(id)
-			? path.resolve(dirname, '../../registry/aria/primitives/combobox.tsx')
-			: null;
+		const ownPrimitive = /[\\/]primitives[\\/](combobox|date-picker)(?:\.tsx)?$/.exec(id);
+		if (ownPrimitive) return path.resolve(dirname, `../../registry/aria/primitives/${ownPrimitive[1]}.tsx`);
+		const ui = /[\\/](?:registry[\\/]ui-stubs|\.storybook[\\/]ui)[\\/]([a-z-]+)(?:\.tsx)?$/.exec(id);
+		if (
+			ui &&
+			/\/registry\/aria\/(ui-stubs\/|primitives\/(date-picker|date-range-picker|phone-input|drop-zone)\.|overlays\/forms\/(inputs\/form-array-elements|recipes\/))/.test(
+				importer,
+			)
+		) {
+			return path.resolve(dirname, `../../registry/aria/ui-stubs/${ui[1]}.tsx`);
+		}
+		return null;
 	},
 };
 
@@ -59,6 +71,10 @@ const alias = [
 	{
 		find: /^@schema-engine\/forms\/lib\/normalized-form-config$/,
 		replacement: `${formsPackageRoot}/lib/normalized-form-config.ts`,
+	},
+	{
+		find: '@/components/ui/calendar',
+		replacement: path.resolve(dirname, '.storybook/ui/calendar.tsx'),
 	},
 	{
 		find: '@/components/ui',

@@ -52,3 +52,12 @@ export class ValidationUnavailable extends Error {
  * put here by the schema, and only this reaches a registration's `message` hook.
  */
 export const REPORTED_TEXT = 'schemaEngineReportedText';
+
+/**
+ * The key of an issue's `params` under which a schema reports the params a service answered with.
+ *
+ * @remarks
+ * Read beside {@link REPORTED_TEXT}: the engine merges them into the params of the issue it reports, after the
+ * registration's own `params`, and removes this key.
+ */
+export const REPORTED_PARAMS = 'schemaEngineReportedParams';

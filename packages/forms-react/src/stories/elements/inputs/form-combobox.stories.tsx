@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { FormRenderer } from '@/components/internals/form-renderer.js';
 import { StoryWrapper } from '@/stories/shared/story-wrapper.js';
 import { defineStoryForm, getEngine, ValidationPresets } from '@/stories/shared/form-builder.ui.js';
+import { openListPlay } from '@/stories/shared/open-popup.play.js';
 
 const baseUIEngine = getEngine();
 
@@ -101,6 +102,7 @@ export const Multiple: Story = {
 			],
 		}),
 	},
+	play: openListPlay('button', /programming languages/i),
 };
 
 export const WithValidation: Story = {

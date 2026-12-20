@@ -3,7 +3,7 @@ import type { RuiFormElement } from '@ecopages/radiant-ui/form';
 import '@ecopages/radiant-ui/form';
 import '@ecopages/radiant-ui/field';
 import { createFormStateContainer, type NativeValidity } from '@schema-engine/forms/state-container';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import {
 	createNativeControl,
@@ -20,7 +20,7 @@ import {
  * Radiant UI owns the mapping from `ValidityState` to a fact, so this file is where the shared table is checked
  * against the renderer that defines it.
  */
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+const engine = createFormEngine({ elements: schemaFormRegistrations });
 const config = engine.validateForm({
 	id: 'facts',
 	steps: [{ id: 'main', title: 'Main', elements: [{ $type: 'input', id: 'field', name: 'field' }] }],

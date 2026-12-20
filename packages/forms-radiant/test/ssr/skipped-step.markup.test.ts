@@ -3,10 +3,11 @@ import { renderToString } from '@ecopages/jsx/server';
 import { jsx } from '@ecopages/jsx/jsx-runtime';
 import { withRadiantServerCustomElementRenderBridge } from '@ecopages/radiant/server/radiant-element-ssr';
 import { FormInstance } from '@/components/form-instance';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
+import { CardRecipe, WizardRecipe } from '@/recipes';
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+const engine = createFormEngine({ elements: schemaFormRegistrations, recipes: [WizardRecipe, CardRecipe] });
 
 const config = engine.validateForm({
 	id: 'survey',

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { safeParseStandardSchema } from '@schema-engine/registry';
-import { debounceSchema } from '../src/debounce';
+import { debounceDelay, debounceSchema } from '../src/debounce';
 
 const check = (value: unknown) => safeParseStandardSchema(debounceSchema, value);
 
@@ -41,5 +41,28 @@ describe('debounceSchema', () => {
 		expect(result.success).toBe(false);
 		if (result.success) return;
 		expect(result.error.issues.map((issue) => issue.path)).toEqual([['delay'], ['maxWait']]);
+	});
+});
+
+describe('debounceDelay', () => {
+	test('is the wait for a plain delay, whenever the burst began', () => {
+		expect(debounceDelay(300, 1000, 1000)).toBe(300);
+		expect(debounceDelay(300, 1000, 9000)).toBe(300);
+	});
+
+	test('is the wait for an object with no maxWait', () => {
+		expect(debounceDelay({ wait: 300 }, 1000, 5000)).toBe(300);
+	});
+
+	test('is the time left until maxWait, from the first change of the burst, when that is shorter than the wait', () => {
+		const debounce = { wait: 300, maxWait: 500 };
+		expect(debounceDelay(debounce, 1000, 1000)).toBe(300);
+		expect(debounceDelay(debounce, 1000, 1300)).toBe(200);
+		expect(debounceDelay(debounce, 1000, 1499)).toBe(1);
+	});
+
+	test('is zero once maxWait has passed', () => {
+		expect(debounceDelay({ wait: 300, maxWait: 500 }, 1000, 1500)).toBe(0);
+		expect(debounceDelay({ wait: 300, maxWait: 500 }, 1000, 2500)).toBe(0);
 	});
 });

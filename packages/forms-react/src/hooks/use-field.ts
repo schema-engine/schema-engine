@@ -67,6 +67,10 @@ export function useFieldHost(grid?: ElementGridConfig, style?: React.CSSProperti
 
 /**
  * Combines handlers from props with controller handlers
+ *
+ * @deprecated For a field's `onChange`, pass yours as the `onChange` option of
+ * `useFormField(config, { controlled: true, onChange })`: the handler it returns calls both, and neither while the field
+ * is read-only or disabled, which this one does not check.
  */
 export function combineHandlers<T>(controllerHandler: (value: T) => void, propsHandler?: (value: T) => void) {
 	return (value: T) => {

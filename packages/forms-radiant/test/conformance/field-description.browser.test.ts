@@ -7,12 +7,12 @@ import { createRoot } from '@ecopages/jsx/client';
 import { describeFieldDescription } from '../../../../test-utils/field-description-acceptance';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import '@/styles/appearance.css';
 import '@/styles/hosts.css';
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 /** Radiant has no date, date range or phone input element. */
 describeFieldDescription(
@@ -35,6 +35,7 @@ describeFieldDescription(
 	{
 		lacks: ['date', 'date-range', 'phone-input'],
 		controlRoles: { number: 'spinbutton', 'input-otp': 'group' },
+		groupMembers: { 'input-otp': 'input[data-ref="slot"]' },
 		namedElsewhere: {
 			'drop-zone':
 				'its control is a file input, which has no ARIA role, and field-focus.browser.test.ts checks the label names it',

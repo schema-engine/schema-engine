@@ -29,7 +29,7 @@ native post carries it in. The policy is `{ token(): string | undefined; header:
   missing token, and a page with no `location` (a server) send no header. A header the caller set under the same
   name is replaced.
 - **SSR-safe.** Nothing touches `document` or `location` at import; on a server a reader's token is `undefined`.
-- **Who uses it.** Every request the engine makes goes through `engine.fetch` (today the `async` validation rule),
+- **Who uses it.** Every request the engine makes goes through `engine.fetch` (the `async` validation rule and derivations),
   and actions get it as `context.fetch`, so they never remember a token.
 - **Native posts.** `csrfFieldFor(engine.getCsrf(), { method, action })` returns `{ name, value }` for the hidden
   input, and `undefined` unless the policy has a `field`, there is a token, the method is `post` (any case) and the

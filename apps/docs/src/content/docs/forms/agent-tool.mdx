@@ -21,6 +21,8 @@ import { RuiAlert, RuiAlertDescription, RuiAlertTitle } from '@ecopages/radiant-
 
 WebMCP lets a page register tools that a browser agent calls directly, through `document.modelContext`, instead of finding and clicking the DOM. `registerFormAgentTool` from `@schema-engine/forms/agent-tool` registers a form as one: the tool's input is the exact set of values the form submits, and calling it fills the form and, when you allow it, submits it the way a person would.
 
+`@schema-engine/forms/agent-tool` is an entry of its own, so an app that registers the tool only on some pages loads it there with `await import('@schema-engine/forms/agent-tool')`.
+
 It uses WebMCP's imperative API (`document.modelContext.registerTool(tool, { signal })`), not the declarative `toolname` attribute on a `<form>`. The declarative API derives a schema from native inputs, which fits a form of plain controls but not fields that depend on each other, custom controls that do not serialize themselves, or a wizard. The engine already knows all three.
 
 ## Register a form
@@ -104,9 +106,9 @@ export function FeedbackForm({ send }: { send: (name: string, stars: number | un
 
 ```tsx title="radiant-agent-tool.tsx"
 import * as z from 'zod/mini';
-import { defineStatic } from '@schema-engine/forms';
+import { defineStatic, createFormEngine } from '@schema-engine/forms';
 import { registerFormAgentTool } from '@schema-engine/forms/agent-tool';
-import { createRadiantFormEngine, FormController, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { FormController, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 
 /**
  * Offers the form it sits in to a browser agent while it is connected.
@@ -150,7 +152,7 @@ const AgentToolRegistration = defineStatic({
 	render: () => <feedback-agent-tool />,
 });
 
-export const engine = createRadiantFormEngine({ elements: [...schemaFormRegistrations, AgentToolRegistration] });
+export const engine = createFormEngine({ elements: [...schemaFormRegistrations, AgentToolRegistration] });
 
 export const feedback = engine.defineForm({
 	id: 'feedback',
@@ -181,19 +183,19 @@ WebMCP is behind an Origin Trial in Chrome, so most browsers have no `document.m
 
 ## What the tool takes
 
-The input schema is the JSON Schema of `engine.submissionSchema(config)`, so it has the keys, types, enums and required keys the form submits, and each parameter is described by its field's `label` and `description` (its help text). A value schema with no JSON Schema makes the registration throw, naming the field.
+The input schema is the JSON Schema of `engine.submissionSchema(config)` (`withJsonSchema` of `@schema-engine/forms/json-schema` writes it, and the agent tool calls it itself), so it has the keys, types, enums and required keys the form submits, and each parameter is described by its field's `label` and `description` (its help text). A value schema with no JSON Schema makes the registration throw, naming the field. The schema marks a `readOnly` field `readOnly`, and the tool does not write it, in a list row either: the user cannot change it, so neither can an agent, and a field [bound to a derivation](/docs/forms/derived-content#take-a-fields-default-from-a-derivation) keeps following it. An agent sends no row id, so the tool recognises a row by the values it can write, and a recognised row keeps its read-only ones, wherever it moved. A row that is new, that the agent changed, or that cannot be told from one holding other read-only values starts them from the row's defaults: one row is never given what another holds.
 
 When the agent calls the tool:
 
 1. The input is checked against the same schema, with every key optional. A value of the wrong type is refused with a list of the paths (`tags.1`), and nothing is written.
-2. The values are written into the form's container, as a person's edits arrive, so the controls show them.
+2. The values are written into the form's container as one change, as a person's edits arrive, so the controls show them.
 3. With `autoSubmit`, the runtime submits: the same validation, constraints, value check, actions and `onSubmit` as a submit by a person.
 
 A refused submission returns its issues as text, one line per field, worded by the form's formatter, so the agent can correct them and call again. An agent never sees a rule type unless nothing else says what is wrong.
 
 A [wizard](/docs/forms/wizard) is filled across the steps the answers make active. With `autoSubmit`, the tool submits again after each step it moves past and the runtime validates the steps in order. Without it, the tool fills what it can and the user moves through the steps. The values of a skipped step are not submitted. If a step refuses, the form stays on it and the agent gets that step's issues.
 
-If the agent cancels the call (its signal aborts) before the tool writes, the form is untouched. If it aborts while the form is being submitted, the values and the step the user had are put back, unless the form was already submitted. Errors that the check recorded stay.
+If the agent cancels the call (its signal aborts) before the tool writes, the form is untouched. If it aborts while the form is being checked, the tool gives up the submission it started, and leaves alone a Next or a submit the user started. Nothing is submitted, and the call ends at once, without waiting for a rule, a step action, a derived default or bound options: the values the user had are put back, the read-only ones of the list rows included, along with which fields were the user's over a [bound default](/docs/forms/derived-content#take-a-fields-default-from-a-derivation). Only what the tool wrote and nobody changed since is put back: what the user typed meanwhile stays, as do list rows they made anew, and nothing is put back once the form was reset. A wizard goes back to the step the user was on, never forward, since that would check the steps again. The call does not wait for the actions of that step change, so the form may still be on its way back when the call ends. Once the actions and `onSubmit` have started, the submission runs to its end and nothing is put back, whatever they answer. A check the tool gave up records no error.
 
 ## When to submit
 

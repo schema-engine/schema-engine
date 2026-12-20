@@ -5,16 +5,20 @@ import {
 	findFieldControl,
 	formContext,
 	readControlName,
+	readControlValue,
 	RUI_CONTROL_CONNECT_EVENT,
 	writeControlValue,
 } from '@ecopages/radiant-ui/form';
-import type { JsxCustomElementAttributes } from '@ecopages/jsx';
+import type { JSX_PROPS, JsxCustomElementAttributes } from '@ecopages/jsx';
 import { mergeFieldGridHost } from '../hooks/grid-styles.js';
-import { bindTo, customElement, onEvent, onUpdated, prop, state } from '@ecopages/radiant';
+import { bindTo, customElement, onEvent, onUpdated, prop, RadiantElement, state } from '@ecopages/radiant';
 import { onContextUpdate } from '@ecopages/radiant/context';
 import { selectFieldState, selectValue, type FormStateContainer } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../contexts/form-instance-context.js';
 import { peekOwningFieldError } from '../contexts/form-engine-owner.js';
+import { formEngineContext } from '../components/provider.js';
+import { isOwnInput, ownInputs } from '../lib/own-inputs.js';
+import { followWhileConnected } from '../lib/follow-while-connected.js';
 
 /** The roles `aria-readonly` applies to, of the parts a read-only field marks. */
 const READ_ONLY_ROLES = new Set(['checkbox', 'combobox', 'listbox', 'radiogroup', 'slider', 'spinbutton', 'switch']);
@@ -27,16 +31,14 @@ function isPressToChange(target: Element): boolean {
 }
 
 /**
- * The parts of a control that say it is read-only: its declared ARIA target, when its role takes `aria-readonly`, and every checkbox it holds.
+ * The parts of a control that say it is read-only: its declared ARIA target, when its role takes `aria-readonly`, and every checkbox of its own.
  *
  * @remarks A built-in text control carries its native `readonly`, so it is not looked for; a host whose declared target is an input has it marked. A checkbox group's own target is a `group`, which `aria-readonly` does not apply to, so its checkboxes say it.
  */
 function readOnlyTargets(control: HTMLElement): HTMLElement[] {
 	const selector = control.getAttribute('data-rui-aria-target');
 	const declared = selector ? control.querySelector<HTMLElement>(selector) : null;
-	const boxes = control.matches('input[type="checkbox"]')
-		? [control]
-		: Array.from(control.querySelectorAll<HTMLElement>('input[type="checkbox"]'));
+	const boxes = ownInputs(control).filter((input) => input.type === 'checkbox');
 	return [declared, ...boxes].filter(
 		(part): part is HTMLElement =>
 			part !== null && (part.localName === 'input' || READ_ONLY_ROLES.has(part.getAttribute('role') ?? '')),
@@ -46,8 +48,16 @@ function readOnlyTargets(control: HTMLElement): HTMLElement[] {
 /** RuiField's registration and presentation, restoring the required state and defaults. */
 @customElement('se-field')
 export class FormFieldElement extends RuiFieldElement {
+	declare readonly [JSX_PROPS]?: RuiFieldProps & { authoredRequiredText?: string };
+
 	private container?: FormStateContainer;
-	private stopObserving?: () => void;
+
+	private readonly followContainer = followWhileConnected<FormStateContainer>(this, (container) => {
+		this.releaseServerError();
+		const stop = container.subscribe(() => this.applyConstraint());
+		this.applyConstraint();
+		return stop;
+	});
 
 	/** Whether each control carries a `disabled` of its own, which the form's state does not hold. */
 	private readonly ownDisabled = new WeakMap<HTMLElement, boolean>();
@@ -62,6 +72,18 @@ export class FormFieldElement extends RuiFieldElement {
 	 * so this keeps what the config said.
 	 */
 	@prop({ type: Boolean, attribute: 'data-se-required' }) authoredRequired = false;
+
+	/**
+	 * The `requiredText` given to {@link FormField}. `requiredText` follows it and the renderer's `messages.required`,
+	 * so this keeps what the author said.
+	 *
+	 * @remarks Its attribute is outside the `data-se-*` names, which appearance axes write, so it reserves no axis name.
+	 */
+	@prop({ type: String, attribute: 'data-authored-required-text', defaultValue: undefined })
+	authoredRequiredText?: string;
+
+	/** The `required` of the renderer's `messages`. */
+	private requiredMessage?: string;
 
 	/**
 	 * Whether the user cannot change the field's value: the config's `readOnly`.
@@ -94,8 +116,13 @@ export class FormFieldElement extends RuiFieldElement {
 		});
 	}
 
+	/** A parent connects before its children, so what a server printed is put back before they read it. */
+	override connectedCallback(): void {
+		if (this.hasAttribute('data-radiant-ssr')) this.restorePrintedChoices();
+		super.connectedCallback();
+	}
+
 	protected override onConnected(): void {
-		this.hydrateDefaultValue();
 		this.showRequired(this.authoredRequired);
 		super.onConnected();
 		this.applyConstraint();
@@ -106,6 +133,25 @@ export class FormFieldElement extends RuiFieldElement {
 		this.applyConstraint();
 	}
 
+	@onContextUpdate({
+		context: formEngineContext,
+		select: (context) => context?.messages?.required,
+		requestUpdate: false,
+	})
+	onRequiredMessage(message: string | undefined): void {
+		this.requiredMessage = message;
+		this.applyRequiredText();
+	}
+
+	/**
+	 * Sets the hidden text that says a required group is required: the author's, else the renderer's, else none, which
+	 * leaves RuiField's own.
+	 */
+	@onUpdated('authoredRequiredText')
+	applyRequiredText(): void {
+		this.requiredText = this.authoredRequiredText ?? this.requiredMessage;
+	}
+
 	/**
 	 * Keeps a read-only field's value from the user's changes.
 	 *
@@ -114,12 +160,13 @@ export class FormFieldElement extends RuiFieldElement {
 	 * are the arrow keys that move a radio group's choice and every edit of text (`beforeinput`: a typed or pasted
 	 * query of a combobox). A control that changes some other way (a pick in a select or combobox, a dropped file)
 	 * announces the change from its host: the field stops that event before the form hears it and writes the value the
-	 * form holds back into the control.
+	 * form holds back into the control. An input the application put in or beside the control is left to it.
 	 */
 	private guardReadOnly(event: Event): void {
 		if (!this.readOnly) return;
 		const { target } = event;
-		if (!(target instanceof Element)) return;
+		const control = findFieldControl(this);
+		if (!(target instanceof Element) || !control || !isOwnInput(control, target)) return;
 		if (event.type === 'click') {
 			if (isPressToChange(target)) event.preventDefault();
 			return;
@@ -133,11 +180,41 @@ export class FormFieldElement extends RuiFieldElement {
 			event.preventDefault();
 			return;
 		}
-		const control = findFieldControl(this);
-		if (!control || target !== control) return;
+		if (target !== control) return;
 		event.stopImmediatePropagation();
 		const name = readControlName(control);
 		if (this.container && name) writeControlValue(control, selectValue(this.container.getSnapshot(), name));
+	}
+
+	/**
+	 * Puts the checkboxes, radios and file inputs of a server-rendered read-only field back to what the server printed.
+	 *
+	 * @remarks
+	 * HTML has no `readonly` for a checkbox, a radio or a file input, so until the scripts load a press or a drop changes one, and Radiant UI
+	 * takes an input that differs from its printed state as the visitor's change. The markup cannot refuse the press
+	 * without a worse cost: a disabled input is left out of a native post, and `inert` hides the value from assistive
+	 * technology. So the field undoes the press, from `connectedCallback`, before it registers its control and, where
+	 * the field upgrades first, before the control reads its inputs. A control that upgraded before the field, as
+	 * Radiant UI's do in an application, has taken the press as its value already: it is given the printed one with
+	 * `writeControlValue`, which the form does not read as an edit, once its own update is through, as the reflection
+	 * that update queued would otherwise put the press back.
+	 */
+	private restorePrintedChoices(): void {
+		if (!this.hasAttribute('data-se-read-only')) return;
+		const control = findFieldControl(this);
+		if (!control) return;
+		const own = ownInputs(control);
+		for (const input of own) if (input.type === 'file') input.value = '';
+		const inputs = own.filter((input) => input.type === 'checkbox' || input.type === 'radio');
+		if (inputs.every((input) => input.checked === input.defaultChecked)) return;
+		const printed = inputs.filter((input) => input.defaultChecked).map((input) => input.value);
+		for (const input of inputs) input.checked = input.defaultChecked;
+		if (!(control instanceof RadiantElement)) return;
+		const held = readControlValue(control);
+		let value: unknown = printed[0] ?? '';
+		if (typeof held === 'boolean') value = printed.length > 0;
+		else if (Array.isArray(held)) value = printed;
+		void control.updateComplete.then(() => writeControlValue(control, value));
 	}
 
 	@onContextUpdate({
@@ -146,15 +223,8 @@ export class FormFieldElement extends RuiFieldElement {
 		requestUpdate: false,
 	})
 	onContainer(container: FormStateContainer | undefined): void {
-		if (container === this.container) return;
-		this.stopObserving?.();
-		this.stopObserving = undefined;
 		this.container = container;
-		if (container) {
-			this.releaseServerError();
-			this.stopObserving = container.subscribe(() => this.applyConstraint());
-		}
-		this.applyConstraint();
+		this.followContainer(container);
 	}
 
 	/**
@@ -179,13 +249,6 @@ export class FormFieldElement extends RuiFieldElement {
 		this.applyConstraint();
 	}
 
-	override disconnectedCallback(): void {
-		this.stopObserving?.();
-		this.stopObserving = undefined;
-		this.container = undefined;
-		super.disconnectedCallback();
-	}
-
 	@onEvent({ selector: '*', type: RUI_CONTROL_CONNECT_EVENT })
 	onControlAnnounced(): void {
 		this.applyConstraint();
@@ -205,6 +268,9 @@ export class FormFieldElement extends RuiFieldElement {
 	 * does, which applies the state of the new path. A control that loses its name is released from the state of its old
 	 * path: it keeps only its own `disabled`, and the field shows only its authored requirement.
 	 *
+	 * A control is left as it is until it has a name, since only then is there a state to compare its `disabled` with:
+	 * one that is being rendered can hold its `disabled` before its `name`.
+	 *
 	 * The render writes `disabled` for a constraint that is active when it renders, so the first control of a field
 	 * carries its own `disabled` only when the state does not hold it. Any control that replaces it later was not
 	 * rendered by the field, so a `disabled` it carries when the field first sees it is its own.
@@ -217,11 +283,13 @@ export class FormFieldElement extends RuiFieldElement {
 		const name = readControlName(control);
 		const state = name ? selectFieldState(container.getSnapshot(), name) : undefined;
 		const disabled = state?.disabled ?? false;
-		if (!this.ownDisabled.has(control)) {
+		if (name && !this.ownDisabled.has(control)) {
 			this.ownDisabled.set(control, control.hasAttribute('disabled') && !(!this.sawControl && disabled));
+			this.sawControl = true;
 		}
-		this.sawControl = true;
-		control.toggleAttribute('disabled', disabled || this.ownDisabled.get(control) === true);
+		if (this.ownDisabled.has(control)) {
+			control.toggleAttribute('disabled', disabled || this.ownDisabled.get(control) === true);
+		}
 		this.showRequired((state?.required ?? false) || this.authoredRequired);
 		for (const part of readOnlyTargets(control)) {
 			if (this.readOnly) {
@@ -238,28 +306,6 @@ export class FormFieldElement extends RuiFieldElement {
 		this.requiredShown = required;
 		this.required = required;
 	}
-
-	/**
-	 * @remarks
-	 * RuiField prefers its object prop over the JSON attribute. Radiant exposes an
-	 * absent object prop as `null` during hydration, so decode the attribute first
-	 * to prevent null from erasing a server-rendered field default.
-	 */
-	private hydrateDefaultValue(): void {
-		if (this.defaultValue !== null) return;
-
-		const raw = this.defaultValueData ?? this.getAttribute('data-default-value');
-		if (!raw) {
-			this.defaultValue = undefined;
-			return;
-		}
-
-		try {
-			this.defaultValue = JSON.parse(raw) as unknown;
-		} catch {
-			this.defaultValue = undefined;
-		}
-	}
 }
 
 /**
@@ -272,10 +318,13 @@ export class FormFieldElement extends RuiFieldElement {
  * own `error` and `invalid`, which print the message in the error region and mark the control invalid before any script
  * runs, and marks it `data-se-server-error` so the field hands it to the form's container once it has one. A field
  * that supplies its own `error` or `invalid` keeps its own presentation.
+ *
+ * Give `requiredText` through `FormField`: set directly on the element it is replaced, as `required` is.
  */
 export function FormField({
 	children,
 	required,
+	requiredText,
 	readOnly,
 	defaultValue,
 	defaultValueData,
@@ -304,6 +353,7 @@ export function FormField({
 			{...getAppearanceAttributes(appearance)}
 			required={required}
 			data-se-required={required ? '' : undefined}
+			authoredRequiredText={requiredText}
 			data-se-read-only={readOnly ? '' : undefined}
 			defaultValue={defaultValue}
 			data={{

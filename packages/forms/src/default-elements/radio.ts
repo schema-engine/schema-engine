@@ -1,13 +1,13 @@
 import * as z from 'zod/mini';
 import { BaseFieldSchema } from '../schemas/base-field.js';
 import { defineInputContract } from './define-contract.js';
-import { ChoiceOptionSchema, ChoiceOptionsSchema, optionValue } from './option-value.js';
+import { ChoiceOptionSchema, choiceOptionsKey, optionValue } from './option-value.js';
 
 /** The option of a `radio`: {@link ChoiceOptionSchema}. */
 export const RadioOptionSchema = ChoiceOptionSchema;
 
 export const RadioFieldExtensionSchema = z.object({
-	options: ChoiceOptionsSchema.check(z.describe('Available options for the radio field')),
+	options: choiceOptionsKey('Available options for the radio field'),
 	autoFocus: z.optional(z.boolean()),
 	orientation: z.optional(z._default(z.enum(['horizontal', 'vertical']), 'vertical')),
 });
@@ -30,6 +30,7 @@ export const RadioElementContract = defineInputContract({
 	$type: 'radio',
 	appearanceAxes: ['size'],
 	schema: RadioFieldConfigSchema,
+	bindable: ['options'],
 	value: radioFieldValue,
 	metadata: {
 		name: 'Radio Field',

@@ -1,11 +1,11 @@
 import { createRoot } from '@ecopages/jsx/client';
-import { NotificationActionRegistration } from '@schema-engine/forms';
-import { createRadiantFormEngine, FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { NotificationActionRegistration, createFormEngine } from '@schema-engine/forms';
+import { FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { policy } from './csrf';
 import { loadForm } from './load-form';
 import { signUp } from './submit';
 
-export const engine = createRadiantFormEngine({
+export const engine = createFormEngine({
 	elements: schemaFormRegistrations,
 	csrf: policy,
 	actions: [NotificationActionRegistration],

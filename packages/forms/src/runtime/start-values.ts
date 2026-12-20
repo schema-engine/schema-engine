@@ -306,13 +306,13 @@ function carryNode(
 	value: unknown,
 	start: unknown,
 	path: string,
-	keep: (path: string) => boolean,
+	keep: (path: string, value: unknown) => boolean,
 ): unknown {
 	if (before?.kind !== next.kind) return start;
 	if (next.kind !== 'object' && before.element?.$type !== next.element?.$type) return start;
-	if (next.kind === 'field') return value !== undefined && keep(path) ? value : start;
+	if (next.kind === 'field') return keep(path, value) ? value : start;
 	if (next.kind === 'array' && before.kind === 'array') {
-		if (!Array.isArray(value) || !keep(path)) return start;
+		if (!Array.isArray(value) || !keep(path, value)) return start;
 		const rows: readonly unknown[] = Array.isArray(start) ? start : [];
 		const scalar = usesScalarArrayItem(next.element, (getElementChildren(next.element) ?? []) as object[]);
 		return value.map((row: unknown, index) =>
@@ -326,10 +326,11 @@ function carryNode(
 			),
 		);
 	}
-	if (next.kind !== 'object' || before.kind !== 'object' || !isPlainObject(value)) return start;
+	if (next.kind !== 'object' || before.kind !== 'object' || !isPlainObject(value ?? start)) return start;
 	const carried: Record<string, unknown> = isPlainObject(start) ? { ...start } : {};
 	for (const [key, shape] of Object.entries(next.fields)) {
-		const kept = carryNode(before.fields[key], shape, value[key], carried[key], join(path, key), keep);
+		const held = (value as Record<string, unknown> | null | undefined)?.[key];
+		const kept = carryNode(before.fields[key], shape, held, carried[key], join(path, key), keep);
 		if (kept === undefined) delete carried[key];
 		else carried[key] = kept;
 	}
@@ -341,8 +342,8 @@ function carryNode(
  * with, holding what the user changed under the previous config wherever the new config still has that field.
  *
  * @remarks
- * A value is carried when the user changed it (its path is dirty in `previous.snapshot`) and the new config has a field
- * at the same path with the same `$type`. A named group or a dotted name is followed into, so a field keeps its value
+ * A value is carried when the user changed it (its path is dirty in `previous.snapshot`, or listed in its `owned`, where
+ * a field the user emptied stays empty) and the new config has a field at the same path with the same `$type`. A named group or a dotted name is followed into, so a field keeps its value
  * by its path, whatever moved around it. A list whose path and `$type` survive keeps its rows, and inside each row a
  * child keeps its value by the same rule: a child added to the rows starts each kept row from its default, and a
  * removed one is dropped. Everything else starts as on a first mount: a removed field is dropped with its value, a field
@@ -371,7 +372,10 @@ export function carryValues(
 			previous.snapshot.values,
 			start,
 			'',
-			(path) => !refused.has(path) && selectFieldState(previous.snapshot, path).isDirty,
+			(path, value) =>
+				!refused.has(path) &&
+				(previous.snapshot.owned?.includes(path) === true ||
+					(value !== undefined && selectFieldState(previous.snapshot, path).isDirty)),
 		) as Record<string, unknown>;
 	const schema = engine.submissionSchema(config);
 	const carried = carry(new Set());

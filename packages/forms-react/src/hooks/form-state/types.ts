@@ -17,6 +17,7 @@ import type {
 	FormStateError,
 	FormStateHydration,
 	FormStateIssue,
+	FormStateResetOptions,
 	FormSubmissionIssue,
 	FormValidateResult,
 } from '@schema-engine/forms/state-container';
@@ -38,8 +39,12 @@ export interface FormContextValue {
 	setValue: (name: string, value: unknown) => void;
 	/** Validates `name` (a path or several; the whole form when omitted) and says how that ended: `passed`, `invalid` or `overtaken` by an edit or a reset, which is no verdict. */
 	validate: (name?: string | readonly string[]) => Promise<FormValidateResult>;
-	/** Restores the defaults, or replaces them with `values` first, and clears the errors, marks and the submission state: a fresh form. */
-	reset: (values?: Record<string, unknown>) => void;
+	/**
+	 * Restores the defaults, or replaces them with `values` first, and clears the errors, marks and the submission state: a fresh form.
+	 *
+	 * @remarks `options.owned` lists the fields with a bound default that a stored record keeps as the user's: see `FormStateContainer.reset`.
+	 */
+	reset: (values?: Record<string, unknown>, options?: FormStateResetOptions) => void;
 	/** Focuses the control a field registered with the `ref` of `useFormField`, or calls the field's `focus` option. */
 	setFocus: (name: string) => void;
 	/**
@@ -184,10 +189,14 @@ export interface FormField extends FormFieldElement {
  * and `focusProps` marks the field blurred when the user leaves it. `fieldProps` has no change handler, and its
  * `ref` still serves focus and, when it lands on a native control, the facts the browser reports.
  */
-export interface ControlledFormField extends FormFieldElement {
+export interface ControlledFormField<TValue = unknown> extends FormFieldElement {
 	value: unknown;
-	/** Writes the value the user chose; it ignores every write when the config is `readOnly`. */
-	onChange: (value: unknown) => void;
+	/**
+	 * Writes the value the user chose and then calls the `onChange` option with it.
+	 *
+	 * @remarks It does neither while the config is `readOnly` or `disabled`.
+	 */
+	onChange: (value: TValue) => void;
 	fieldProps: FormControlProps;
 }
 
@@ -210,6 +219,17 @@ export interface FormFieldOptions {
 	 * For a widget whose root takes no focus, such as a date picker's group of segments or a slider whose thumb is the focusable part: `fieldProps.ref` goes on the root, which places the field in document order, and `focus` hands focus to the part that takes it, found from `element` or held in a ref. It must move focus before it returns, or the form reports that focus as the user's. The field's `ref` is still needed: without it the field is not registered and `focus` is never called.
 	 */
 	focus?: (element: HTMLElement) => void;
+}
+
+/** How a component that takes `value` and `onChange` is bound. */
+export interface ControlledFormFieldOptions<TValue = unknown> extends FormFieldOptions {
+	controlled: true;
+	/**
+	 * Called with each value the field's `onChange` writes, after the form has it: how an application listens to the
+	 * widget's changes. A write that `readOnly` or `disabled` ignores does not call it, and neither does a list the field
+	 * already holds; a single value the field already holds does call it.
+	 */
+	onChange?: (value: TValue) => void;
 }
 
 /**

@@ -20,7 +20,7 @@ For React:
 pnpm add @schema-engine/forms @schema-engine/forms-react @schema-engine/layout @schema-engine/actions @schema-engine/registry react react-dom zod
 ```
 
-The React file registers the fields of the shadcn registry. Run `pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form` once: it copies the fields into your app and writes the `registrations` barrel that the file imports as `@/components/schema-engine/forms/registrations` (adjust the alias to your `components.json`). The page does not show those files, because they are yours once copied: [Registry fields](/docs/forms-react/components) lists them and how to own them.
+The React file registers the fields of the shadcn registry. In a project set up with shadcn (`pnpm dlx shadcn@latest init` sets one up), run `pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form` once: it copies the fields into your app and writes the `registrations` barrel that the file imports as `@/components/schema-engine/forms/registrations` (adjust the alias to your `components.json`). The page does not show those files, because they are yours once copied: [Registry fields](/docs/forms-react/components) lists them and how to own them.
 
 For Radiant:
 
@@ -201,12 +201,12 @@ export function ContactForm({ onSent }: { onSent: () => void }) {
 <div data-renderer="radiant">
 
 ```tsx title="contact-form.radiant.tsx"
-import { NotificationActionRegistration } from '@schema-engine/forms';
-import { createRadiantFormEngine, FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
+import { NotificationActionRegistration, createFormEngine } from '@schema-engine/forms';
+import { FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { contactForm } from './config';
 import { sendMessage } from './submit';
 
-export const engine = createRadiantFormEngine({
+export const engine = createFormEngine({
 	elements: schemaFormRegistrations,
 	actions: [NotificationActionRegistration],
 });

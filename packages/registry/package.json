@@ -1,7 +1,7 @@
 {
 	"name": "@schema-engine/registry",
 	"type": "module",
-	"version": "0.9.1",
+	"version": "0.10.0",
 	"description": "The registration contract and registries of Schema Engine: documents name registrations by $type, and each registration validates its own configuration",
 	"keywords": [
 		"schema-engine",
@@ -66,7 +66,7 @@
 		"typescript": "catalog:",
 		"vitest": "catalog:",
 		"yaml": "2.9.1",
-		"zod": "^4.5.0"
+		"zod": "^4.6.6"
 	},
 	"peerDependencies": {
 		"yaml": "^2.8.0"

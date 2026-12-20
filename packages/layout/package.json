@@ -1,7 +1,7 @@
 {
 	"name": "@schema-engine/layout",
 	"type": "module",
-	"version": "0.9.1",
+	"version": "0.10.0",
 	"description": "Domain-neutral layout for Schema Engine: a named grid, appearance axes and a theme compiler",
 	"keywords": [
 		"schema-engine",
@@ -73,10 +73,10 @@
 		"playwright": "^1.65.2",
 		"typescript": "catalog:",
 		"vitest": "catalog:",
-		"zod": "^4.5.0"
+		"zod": "^4.6.6"
 	},
 	"peerDependencies": {
 		"@schema-engine/registry": "workspace:^",
-		"zod": "^4.5.0"
+		"zod": "^4.6.6"
 	}
 }

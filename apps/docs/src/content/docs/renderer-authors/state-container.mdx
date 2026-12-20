@@ -77,6 +77,8 @@ export async function fillIn() {
 
 `fillIn()` makes the three reads of [Validity](/docs/forms/form-state#validity) differ: after `setValue('password', 'short')` the recorded state is still valid, `checkValidity()` is `false` and leaves it so, and `validate()` resolves `{ outcome: 'invalid' }` and records the `minLength` error.
 
+A field whose element binds a prop to a [derivation](/docs/forms/derived-content), as a `select` binds its `options`, is checked against what the derivation answered only in the container of a form runtime. One built with `createFormStateContainer` reads the prop as unknown.
+
 ## Read state
 
 `container.getSnapshot()` returns an immutable snapshot. It is the same object until something changes, and a branch that did not change keeps its reference, so it is safe to compare by identity and to hand to `useSyncExternalStore`.
@@ -92,6 +94,7 @@ export async function fillIn() {
 | `rowIds`        | The ids of each array's rows, by array path. A field array renders by these ids.                                 |
 | `isValid`       | Whether no error is recorded for a path that takes part. See [Validity](/docs/forms/form-state#validity).        |
 | `generation`    | How many times the form was reset.                                                                               |
+| `owned`         | The paths of the fields taken over from a default bound to a derivation; absent while there is none.             |
 | `participation` | The ids of the skipped steps and the state of each field a constraint or authoring hides, disables or requires.  |
 
 An error is never inherited: `errors['contacts']` is the array's own error and `errors['contacts.0.email']` the row's, and both can be present. An error is an issue with every issue of its path in `all`, ordered as what the server said, then each rule the value fails in authored order, then what the browser reported. Its `type`, `ruleId` and `params` say what is wrong; [Issue text](/docs/forms/issue-text) says how to word it.
@@ -108,15 +111,16 @@ A field state is the same object in every snapshot while it is unchanged. A bind
 
 ## Write state
 
-| Command                   | Does                                                                                                                                                                            |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `setValue(path, value)`   | Replaces the whole branch at the path. It is a change: it validates when the mode says so and drops what described the old value.                                               |
-| `setValues(values)`       | Replaces every value with a whole tree, such as a posted body, making the rows it holds. Returns each key with a reserved segment as `{ path, reason }` instead of throwing.    |
-| `focus(path, { source })` | Says the user is in the field, so a later `blur` can tell a commit. It ends the visit to another path as `blur` does. `source` is `'program'` when the form moved focus itself. |
-| `blur(path)`              | Marks the path touched and validates it when the mode says so, and ends the visit to the field.                                                                                 |
-| `reportNative(facts)`     | Reports what the browser says about each control. See [Native validity](/docs/renderer-authors/native-validity).                                                                |
-| `fieldArray(path)`        | The array's commands: `append`, `prepend`, `insert`, `swap`, `move`, `update`, `replace` and `remove`. Each is one update, and a row's state moves with it.                     |
-| `reset(values?)`          | Restores the defaults, or replaces them with `values` first, and clears errors, marks and native facts. Every row gets a new id.                                                |
+| Command                      | Does                                                                                                                                                                                                                                                     |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `setValue(path, value)`      | Replaces the whole branch at the path. It is a change: it validates when the mode says so and drops what described the old value.                                                                                                                        |
+| `setValues(values)`          | Replaces every value with a whole tree, such as a posted body, making the rows it holds. Returns each key with a reserved segment as `{ path, reason }` instead of throwing.                                                                             |
+| `write(entries)`             | Writes several `{ path, value, owned? }` as one change, a list's array as new rows. `owned` says whose a field with a bound default is afterwards. Optional on `FormStateContainer`; the form runtime's container has it.                                |
+| `focus(path, { source })`    | Says the user is in the field, so a later `blur` can tell a commit. It ends the visit to another path as `blur` does. `source` is `'program'` when the form moved focus itself.                                                                          |
+| `blur(path)`                 | Marks the path touched and validates it when the mode says so, and ends the visit to the field.                                                                                                                                                          |
+| `reportNative(facts)`        | Reports what the browser says about each control. See [Native validity](/docs/renderer-authors/native-validity).                                                                                                                                         |
+| `fieldArray(path)`           | The array's commands: `append`, `prepend`, `insert`, `swap`, `move`, `update`, `replace` and `remove`. Each is one update, and a row's state moves with it.                                                                                              |
+| `reset(values?, { owned }?)` | Restores the defaults, or replaces them with `values` first, and clears errors, marks and native facts. Every row gets a new id. `owned` lists the fields with a [bound default](/docs/forms/derived-content#load-a-stored-record) that stay the user's. |
 
 Every command is one atomic update and notifies subscribers once. A path with a segment that starts with `__`, or is `constructor` or `prototype`, is rejected, and so is a write to a row the array does not have: make rows with `fieldArray`. A rejected path throws a `FormPathError` (from `@schema-engine/forms/state-container`) with the `path` and a `reason`, `'reserved-segment'` or `'missing-row'`, so a server that writes the keys of a posted body can catch it and answer with a validation result rather than fail. A reserved key inside a value is not a path: `setValue('copy', { en: 'x', constructor: 'y' })` and a `submit({ values })` that is not strict drop it silently, so the field holds `{ en: 'x' }`. `setValues` returns it as a refusal, and `submit({ strict: true, values })` refuses it (`copy.constructor`, `'reserved-segment'`).
 
@@ -197,7 +201,7 @@ export function hydrateOnClient(payload: string) {
 }
 ```
 
-`toHydration` returns the `values` and `rowIds`, which are plain and serializable. The client starts from those values and adopts those row ids, so a row the server rendered keeps its identity. A renderer whose client builds its form with [`createFormRuntime`](/docs/renderer-authors/runtime) builds the server container from `collectStartValues(engine, config, defaults)` instead of the raw `defaults`, so the snapshot holds only what the runtime keeps. A hydration whose ids do not match its own values throws an `Error`: it cannot come from a real snapshot, so there is nothing to catch. The row ids a container makes are deterministic, so a client built from the same defaults matches the server without a snapshot.
+`toHydration` returns the `values` and `rowIds`, and the `owned` of a form with [a default bound to a derivation](/docs/forms/derived-content#take-a-fields-default-from-a-derivation) once a field was taken over, all plain and serializable. The client starts from those values and adopts those row ids, so a row the server rendered keeps its identity. A renderer whose client builds its form with [`createFormRuntime`](/docs/renderer-authors/runtime) builds the server container from `collectStartValues(engine, config, defaults)` instead of the raw `defaults`, so the snapshot holds only what the runtime keeps. A hydration whose ids do not match its own values throws an `Error`: it cannot come from a real snapshot, so there is nothing to catch. The row ids a container makes are deterministic, so a client built from the same defaults matches the server without a snapshot.
 
 ## Write a binding
 

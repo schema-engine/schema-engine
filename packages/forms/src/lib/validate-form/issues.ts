@@ -65,6 +65,9 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  *   element or in any object it holds, such as a choice option, a constraint or its `grid`; the issue's path ends at the
  *   key. Read from Zod's `unrecognized_keys`, so it covers every schema built on the strict `BaseFieldSchema`, and the
  *   engine's own check of `constraints` on an element whose schema is open.
+ * - `forms/unknown-root-key`: a key at the top of the form that it does not declare, such as `screens`; the issue's path is
+ *   the key. Zod's `unrecognized_keys` on the form's own strict shape.
+ * - `forms/unknown-step-key`: a key of a step that it does not declare, such as `layout`; the issue's path ends at the key.
  * - `forms/rule-not-built`: a validation rule's handler threw while it was built, with the thrown message as `reason`.
  * - `forms/no-steps`: the form has no step.
  * - `forms/foreign-normalized`: the config was normalized by another engine.
@@ -94,6 +97,33 @@ export type ConstraintSourceKind = 'rows' | 'list' | 'text' | 'boolean' | 'scala
  * - `forms/empty-option-value`: a choice option whose `value` is `''`.
  * - `forms/duplicate-option-value`: a choice option whose `value`, as text, an earlier option of the list already has
  *   (`1` and `'1'` collide), at the later option.
+ * - `forms/derivation-cycle`: the inputs of derivations lead back to one of them, directly, through another derivation, through
+ *   a field's `defaultValue` that reads a derivation, or through the constraints that decide whether a field takes part. `cycle`
+ *   lists the nodes in order, each a `{ derivation }` id or a `{ field }` path. The issue is at the input that closes it.
+ * - `forms/unknown-derivation`: a `$from` names no derivation of the form, in an input or in a bound prop of an element, and any
+ *   `defaultValue` reference on an engine with no derivation registered. `id` is the name it gave.
+ * - `forms/derivation-inputs`: `inputs` misses a name the derivation's `input` declares (`reason: 'missing'`, issue at
+ *   `inputs`) or names one it does not (`'extra'`, issue at that name). `declared` lists the names it declares. Skipped when
+ *   the `input` schema has no JSON Schema.
+ * - `forms/unknown-derivation-source`: under `strict`, an input reads a field the form does not declare, as
+ *   `forms/unresolved-constraint-source` does for a constraint; without `strict` it is a warning.
+ * - `forms/derivation-input-kind`: the field an input reads holds a kind of value (`fieldTypes`, JSON Schema types) that the
+ *   derivation's `input` member cannot take (`expected`).
+ * - `forms/derivation-path`: the `path` of a reference names no member of the `output` of the derivation it reads from. `derivation`
+ *   is the derivation whose input reads it, and `key` is the bound key of an element when a bound prop reads it instead.
+ * - `forms/bound-without-key`: an element binds a key to a derivation (`key`) and has no `id` (a `name` does not stand in for
+ *   it, and an empty `id` is none), so a renderer could not find it again to render it with the result. `type` is the element's `$type`.
+ * - `forms/unbindable-key`: an element of `type` binds `key`, which its registration lists as `bindable` but its schema
+ *   cannot take: the schema has no such key (`reason: 'missing'`) or requires it (`'required'`). `defaultValue` is bound
+ *   without being listed, by a field alone: a static element (`'static'`), a group or a list (`'container'`) and a field inside
+ *   the rows of a list (`'row'`) cannot take a default from a derivation.
+ * - `forms/malformed-reference`: a `defaultValue` of an element of `type` has a key that starts with `$` and is no
+ *   `{ $from, path? }`, so it is neither a reference nor a default.
+ * - `forms/unread-derivation`: under `strict`, a derivation that no other derivation and no bound element reads; `getDerived`, an
+ *   action and the debugger read a result too, so without `strict` it is a warning logged once. `derivation` is its id.
+ * - `forms/derivation-row`: an input reads a field inside an array row, which has no single value to read.
+ * - `forms/derivation-empty-source`: an input is written as `$.` or as nothing, which names no field: an empty path would read
+ *   the whole form, hidden fields included.
  * - `forms/schema-failed`: a schema failed without saying why.
  *
  * A refinement of forms' own schema is a Zod `custom` issue that carries its code as `params.code`; the issue
@@ -116,6 +146,8 @@ export interface FormConfigIssueParams {
 	'forms/contradictory-bounds': { type: string; lowerKey: string; lower: number; upperKey: string; upper: number };
 	'forms/no-child-path': { type: string };
 	'forms/unknown-element-key': { type: string; key: string };
+	'forms/unknown-root-key': { key: string };
+	'forms/unknown-step-key': { key: string };
 	'forms/rule-not-built': { type: string; reason: string };
 	'forms/no-steps': Record<string, never>;
 	'forms/foreign-normalized': { formId: string };
@@ -140,8 +172,34 @@ export interface FormConfigIssueParams {
 	'forms/invalid-time-zone': { timeZone: string };
 	'forms/empty-option-value': Record<string, never>;
 	'forms/duplicate-option-value': { value: string | number };
+	'forms/derivation-cycle': { cycle: DerivationCycleNode[] };
+	'forms/unknown-derivation': { id: string };
+	'forms/derivation-inputs': { derivation: string; name: string; reason: 'missing' | 'extra'; declared: string[] };
+	'forms/unknown-derivation-source': { derivation: string; input: string; field: string };
+	'forms/derivation-input-kind': {
+		derivation: string;
+		input: string;
+		field: string;
+		fieldTypes: string[];
+		expected: string[];
+	};
+	'forms/derivation-path':
+		{ derivation: string; from: string; path: string } | { key: string; from: string; path: string };
+	'forms/unread-derivation': { derivation: string };
+	'forms/bound-without-key': { type: string; key: string };
+	'forms/unbindable-key': {
+		type: string;
+		key: string;
+		reason: 'missing' | 'required' | 'static' | 'container' | 'row';
+	};
+	'forms/malformed-reference': { type: string; key: string };
+	'forms/derivation-row': { derivation: string; input: string; field: string };
+	'forms/derivation-empty-source': { derivation: string; input: string; field: string };
 	'forms/schema-failed': Record<string, never>;
 }
+
+/** One step of a `forms/derivation-cycle`: a derivation by its id, or a field by its path. */
+export type DerivationCycleNode = { derivation: string } | { field: string };
 
 /** Why a masked input's `mask` is not a fixed-width pattern: see `forms/mask-pattern`. */
 export type MaskPatternProblemParams =

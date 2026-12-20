@@ -10,9 +10,10 @@
 		"paths": {
 			"@/*": ["../../packages/forms-react/src/*"],
 			"@/components/ui/schema-engine/components/*": ["./primitives/*", "../shared/primitives/*"],
+			"@/components/ui/select": ["../../packages/forms-react/.storybook/ui/select.tsx"],
 			"@/components/ui/*": ["./ui-stubs/*", "../ui-stubs/*"],
 			"@/lib/utils": ["../ui-stubs/lib/utils.ts"]
 		}
 	},
-	"include": ["./primitives/**/*.tsx"]
+	"include": ["./primitives/**/*.tsx", "./type-tests/**/*.tsx"]
 }

@@ -1,3 +1,4 @@
+import type { DerivedResult } from '../derivations/types.js';
 import type { ParsedActionSequence } from '@schema-engine/actions';
 import type { FormEngineRuntime } from '../engine/form-engine.js';
 import type { FormActionConfig, SubmissionActionResult } from './submission-lifecycle.js';
@@ -43,7 +44,8 @@ export interface FormSubmitHelpers {
  * - `overtaken`: an edit or a row move outran the check, so there is no verdict: nothing is shown or focused.
  * - `refused`: there was nowhere to go, or the step is unknown, skipped or not reachable.
  * - `busy`: another command was running.
- * - `cancelled`: a reset or an unmount revoked the command, which then wrote nothing.
+ * - `cancelled`: a reset, an unmount or the `signal` of a submit revoked the command. What it had already done, such as publishing a step
+ *   change, stays done.
  */
 export type FormRuntimeOutcome =
 	'moved' | 'submitted' | 'failed' | 'invalid' | 'overtaken' | 'refused' | 'busy' | 'cancelled';
@@ -118,6 +120,13 @@ export interface FormRuntimeHost {
 	 * @remarks The paths are those of the fields that have an error; the host picks the first in the document. The list may be empty (a rule that could not run records no field error), and the host then focuses nothing.
 	 */
 	focus(paths: readonly string[]): void;
+	/**
+	 * Moves focus to the step the user just arrived on, so a keyboard or screen reader user keeps their place.
+	 *
+	 * @remarks
+	 * Called as soon as `next`, `back`, `goTo` or a submit that acts as `next` makes a step current, before the `step_change` and `step_enter` actions run, with the id of the new current step. It is not called for a step that is left because it became skipped, nor when the move is to show errors (`host.focus` runs then). The renderer may not have drawn the step yet, and should leave focus alone when the user has moved it elsewhere. A host without it moves no focus.
+	 */
+	focusStep?(id: string): void;
 	/** Writes the controls' values to the container and reports their native validity, as a submit does, before a check. */
 	sync?(): void;
 	/**
@@ -144,6 +153,16 @@ export interface FormRuntimeConfig<
 	readonly id?: string;
 	readonly navigation?: StepNavigationMode;
 	readonly actions?: ParsedActionSequence<TAction>;
+	/**
+	 * The derivations the form lists, which {@link FormRuntime.getDerived} answers for.
+	 *
+	 * @remarks Typed by what the entries must have, since `validateForm` already checked the rest: see `FormDerivationInput`.
+	 */
+	readonly derivations?: readonly {
+		readonly $type: string;
+		readonly id: string;
+		readonly inputs: Readonly<Record<string, unknown>>;
+	}[];
 	readonly steps: readonly FormRuntimeStep<TAction>[];
 	/**
 	 * The form's view, whose recipe says how the steps are shown.
@@ -166,6 +185,15 @@ export interface CreateFormRuntimeOptions<TAction extends FormActionConfig = For
 	defaults?: DefaultValuesOf<TValues>;
 	/** The snapshot of a container that rendered the form on the server, to start from. */
 	snapshot?: FormStateHydration;
+	/**
+	 * The fields with a bound default that start as the user's, as the `owned` of a snapshot lists them, so a stored
+	 * record loaded through `defaults` keeps the hand edits of those fields when the values their derivations read change.
+	 * Ignored with `previous`, as `snapshot` is, with a form that binds no default, and when `snapshot` carries its own.
+	 *
+	 * @remarks Application code stores `owned` of the snapshot next to the record. A path that is not a bound default is
+	 * ignored, and a list that is not an array of strings throws, whether or not it applies. `reset(values, { owned })` does the same later.
+	 */
+	owned?: readonly string[];
 	/**
 	 * The errors of a refused submission of the values the form starts from, by field path, which the container holds as
 	 * server errors from the start (see `FormStateContainerOptions.serverErrors`). Ignored with `previous`, as `snapshot` is.
@@ -218,7 +246,7 @@ export interface CreateFormRuntimeOptions<TAction extends FormActionConfig = For
 /** One instance of a form's lifecycle and wizard navigation, shared by every renderer. */
 export interface FormRuntime {
 	/** The form state: values, field state, validation and the captured submission. */
-	readonly container: FormStateContainer;
+	readonly container: FormStateContainer & Pick<Required<FormStateContainer>, 'write'>;
 	/** The normalized config the runtime was created from. */
 	readonly config: FormRuntimeConfig;
 	/**
@@ -235,6 +263,24 @@ export interface FormRuntime {
 	 * @remarks The returned function stops the watch, starts the pending debounced runs without aborting them, fires `form_unmount` without waiting for it or reporting its results, aborts the triggers in flight and revokes any command in flight (`next`, `back`, `goTo`, `submit`), which ends `'cancelled'`. Mounting again is allowed. When an unmount aborted `form_mount` before it settled (React's StrictMode, a DOM move of a Radiant form), the actions it reported as `skipped` or `cancelled`, and no other, run again once the cut dispatch has ended and the form is mounted; a `form_mount` that settled is not repeated. The `form_change` actions wait until `form_mount` settled, and then one `form_change` reports what changed meanwhile.
 	 */
 	mount: () => () => void;
+	/**
+	 * The result of the derivation `id` for the values the form holds now, or `undefined` when the form lists none by that id.
+	 *
+	 * @remarks
+	 * Computed when asked and kept while the inputs stay the same, so it is as cheap to call on every render as it is to
+	 * call once, and a derivation no one asks for is never called. It answers for the start values before the runtime is
+	 * mounted, as server markup needs. The answer is read-only and the same object while its content is.
+	 *
+	 * A derivation that runs synchronously changes only when the form's values or what takes part change, so a `subscribe`
+	 * listener that reads `getDerived` again sees it. One that runs over time is `pending` until its answer arrives, keeping the
+	 * last answer in `value`, and the runtime notifies `subscribe` listeners when it settles, so a listener, or a selector over
+	 * `getDerived(id)` given to React's `useSyncExternalStore`, reads the settled result then: the object is the same until it
+	 * changes, and `getSnapshot` is not what changes. Before the runtime is mounted such a derivation is `idle`, so server
+	 * markup and the first client render agree and nothing is requested; mounting starts it. It is aborted when its inputs change
+	 * or stop being usable, when the form resets and when the runtime unmounts, and a call starts none while the bound
+	 * elements that read it take part nowhere (see {@link DerivedResult}).
+	 */
+	getDerived: (id: string) => DerivedResult | undefined;
 	getSnapshot: () => FormRuntimeSnapshot;
 	getServerSnapshot: () => FormRuntimeSnapshot;
 	subscribe: (listener: () => void) => () => void;
@@ -251,8 +297,13 @@ export interface FormRuntime {
 	 * When the form's view is a single-step recipe, every step is on one page, so it submits from any step. Then each
 	 * trigger runs the form's actions and those of every active step (the action context still names the current step,
 	 * the first), and an invalid submission focuses the fields in error on every step without moving.
+	 *
+	 * Aborting `signal` gives up the command this call started, at once, without waiting for its rules, step actions, a
+	 * derived default or bound options (an action already started still finishes), and it ends `'cancelled'`: nothing else
+	 * is given up, a `'busy'` call gives up nothing, and a submission whose actions started runs to its end. Errors the
+	 * command recorded stay. A signal that is aborted already starts nothing.
 	 */
-	submit: () => Promise<SubmitOutcome>;
+	submit: (options?: { readonly signal?: AbortSignal }) => Promise<SubmitOutcome>;
 	/** Hides the outcome of the last submission: the status goes back to `idle` and the failures are dropped. */
 	clearSubmission: () => void;
 }

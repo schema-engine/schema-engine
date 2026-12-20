@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, inject, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, inject, onTestFinished, test, vi } from 'vitest';
 import { FormController } from '@/adapters/radiant/controller';
 import { selectFieldState } from '@schema-engine/forms/state-container';
 import { containerOf } from '../components/mount-field';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { FormRendererElement } from '@/components/internals/form-renderer';
 import type { SeFormArray } from '@/elements/inputs/form-array-elements';
@@ -19,6 +19,31 @@ describe('SSR array hydration', () => {
 			String(call.at(-1)).includes('Could not resolve FormEngine'),
 		);
 		expect(engineWarnings).toEqual([]);
+	});
+
+	test('keeps the server rows while the app has not assigned the engine', async () => {
+		const app = document.createElement('div');
+		app.innerHTML = inject('ssrArrayHtml').replaceAll('<\\/script>', '</script>');
+		const serverRows = [...app.querySelectorAll('.se-form-array__item[data-se-row-id]')];
+		expect(serverRows).toHaveLength(2);
+		document.body.append(app);
+		onTestFinished(() => app.remove());
+
+		await new Promise((resolve) => setTimeout(resolve, 200));
+
+		const rows = () => [...app.querySelectorAll('.se-form-array__item[data-se-row-id]')];
+		expect(rows()).toEqual(serverRows);
+
+		app.querySelector<FormRendererElement>('se-form-renderer')!.engine = createFormEngine({
+			elements: schemaFormRegistrations,
+		});
+		const form = new FormController(app.querySelector<SeFormArray>('se-form-array')!);
+		await expect.poll(() => form.container).toBeTruthy();
+		expect(rows()).toEqual(serverRows);
+
+		app.querySelector<HTMLButtonElement>('.se-form-array__add')!.click();
+
+		await expect.poll(() => rows()).toHaveLength(3);
 	});
 
 	test('adopts server rows and keeps their authored values as reset defaults', async () => {
@@ -40,7 +65,7 @@ describe('SSR array hydration', () => {
 			'Bob',
 		]);
 
-		const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+		const engine = createFormEngine({ elements: schemaFormRegistrations });
 		const isolatedApp = document.createElement('div');
 		isolatedApp.innerHTML = html;
 		const isolatedRenderer = isolatedApp.querySelector<FormRendererElement>('se-form-renderer');
@@ -115,7 +140,7 @@ describe('SSR array hydration', () => {
 		const arrayHost = app.querySelector<SeFormArray>('se-form-array');
 		if (!renderer || !arrayHost) throw new Error('Expected rendered form and array hosts');
 		const form = new FormController(arrayHost);
-		const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+		const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 		try {
 			renderer.engine = engine;
@@ -154,7 +179,7 @@ describe('SSR array hydration', () => {
 		const arrayHost = app.querySelector<SeFormArray>('se-form-array');
 		if (!renderer || !arrayHost) throw new Error('Expected rendered form and array hosts');
 		const form = new FormController(arrayHost);
-		const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+		const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 		try {
 			renderer.engine = engine;
@@ -188,7 +213,7 @@ describe('SSR array hydration', () => {
 		if (!renderer || !arrayHost) throw new Error('Expected rendered form and array hosts');
 
 		try {
-			renderer.engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+			renderer.engine = createFormEngine({ elements: schemaFormRegistrations });
 			document.body.append(app);
 			await expect
 				.poll(() => containerOf(arrayHost).getSnapshot().values)

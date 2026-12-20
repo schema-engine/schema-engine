@@ -30,7 +30,7 @@ This file is the router. It defines the concepts once; the references assume the
 - **runtime**: for renderer authors, `createFormRuntime` is the lifecycle every renderer shares, and a renderer creates one for each form it draws. It builds the container and owns the submission, the wizard steps and their navigation, the form's triggers (`form_mount`, `form_unmount`, `form_change`, `field_focus`, `field_commit`, `form_reset`, and the `form_submit_*` and `step_*` triggers), and every action dispatch. A renderer supplies only what an element can do, such as focus. An app does not create one: it gives the engine and a config to a renderer.
 - **issues and the formatter**: the engine reports what is wrong as an issue (`type`, `source`, `ruleId`, `params`, `message`) and never makes up text. `formatIssue`, a function of the application, turns an issue into the words shown, and falls back to the issue's own `message`.
 
-Outcomes use one vocabulary: a check or a submission ends `passed`, `invalid` or `overtaken`. `overtaken` means an edit or a reset outran the check, so there is no verdict and nothing to show.
+Outcomes use one vocabulary: a check, or a submission of the container, ends `passed`, `invalid` or `overtaken`. `overtaken` means an edit or a reset outran the check, so there is no verdict and nothing to show.
 
 ## Packages
 
@@ -43,7 +43,7 @@ Outcomes use one vocabulary: a check or a submission ends `passed`, `invalid` or
 | `@schema-engine/forms-react`   | React renderer: `FormRenderer` and the hooks. You write the widgets; ready-made ones come from the optional shadcn registry                                                                      |
 | `@schema-engine/forms-radiant` | Radiant renderer: `se-form-instance`, `FormController`, widgets and recipes in the package                                                                                                       |
 
-A symbol has one import path. `@schema-engine/forms` has these entries: `.` (the engine, the runtime and the types), `/state-container` (the container and its selectors), `/csrf`, `/server-errors`, `/recipes`, `/recipes/built-in`, `/browser` (browser-side actions such as auto-save), `/testing` (conformance suites; they need vitest) and `/agent-tool` (experimental).
+A symbol has one import path. `@schema-engine/forms` has these entries: `.` (the engine, the runtime and the types), `/default-elements` (the contracts of the default widgets, which renderers bind), `/state-container` (the container and its selectors), `/csrf`, `/server-errors`, `/recipes`, `/recipes/built-in`, `/browser` (browser-side actions such as auto-save), `/json-schema` (the JSON Schema export and the authoring text, as functions of the engine), `/testing` (a state container conformance suite, which takes your test runner's `describe` and `test`, and `runDerivation`) and `/agent-tool` (experimental).
 
 ## To do X, read Y
 

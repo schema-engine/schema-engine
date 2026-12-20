@@ -4,6 +4,8 @@ import type { ActionRuntimeContext } from '@schema-engine/actions';
 
 /**
  * Create a mock builder action execution context with sensible defaults
+ *
+ * @remarks The mock form's one secret is `password`; a test of the real decision runs a runtime (`auto-save-sensitive.test.ts`).
  */
 export function createMockBuilderContext<TConfig = unknown>(
 	config: TConfig,
@@ -24,10 +26,12 @@ export function createMockBuilderContext<TConfig = unknown>(
 			reset: () => {},
 			setValue: () => {},
 			getValue: () => undefined,
+			getDerived: () => undefined,
 			validate: async () => ({ outcome: 'passed' as const }),
 			checkValidity: async () => true,
 		},
 		formData: { field1: 'value1' },
+		omitSensitive: ({ password: _secret, ...rest }) => rest,
 		metadata: {
 			stepStartTime: Date.now(),
 			stepTime: 500,

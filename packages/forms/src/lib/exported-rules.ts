@@ -25,19 +25,17 @@ function isOptionalSchema(schema: z.ZodMiniType): schema is z.ZodMiniOptional {
 /** The schema with the items of the array it holds replaced, looking through the wrappers an element puts around `rules`. */
 function withArrayItem(schema: z.ZodMiniType, item: z.ZodMiniType): z.ZodMiniType {
 	if (isArraySchema(schema)) {
-		return z.core.clone(schema, { ...schema._zod.def, element: item });
+		return z.clone(schema, { ...schema._zod.def, element: item });
 	}
 	if (isOptionalSchema(schema)) {
 		const inner = schema._zod.def.innerType;
 		return isMiniSchema(inner)
-			? z.core.clone(schema, { ...schema._zod.def, innerType: withArrayItem(inner, item) })
+			? z.clone(schema, { ...schema._zod.def, innerType: withArrayItem(inner, item) })
 			: schema;
 	}
 	if (isPipeSchema(schema)) {
 		const input = schema._zod.def.in;
-		return isMiniSchema(input)
-			? z.core.clone(schema, { ...schema._zod.def, in: withArrayItem(input, item) })
-			: schema;
+		return isMiniSchema(input) ? z.clone(schema, { ...schema._zod.def, in: withArrayItem(input, item) }) : schema;
 	}
 	return schema;
 }
@@ -61,13 +59,13 @@ export function withExportedRules(schema: z.ZodMiniType, rule: z.ZodMiniType): z
 		if (!rules || !isMiniSchema(rules)) return schema;
 		const typed = withArrayItem(rules, rule);
 		if (typed === rules) return schema;
-		return z.core.clone(schema, { ...schema._zod.def, shape: { ...shape, [RULES_KEY]: typed } }, { parent: true });
+		return z.clone(schema, { ...schema._zod.def, shape: { ...shape, [RULES_KEY]: typed } }, { parent: true });
 	}
 	if (isPipeSchema(schema)) {
 		const input = schema._zod.def.in;
 		if (!isMiniSchema(input)) return schema;
 		const next = withExportedRules(input, rule);
-		return next === input ? schema : z.core.clone(schema, { ...schema._zod.def, in: next }, { parent: true });
+		return next === input ? schema : z.clone(schema, { ...schema._zod.def, in: next }, { parent: true });
 	}
 	return schema;
 }

@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useState, type ReactNode, type RefCallback } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { Input as AriaInput, TextField as AriaTextField } from 'react-aria-components';
 import type { ElementConfig } from '@schema-engine/forms';
@@ -306,6 +306,256 @@ describe('an uncontrolled field', () => {
 		expect(container.getSnapshot().dirty).toEqual({ note: true });
 	});
 
+	describe('a native select whose options change', () => {
+		function Pick({ options }: { options: readonly string[] }) {
+			const { defaultValue, fieldProps } = useFormField(config('breed'));
+			return (
+				<select aria-label="breed" defaultValue={fieldText(defaultValue)} {...fieldProps}>
+					{options.map((option) => (
+						<option key={option} value={option}>
+							{option}
+						</option>
+					))}
+				</select>
+			);
+		}
+
+		test('shows no option while the value it holds is no longer in the list, and shows it again when it is', async () => {
+			const { container, rerender } = mount(
+				<Pick options={['lab', 'pug']} />,
+				{ breed: 'lab' },
+				{ elements: declared('breed') },
+			);
+			const select = screen.getByLabelText<HTMLSelectElement>('breed');
+			expect(select.value).toBe('lab');
+
+			rerender(
+				<ContainerHarness container={container}>
+					<Pick options={['siamese', 'persian']} />
+				</ContainerHarness>,
+			);
+			await vi.waitFor(() => expect(select.selectedIndex).toBe(-1));
+			expect(valueOf(container, 'breed')).toBe('lab');
+
+			rerender(
+				<ContainerHarness container={container}>
+					<Pick options={['persian', 'lab']} />
+				</ContainerHarness>,
+			);
+			await vi.waitFor(() => expect(select.value).toBe('lab'));
+			expect(valueOf(container, 'breed')).toBe('lab');
+		});
+
+		test('is left as it is when the user chose and the options only grew', async () => {
+			const { container, rerender } = mount(
+				<Pick options={['lab', 'pug']} />,
+				{ breed: 'lab' },
+				{ elements: declared('breed') },
+			);
+			const select = screen.getByLabelText<HTMLSelectElement>('breed');
+			await userEvent.selectOptions(select, 'pug');
+
+			rerender(
+				<ContainerHarness container={container}>
+					<Pick options={['lab', 'pug', 'husky']} />
+				</ContainerHarness>,
+			);
+
+			await vi.waitFor(() => expect(select.options).toHaveLength(3));
+			expect(select.value).toBe('pug');
+			expect(valueOf(container, 'breed')).toBe('pug');
+		});
+
+		/** Options that keep their nodes when the list changes: keyed by their place, with a value or their text alone. */
+		function Placed({ options, plain }: { options: readonly string[]; plain?: boolean }) {
+			const { defaultValue, fieldProps } = useFormField(config('breed'));
+			return (
+				<select aria-label="breed" defaultValue={fieldText(defaultValue)} {...fieldProps}>
+					{options.map((option, index) => (
+						<option key={index} value={plain ? undefined : option}>
+							{option}
+						</option>
+					))}
+				</select>
+			);
+		}
+
+		test.each([
+			['the value', false],
+			['the text', true],
+		])('shows the value the form holds when %s of an option changes where it is', async (_, plain) => {
+			const { container, rerender } = mount(
+				<Placed options={['lab', 'pug']} plain={plain} />,
+				{ breed: 'pug' },
+				{ elements: declared('breed') },
+			);
+			const select = screen.getByLabelText<HTMLSelectElement>('breed');
+			const list = (options: string[]) =>
+				rerender(
+					<ContainerHarness container={container}>
+						<Placed options={options} plain={plain} />
+					</ContainerHarness>,
+				);
+
+			list(['lab', 'husky']);
+			await vi.waitFor(() => expect(select.selectedIndex).toBe(-1));
+			list(['pug', 'husky']);
+
+			await vi.waitFor(() => expect(select.value).toBe('pug'));
+			expect(valueOf(container, 'breed')).toBe('pug');
+		});
+
+		test('keeps an option picked before hydration where the value it holds has none', async () => {
+			const container = createTestContainer({ defaults: { breed: 'lab' }, elements: declared('breed') });
+			const tree = (
+				<ContainerHarness container={container}>
+					<Pick options={['pug', 'husky']} />
+				</ContainerHarness>
+			);
+			const host = document.createElement('div');
+			host.innerHTML = renderToString(tree);
+			document.body.append(host);
+			await userEvent.selectOptions(host.querySelector('select')!, 'husky');
+
+			await act(async () => {
+				render(tree, { container: host, hydrate: true });
+			});
+
+			expect(host.querySelector('select')?.value).toBe('husky');
+			expect(valueOf(container, 'breed')).toBe('husky');
+			host.remove();
+		});
+
+		test('hydrates a value with no option without writing the option the browser shows instead', async () => {
+			const container = createTestContainer({ defaults: { breed: 'lab' }, elements: declared('breed') });
+			const tree = (
+				<ContainerHarness container={container}>
+					<Pick options={['pug', 'husky']} />
+				</ContainerHarness>
+			);
+			const host = document.createElement('div');
+			host.innerHTML = renderToString(tree);
+			document.body.append(host);
+
+			await act(async () => {
+				render(tree, { container: host, hydrate: true });
+			});
+
+			expect(valueOf(container, 'breed')).toBe('lab');
+			expect(host.querySelector('select')?.selectedIndex).toBe(-1);
+			host.remove();
+		});
+	});
+
+	describe('a native choice control whose options hold numbers', () => {
+		const sizes = [
+			{ value: 1, label: 'Small' },
+			{ value: 2, label: 'Large' },
+		];
+
+		function Sized({ name, multiple }: { name: string; multiple?: boolean }) {
+			const { defaultValue, fieldProps } = useFormField(config(name, { options: sizes }));
+			return (
+				<select
+					aria-label={name}
+					multiple={multiple}
+					defaultValue={multiple ? (defaultValue as string[]) : fieldText(defaultValue)}
+					{...fieldProps}
+				>
+					{sizes.map((option) => (
+						<option key={option.value} value={option.value}>
+							{option.label}
+						</option>
+					))}
+				</select>
+			);
+		}
+
+		function Ticked({ name, type }: { name: string; type: 'radio' | 'checkbox' }) {
+			const { defaultValue, fieldProps } = useFormField(config(name, { options: sizes }));
+			const chosen = (Array.isArray(defaultValue) ? defaultValue : [defaultValue]).map(String);
+			return sizes.map((option) => (
+				<input
+					key={option.value}
+					{...fieldProps}
+					id={`${name}-${option.value}`}
+					aria-label={`${name} ${option.label}`}
+					type={type}
+					value={option.value}
+					defaultChecked={chosen.includes(String(option.value))}
+				/>
+			));
+		}
+
+		test('writes the value the option declares, and not its text', async () => {
+			const { container } = mount(
+				<>
+					<Sized name="size" />
+					<Sized name="sizes" multiple />
+					<Ticked name="one" type="radio" />
+					<Ticked name="some" type="checkbox" />
+				</>,
+				{ size: 1, sizes: [1], one: 1, some: [1] },
+				{ elements: declared('size', 'sizes', 'one', 'some') },
+			);
+
+			await userEvent.selectOptions(screen.getByLabelText('size'), '2');
+			await userEvent.selectOptions(screen.getByLabelText('sizes'), ['1', '2']);
+			await userEvent.click(screen.getByLabelText('one Large'));
+			await userEvent.click(screen.getByLabelText('some Large'));
+
+			expect(valueOf(container, 'size')).toBe(2);
+			expect(valueOf(container, 'sizes')).toEqual([1, 2]);
+			expect(valueOf(container, 'one')).toBe(2);
+			expect(valueOf(container, 'some')).toEqual([1, 2]);
+		});
+
+		test('takes the value of an option picked before hydration as the option declares it', async () => {
+			const container = createTestContainer({ defaults: { size: 1 }, elements: declared('size') });
+			const tree = (
+				<ContainerHarness container={container}>
+					<Sized name="size" />
+				</ContainerHarness>
+			);
+			const host = document.createElement('div');
+			host.innerHTML = renderToString(tree);
+			document.body.append(host);
+			await userEvent.selectOptions(host.querySelector('select')!, '2');
+
+			await act(async () => {
+				render(tree, { container: host, hydrate: true });
+			});
+
+			expect(valueOf(container, 'size')).toBe(2);
+			host.remove();
+		});
+
+		test('writes a value of the list the field has now', async () => {
+			function Listed({ options }: { options: ReadonlyArray<{ value: number; label: string }> }) {
+				const { defaultValue, fieldProps } = useFormField(config('size', { options }));
+				return (
+					<select aria-label="size" defaultValue={fieldText(defaultValue)} {...fieldProps}>
+						{options.map((option) => (
+							<option key={option.value} value={option.value}>
+								{option.label}
+							</option>
+						))}
+					</select>
+				);
+			}
+			const { container, rerender } = mount(<Listed options={[]} />, {}, { elements: declared('size') });
+
+			rerender(
+				<ContainerHarness container={container}>
+					<Listed options={sizes} />
+				</ContainerHarness>,
+			);
+			await userEvent.selectOptions(screen.getByLabelText('size'), '2');
+
+			expect(valueOf(container, 'size')).toBe(2);
+		});
+	});
+
 	test('text typed before hydration is kept', async () => {
 		const container = createTestContainer({ defaults: { note: 'server' }, elements: declared('note') });
 		const tree = (
@@ -431,6 +681,33 @@ describe('native facts', () => {
 
 		await userEvent.clear(input);
 		expect(selectFieldState(container.getSnapshot(), 'when').error).toBeUndefined();
+	});
+
+	test('a controlled field reads at once the custom validity its component sets while it emits the list the form holds', async () => {
+		function TagInput() {
+			const {
+				onChange,
+				value,
+				fieldProps: { ref },
+			} = useFormField(config('tags'), { controlled: true });
+			return (
+				<input
+					aria-label="tags"
+					ref={ref}
+					onChange={(event) => {
+						event.target.setCustomValidity('Unfinished tag');
+						onChange(Array.isArray(value) ? [...value] : []);
+					}}
+				/>
+			);
+		}
+		const { container } = mount(<TagInput />, { tags: ['a'] }, { elements: declared('tags') });
+		const reported = vi.spyOn(container, 'reportNative');
+
+		// Fired, not typed: a later render of the field would report the verdict too.
+		fireEvent.change(screen.getByRole('textbox', { name: 'tags' }), { target: { value: 'b' } });
+
+		expect(reported).toHaveBeenCalledWith({ tags: expect.objectContaining({ message: 'Unfinished tag' }) });
 	});
 
 	test('a controlled React Aria field with native validation reports what its validate says as the value changes', async () => {

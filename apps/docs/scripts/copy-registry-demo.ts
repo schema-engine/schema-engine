@@ -11,11 +11,14 @@ export const REGISTRY_DEMO_ROOT = join(appRoot, 'src/generated/shadcn');
 
 const REGISTRY_ITEMS = [
 	'schema-engine-form-input',
+	'schema-engine-form-number',
+	'schema-engine-form-number-field-primitive',
 	'schema-engine-form-textarea',
 	'schema-engine-form-select',
 	'schema-engine-form-switch',
 	'schema-engine-form-submit-button',
 	'schema-engine-form-field-primitive',
+	'schema-engine-form-multiple-select-primitive',
 	'schema-engine-form-utils',
 	'schema-engine-form-recipes',
 ] as const;
@@ -68,7 +71,7 @@ function resolveTarget(target: string): string {
  * Deviations from a real install:
  * - the shadcn `input`, `label`, `button`, `textarea`, `select` and `switch` come from `packages/forms-react/.storybook/ui`, and
  *   `lib/utils.ts` from `registry/ui-stubs`, not from the shadcn registry;
- * - only the `input`, `textarea`, `select`, `switch` and `submit` fields and the `card` recipe are copied, not the whole
+ * - only the `input`, `number`, `textarea`, `select`, `switch` and `submit` fields and the `card` recipe are copied, not the whole
  *   `schema-form` aggregate and `schema-engine-form-recipes` items, so there is no generated `registrations.ts`
  *   barrel (the docs' own `installed-components` module plays that role for the copied fields);
  * - components are written as `.react.tsx`, the extension the docs' React integration owns (the docs

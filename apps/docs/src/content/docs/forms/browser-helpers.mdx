@@ -30,12 +30,12 @@ provide their own subscriptions, disclosure and retention policy.
 ```ts
 import { GTMTracker } from '@schema-engine/forms/browser';
 
-GTMTracker.pushFormEvent('form_submit', undefined, { formId: 'contact' });
+GTMTracker.push('form_submit', { formId: 'contact' });
 ```
 
-`pushFormEvent` accepts `form_mount`, `form_step_complete`, `form_submit`, and
-`form_abandon`. Applications choose the values they send. The helper filters
-common sensitive field names, but does not replace application data minimization.
+`push` writes the event and the values you pass to `window.dataLayer` as they are, so choose
+them yourself and send no secret. The `gtm_event` action decides from the form config
+instead: it never sends a password input or an element marked `sensitive: true`.
 
 For config-driven analytics, register the `gtm_event` action and place an action
 config in `form.actions`. See [Actions](/docs/forms/actions).

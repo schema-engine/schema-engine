@@ -16,8 +16,6 @@ An action needs a config schema, a base context and a trigger type, then a regis
 import * as z from 'zod/mini';
 import { defineAction, type ActionConfigBase } from '@schema-engine/actions';
 
-z.config(z.locales.en());
-
 export interface AppContext {
 	fetch: typeof fetch;
 }

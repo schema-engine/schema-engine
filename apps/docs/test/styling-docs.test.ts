@@ -15,6 +15,7 @@ import { BaseFieldSchema } from '@schema-engine/forms';
 import { slugifyHeadingText } from '@ecopages/docs-kit/mdx';
 import { anyValue } from './any-value';
 import { codeBlocks, docsRoot, readPage, run, titledRunner, tsBlock, typecheck } from './snippet-harness';
+import { getSchemaCatalog } from '@schema-engine/forms/json-schema';
 
 vi.setConfig({ testTimeout: 15_000 });
 
@@ -292,7 +293,7 @@ describe('appearance axes page', () => {
 	});
 
 	test('a bad pick fails with the documented messages and paths', () => {
-		const engine = radiant.createRadiantFormEngine({ elements: radiant.schemaFormRegistrations });
+		const engine = forms.createFormEngine({ elements: radiant.schemaFormRegistrations });
 		const issues = (appearance: unknown, element?: Record<string, unknown>) => {
 			const result = engine.safeValidateForm({
 				id: 'f',
@@ -388,7 +389,7 @@ describe('registries page', () => {
 			elements: radiant.schemaFormRegistrations,
 			layout: { appearance: [...layout.builtInAxes, tone] },
 		});
-		const catalog = engine.getSchemaCatalog();
+		const catalog = getSchemaCatalog(engine);
 		expect(catalog.get('axis:tone')?.title).toBe('Tone');
 		expect(catalog.get('element:input')?.componentType).toBe('element');
 		expect(catalog.getAll().map((entry) => entry.id)).toContain('axis:size');
@@ -409,7 +410,7 @@ describe('registries page', () => {
 
 describe('core concepts page', () => {
 	test('a step with no fields under a form-level areas needs its own grid', () => {
-		const engine = radiant.createRadiantFormEngine({ elements: radiant.schemaFormRegistrations });
+		const engine = forms.createFormEngine({ elements: radiant.schemaFormRegistrations });
 		expect(engine.safeValidateForm(stepsForm()).success).toBe(false);
 		expect(engine.safeValidateForm(stepsForm({})).success).toBe(true);
 	});

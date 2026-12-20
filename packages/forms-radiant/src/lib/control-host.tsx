@@ -3,6 +3,8 @@ import type { JsxRenderable } from '@ecopages/jsx';
 import { createEventListenerController } from '@ecopages/radiant-ui/controllers';
 import { announceControlConnect, registerFieldControl, type FieldControlAdapter } from '@ecopages/radiant-ui/form';
 import { emitControlChange, emitControlCommit } from './field-control.js';
+import { ownInputs, WRAPPED_CONTROL_ATTRIBUTE } from './own-inputs.js';
+import { ServerPrintedHost } from './server-printed-host.js';
 
 type ControlValidity = ReturnType<NonNullable<FieldControlAdapter['validity']>>;
 
@@ -39,21 +41,19 @@ const sameControlValue = (a: unknown, b: unknown): boolean =>
  * stops those inner events and dispatches its own on itself after `value` holds the new value, which is what
  * `rui-field` reads. A write to `value` from code (a default, a reset, `setValue`) reaches the control and
  * dispatches nothing. Radiant UI's own ARIA target (`data-rui-aria-target` on the host) is painted from the
- * field's context by each host with `@bindTo(fieldAriaBindings(selector))`, which also marks it as the field's, and the control's native
- * validity is the host's.
+ * field's context by each host with `@bindTo(fieldAriaBindings(selector, role))`, which also marks it as the field's.
+ * Pass the `role` of a `group` or `list` target: neither takes `aria-required` or `aria-invalid`, so the field writes
+ * neither. The control's native validity is the host's.
  *
  * Register the tag with {@link registerHostControl}, in `wraps` mode.
  */
-export abstract class ControlHost<TValue, THeld = unknown> extends RadiantElement {
+export abstract class ControlHost<TValue, THeld = unknown> extends ServerPrintedHost {
 	@prop({ type: String }) name = '';
 	@prop({ type: Boolean, defaultValue: false }) disabled = false;
 
 	/** The value the element declares. */
 	abstract get value(): TValue;
 	abstract set value(value: TValue);
-
-	/** The tag of the Radiant UI control the host wraps. */
-	protected abstract get controlTag(): string;
 
 	/** What the control holds for the declared value. */
 	protected abstract toControl(value: TValue): THeld;
@@ -85,6 +85,41 @@ export abstract class ControlHost<TValue, THeld = unknown> extends RadiantElemen
 		});
 	}
 
+	/**
+	 * @remarks
+	 * A visitor changes the control in one of two ways before the host is defined: a press ticks a native checkbox or
+	 * radio, and a Radiant UI control that upgraded already takes a pick or a drag into its own `value`, which no input
+	 * shows. A field the server printed read-only keeps nothing: the first render writes the printed value back. The
+	 * lazy widgets' hold on a field is no such read-only, so a pick made while one loads is kept.
+	 */
+	protected override takeEarlierChange(): (() => void) | undefined {
+		if (this.closest('se-field')?.hasAttribute('data-se-read-only')) return undefined;
+		const held = this.tickedInputs() ?? this.upgradedValue();
+		if (held === undefined) return undefined;
+		return () => {
+			this.value = this.fromControl(held);
+			emitControlChange(this, { commit: true });
+		};
+	}
+
+	/** The values ticked in the control's own checkboxes and radios, when they are not the ones the server printed. */
+	private tickedInputs(): string[] | undefined {
+		const inputs = ownInputs(this).filter((input) => input.type === 'checkbox' || input.type === 'radio');
+		if (inputs.every((input) => input.checked === input.defaultChecked)) return undefined;
+		return inputs.filter((input) => input.checked).map((input) => input.value);
+	}
+
+	/**
+	 * What an upgraded control holds, when it is not what the server printed, which is the host's value as
+	 * {@link toControl} maps it: the server renders the control with it.
+	 */
+	private upgradedValue(): unknown {
+		const control = this.control;
+		if (!(control instanceof RadiantElement)) return undefined;
+		const held: unknown = Reflect.get(control, 'value');
+		return sameControlValue(held, this.toControl(this.value)) ? undefined : held;
+	}
+
 	protected override onConnected(): void {
 		super.onConnected();
 		announceControlConnect(this);
@@ -92,7 +127,8 @@ export abstract class ControlHost<TValue, THeld = unknown> extends RadiantElemen
 
 	/** The wrapped Radiant UI control, once the host has rendered it. */
 	protected get control(): (HTMLElement & { value?: unknown }) | null {
-		return this.querySelector(this.controlTag);
+		const tag = this.getAttribute(WRAPPED_CONTROL_ATTRIBUTE);
+		return tag ? this.querySelector(tag) : null;
 	}
 
 	/**
@@ -100,25 +136,31 @@ export abstract class ControlHost<TValue, THeld = unknown> extends RadiantElemen
 	 *
 	 * @remarks
 	 * Radiant UI's other inner events, such as a combobox's query text, are not the value and pass through. A
-	 * group (`rui-radio-group`, `rui-checkbox-group`) announces through its native inputs, so it overrides this.
+	 * group (`rui-radio-group`, `rui-checkbox-group`) announces through its own inputs (`isOwnInput`), so it
+	 * overrides this.
 	 */
 	protected isValueEvent(target: Element): boolean {
 		return target === this.control;
 	}
 
+	/** The element whose native validity is the control's: the control itself, unless it leaves that to an input. */
+	protected get validitySource(): Element | null {
+		return this.control;
+	}
+
 	/**
 	 * What the control's native validity says, as the field reads it from a registered host.
 	 *
-	 * @remarks A control that is not form-associated has none, so the host reports nothing for it.
+	 * @remarks A source with no native validity, such as a control that is not form-associated, reports nothing.
 	 */
 	validity(): ControlValidity {
-		const { control } = this;
-		if (!control) return undefined;
-		const validity: unknown = Reflect.get(control, 'validity');
+		const source = this.validitySource;
+		if (!source) return undefined;
+		const validity: unknown = Reflect.get(source, 'validity');
 		if (typeof validity !== 'object' || validity === null) return undefined;
 		const valid = Reflect.get(validity, 'valid');
 		if (typeof valid !== 'boolean') return undefined;
-		const message = Reflect.get(control, 'validationMessage');
+		const message = Reflect.get(source, 'validationMessage');
 		const text = typeof message === 'string' ? message : undefined;
 		if (valid) return { valid, message: text };
 		return {
@@ -151,7 +193,7 @@ export abstract class ControlHost<TValue, THeld = unknown> extends RadiantElemen
  * What a form host presents, which decides how `rui-field` reads, writes and names it.
  *
  * - `wraps`: the host wraps a Radiant UI control ({@link ControlHost}): `select`, `combobox`, `radio`, `checkbox
- *   group` and `slider`. The host is not form-associated, and the field reads its validity from the control inside.
+ *   group`, `slider` and `number`. The host is not form-associated, and the field reads its validity from the control inside.
  * - `owns`: the host renders its own control (`se-input-otp`, `se-masked-input`, `se-drop-zone`). A
  *   form-associated host holds text, which the field writes as text. A host with `held: 'files'` holds a list of
  *   files in `files`.
@@ -159,6 +201,19 @@ export abstract class ControlHost<TValue, THeld = unknown> extends RadiantElemen
  * Every host carries its own `name`, which the field registers it under.
  */
 export type HostControl = { readonly mode: 'wraps' } | { readonly mode: 'owns'; readonly held?: 'text' | 'files' };
+
+/**
+ * The element options of a form host: it is a control of the field, which paints its ARIA on `ariaTarget` inside it.
+ *
+ * @param wraps - The tag of the Radiant UI control of a {@link ControlHost}; a host that owns its control passes none.
+ */
+export const controlHostOptions = (ariaTarget: string, wraps?: string) => ({
+	hostAttributes: {
+		'data-rui-control': '',
+		'data-rui-aria-target': ariaTarget,
+		...(wraps && { [WRAPPED_CONTROL_ATTRIBUTE]: wraps }),
+	},
+});
 
 /**
  * Coerces a store value to the string a text control holds.

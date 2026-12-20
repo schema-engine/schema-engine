@@ -1,14 +1,10 @@
+import { createFormEngine } from '@schema-engine/forms';
 import { expect, onTestFinished, test } from 'vitest';
 import { createRoot } from '@ecopages/jsx/client';
 import { jsx, jsxs } from '@ecopages/jsx/jsx-runtime';
 import { RuiCheckbox } from '@ecopages/radiant-ui/checkbox';
 import { CheckboxElementContract, type CheckboxFieldConfig } from '@schema-engine/forms/default-elements';
-import {
-	createRadiantFormEngine,
-	FormController,
-	FormRenderer,
-	schemaFormRegistrations,
-} from '@schema-engine/forms-radiant';
+import { FormController, FormRenderer, schemaFormRegistrations } from '@schema-engine/forms-radiant';
 import { FieldGroup, RequiredMarker, fieldRequired } from '@schema-engine/forms-radiant/primitives';
 import { containerOf, fieldOf } from './mount-field';
 
@@ -28,8 +24,8 @@ function CustomCheckbox(config: CheckboxFieldConfig) {
 	});
 }
 
-const builtInEngine = createRadiantFormEngine({ elements: schemaFormRegistrations });
-const customEngine = createRadiantFormEngine({
+const builtInEngine = createFormEngine({ elements: schemaFormRegistrations });
+const customEngine = createFormEngine({
 	elements: [
 		...schemaFormRegistrations.filter((registration) => registration.$type !== 'checkbox'),
 		{ ...CheckboxElementContract, render: CustomCheckbox },

@@ -1,8 +1,10 @@
 import { customElement, onUpdated, prop, RadiantElement } from '@ecopages/radiant';
 import { onContextUpdate } from '@ecopages/radiant/context';
 import type { JSX_PROPS } from '@ecopages/jsx';
-import { selectFieldState, type FormStateContainer } from '@schema-engine/forms/state-container';
+import type { FormRuntime } from '@schema-engine/forms';
+import { selectFieldState } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../../contexts/form-instance-context.js';
+import { followWhileConnected } from '../../lib/follow-while-connected.js';
 
 /**
  * Shows or hides one element as the form's constraints say.
@@ -28,28 +30,26 @@ export class ConstraintElement extends RadiantElement {
 	/** Rendered path of the constrained element, which the container's state is read at. */
 	@prop({ type: String, attribute: 'data-se-constraint-field' }) fieldPath = '';
 
-	private container?: FormStateContainer;
-	private stopObserving?: () => void;
+	protected runtime?: FormRuntime;
+	private readonly followRuntime = followWhileConnected<FormRuntime>(this, (runtime) => {
+		const stop = this.observe(runtime);
+		this.apply();
+		return stop;
+	});
 
 	@onContextUpdate({
 		context: formInstanceContext,
-		select: (instance: FormInstanceContextValue | undefined) => instance?.runtime?.container,
+		select: (instance: FormInstanceContextValue | undefined) => instance?.runtime,
 		requestUpdate: false,
 	})
-	onContainer(container: FormStateContainer | undefined): void {
-		if (container === this.container) return;
-		this.stopObserving?.();
-		this.stopObserving = undefined;
-		this.container = container;
-		if (container) this.stopObserving = container.subscribe(() => this.apply());
-		this.apply();
+	onRuntime(runtime: FormRuntime | undefined): void {
+		this.runtime = runtime;
+		this.followRuntime(runtime);
 	}
 
-	override disconnectedCallback(): void {
-		this.stopObserving?.();
-		this.stopObserving = undefined;
-		this.container = undefined;
-		super.disconnectedCallback();
+	/** Calls `apply` whenever the runtime's container changes. */
+	protected observe(runtime: FormRuntime): () => void {
+		return runtime.container.subscribe(() => this.apply());
 	}
 
 	@onUpdated(['fieldPath'])
@@ -57,10 +57,10 @@ export class ConstraintElement extends RadiantElement {
 		this.apply();
 	}
 
-	private apply(): void {
-		const { container, fieldPath } = this;
-		if (!container) return;
-		const { hidden } = selectFieldState(container.getSnapshot(), fieldPath);
+	protected apply(): void {
+		const { runtime, fieldPath } = this;
+		if (!runtime) return;
+		const { hidden } = selectFieldState(runtime.container.getSnapshot(), fieldPath);
 		this.hidden = hidden;
 	}
 }

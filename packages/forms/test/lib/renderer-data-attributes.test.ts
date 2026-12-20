@@ -41,4 +41,14 @@ describe('renderer data attributes', () => {
 		const reserved = defineAxis({ $type: name, metadata: { name }, default: 'a', values: { a: {}, b: {} } });
 		expect(() => createFormEngine({ layout: { appearance: [...builtInAxes, reserved] } })).toThrowError(/reserved/);
 	});
+
+	test('an axis named load-failed is accepted: the lazy widgets mark a failure outside the data-se-* names', () => {
+		const axis = defineAxis({
+			$type: 'load-failed',
+			metadata: { name: 'load-failed' },
+			default: 'a',
+			values: { a: {}, b: {} },
+		});
+		expect(() => createFormEngine({ layout: { appearance: [...builtInAxes, axis] } })).not.toThrow();
+	});
 });

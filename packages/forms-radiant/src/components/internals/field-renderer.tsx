@@ -5,12 +5,12 @@ import {
 	composeParticipationPath,
 	isFieldRequired,
 } from '@schema-engine/forms';
+import { gridElement } from '@schema-engine/layout';
 import { renderRegisteredElement } from './render-registered-element.js';
 import { resolveFormEngine } from '../../contexts/resolve-form-engine.js';
 import { peekOwningParticipation } from '../../contexts/form-engine-owner.js';
 import { constraintsFromParticipation, standaloneConstraints } from '../../lib/participation-snapshot.js';
 import type { ConstraintEvaluationContext } from './render-registered-element.js';
-import { mergeFieldGridHost } from '../../hooks/grid-styles.js';
 import { ConstraintElement } from './constraint-element.js';
 
 export interface FormElementProps {
@@ -60,6 +60,7 @@ export function FormElement({
 		rowIds: constraintContext?.rowIds,
 		participation: constraintContext?.participation,
 		fieldPath: name ?? constraintContext?.fieldPath,
+		scopePath: scopePath ?? constraintContext?.scopePath,
 	};
 	if (!constraints?.length) {
 		return renderRegisteredElement(
@@ -81,14 +82,17 @@ export function FormElement({
 		? constraintsFromParticipation(participation, fieldPath, baseRequired)
 		: standaloneConstraints(config, fieldPath, constraintValues, baseRequired);
 	const { shouldShow } = snapshot;
-	const fieldHost = mergeFieldGridHost('grid' in config ? config.grid : undefined, style, resolvedEngine.getLayout());
+	const item = gridElement(resolvedEngine.getLayout(), 'item', {
+		grid: 'grid' in config ? config.grid : undefined,
+		placementOnly: true,
+	});
 
 	return (
 		<ConstraintElement
-			classes={['se-form-field', fieldHost.className, 'se-form-constraint', className]}
+			classes={['se-form-field', item.className, 'se-form-constraint', className]}
 			data-se-constraint-field={fieldPath}
-			data-se-theme={fieldHost.themeId}
-			style={fieldHost.style}
+			data-se-theme={item.attributes['data-se-theme']}
+			style={{ ...item.style, ...style }}
 			hidden={!shouldShow}
 		>
 			{renderRegisteredElement(
@@ -100,7 +104,6 @@ export function FormElement({
 					instanceId,
 				},
 				fieldConstraintContext,
-				true,
 				snapshot,
 			)}
 		</ConstraintElement>

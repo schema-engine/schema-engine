@@ -6,8 +6,8 @@ import {
 	FieldDescription,
 	FieldHint,
 } from '@/components/ui/schema-engine/components/field';
-import { useFormField, combineHandlers } from '@schema-engine/forms-react/hooks';
-import { mergeControlProps } from '@schema-engine/forms';
+import { useFormField } from '@schema-engine/forms-react/hooks';
+import { hasSettledOptions, isSameChoice, mergeControlProps, pickChoiceValues } from '@schema-engine/forms';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import type { CheckboxGroupFieldProps } from './form-checkbox-group.types';
@@ -21,6 +21,7 @@ export function FormCheckboxGroup({
 	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
 		useFormField(config, {
 			controlled: true,
+			onChange: propsOnChange,
 			onFocus: propsOnFocus,
 			onBlur: propsOnBlur,
 		});
@@ -28,10 +29,16 @@ export function FormCheckboxGroup({
 	const selectedValues = Array.isArray(value) ? value : [];
 	const isHorizontal = config.orientation === 'horizontal';
 	const labelId = config.label ? `${config.id}-label` : undefined;
+	/** Spread, not named: Base UI's checkbox takes `readOnly`, Radix's has none, so `onChange` ignores the write. */
+	const readOnlyProps = { readOnly: fieldProps.readOnly, 'aria-readonly': fieldProps['aria-readonly'] };
+
+	/** A value shows the option spelled like it as chosen, as a native control does, whatever type each is. */
+	const isChosen = (itemValue: string | number) => selectedValues.some((item) => isSameChoice(item, itemValue));
 
 	const handleChange = (itemValue: string | number, checked: boolean) => {
-		const newValues = checked ? [...selectedValues, itemValue] : selectedValues.filter((v) => v !== itemValue);
-		combineHandlers(onChange, propsOnChange)(newValues);
+		const others = selectedValues.filter((item) => !isSameChoice(item, itemValue));
+		const keys = checked ? [...others, itemValue] : others;
+		onChange(pickChoiceValues(config.options, selectedValues, keys, hasSettledOptions(config)));
 	};
 
 	return (
@@ -60,11 +67,10 @@ export function FormCheckboxGroup({
 							>
 								<Checkbox
 									id={`${config.id}-${option.value}`}
-									checked={selectedValues.includes(option.value)}
+									checked={isChosen(option.value)}
 									onCheckedChange={(checked) => handleChange(option.value, Boolean(checked))}
 									disabled={fieldProps.disabled || option.disabled}
-									readOnly={fieldProps.readOnly}
-									aria-readonly={fieldProps['aria-readonly']}
+									{...readOnlyProps}
 									aria-invalid={fieldProps['aria-invalid']}
 									autoFocus={config.autoFocus}
 									aria-describedby={descriptionId}

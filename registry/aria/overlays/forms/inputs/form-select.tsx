@@ -1,18 +1,14 @@
-import * as React from 'react';
+import { useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { Text } from 'react-aria-components';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
-import { combineHandlers, fieldText, useFormField } from '@schema-engine/forms-react/hooks';
+import { useFormField } from '@schema-engine/forms-react/hooks';
+import { findChoiceOption, hasSettledOptions, isSameChoice, pickChoiceValues } from '@schema-engine/forms';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { SelectFieldProps, SelectOption } from '@/components/schema-engine/forms/inputs/form-select.types';
 
 function optionKey(option: SelectOption) {
 	return String(option.value);
-}
-
-/** The value of the option a key stands for, as the option declares it: a number stays a number. */
-function optionValueOf(options: readonly SelectOption[], key: string) {
-	return options.find((option) => optionKey(option) === key)?.value ?? key;
 }
 
 export function FormSelect({
@@ -24,27 +20,33 @@ export function FormSelect({
 	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
 		useFormField(config, {
 			controlled: true,
+			onChange: propsOnChange,
 			onFocus: propsOnFocus,
 			onBlur: propsOnBlur,
 		});
 	const isMultiple = Boolean(config.multiple);
-	const [open, setOpen] = React.useState(false);
-	const selectingRef = React.useRef(false);
-
-	const selectedValues = isMultiple ? (Array.isArray(value) ? value : []).map(String) : [];
-	const selectedOptions = config.options.filter((option) => selectedValues.includes(optionKey(option)));
-	const selectValue = fieldText(value);
+	/** Disabled or read-only: the list closes and a chip's Remove button says it is disabled. */
+	const locked = Boolean(fieldProps.disabled || fieldProps.readOnly);
+	const [open, setOpen] = useState(false);
+	const [wasLocked, setWasLocked] = useState(locked);
+	if (locked !== wasLocked) {
+		setWasLocked(locked);
+		if (locked) setOpen(false);
+	}
+	const held: Array<string | number> = isMultiple && Array.isArray(value) ? value : [];
+	const isHeld = (option: SelectOption) => held.some((item) => isSameChoice(item, option.value));
+	const selectedOptions = config.options.filter(isHeld);
+	/** A value shows the option spelled like it as chosen, as a native select does, whatever type each is. */
+	const selected = findChoiceOption(config.options, value);
+	const selectValue = selected ? String(value) : '';
+	const selectedLabel = selected?.label;
 	const labelId = `${config.id}-label`;
-	const selectedLabel = config.options.find((option) => optionKey(option) === selectValue)?.label;
 
-	const commitMultiple = (next: string[]) => {
-		combineHandlers(onChange, propsOnChange)(next.map((key) => optionValueOf(config.options, key)));
-	};
-
-	const toggleValue = (nextValue: string) => {
-		const exists = selectedValues.includes(nextValue);
-		commitMultiple(exists ? selectedValues.filter((item) => item !== nextValue) : [...selectedValues, nextValue]);
-	};
+	const settled = hasSettledOptions(config);
+	const commitMultiple = (keys: Array<string | number>) =>
+		onChange(pickChoiceValues(config.options, held, keys, settled));
+	/** A chip stays put in a locked field, and while a list that is not settled disables its option. */
+	const isKept = (option: SelectOption) => locked || (!settled && Boolean(option.disabled));
 
 	return (
 		<FieldGroup
@@ -64,28 +66,20 @@ export function FormSelect({
 				aria-labelledby={labelId}
 				{...(isMultiple
 					? {
-							isOpen: open,
-							onOpenChange: (nextOpen: boolean) => {
-								if (!nextOpen && selectingRef.current) return;
-								setOpen(nextOpen);
-							},
-							selectedKey: null,
+							selectionMode: 'multiple' as const,
+							value: held.map(String),
+							onChange: commitMultiple,
 						}
-					: { selectedKey: selectValue || null })}
-				onSelectionChange={(key: string | number | null) => {
-					if (isMultiple) {
-						selectingRef.current = true;
-						toggleValue(String(key ?? ''));
-						requestAnimationFrame(() => {
-							selectingRef.current = false;
-							setOpen(true);
-						});
-						return;
-					}
-					combineHandlers(onChange, propsOnChange)(optionValueOf(config.options, String(key ?? '')));
-				}}
+					: {
+							selectedKey: selectValue || null,
+							onSelectionChange: (key: string | number | null) =>
+								onChange(findChoiceOption(config.options, key ?? '')?.value ?? String(key ?? '')),
+						})}
+				isOpen={open}
+				onOpenChange={setOpen}
 				isDisabled={fieldProps.disabled}
 				isInvalid={fieldProps['aria-invalid']}
+				placeholder={config.placeholder}
 			>
 				<SelectTrigger
 					data-se-control={isMultiple ? undefined : ''}
@@ -105,7 +99,8 @@ export function FormSelect({
 											role="button"
 											tabIndex={-1}
 											aria-label={`Remove ${option.label}`}
-											className="text-muted-foreground hover:text-foreground"
+											aria-disabled={isKept(option) || undefined}
+											className="text-muted-foreground hover:text-foreground aria-disabled:opacity-50"
 											onPointerDown={(event) => {
 												event.preventDefault();
 												event.stopPropagation();
@@ -113,8 +108,9 @@ export function FormSelect({
 											onClick={(event) => {
 												event.preventDefault();
 												event.stopPropagation();
+												if (isKept(option)) return;
 												commitMultiple(
-													selectedValues.filter((item) => item !== optionKey(option)),
+													held.filter((item) => !isSameChoice(item, option.value)),
 												);
 											}}
 										>
@@ -127,7 +123,7 @@ export function FormSelect({
 							<span className="text-muted-foreground">{config.placeholder || 'Select options'}</span>
 						)
 					) : (
-						<SelectValue placeholder={config.placeholder}>
+						<SelectValue>
 							{({ isPlaceholder, defaultChildren }) => (isPlaceholder ? defaultChildren : selectedLabel)}
 						</SelectValue>
 					)}
@@ -135,7 +131,7 @@ export function FormSelect({
 				<SelectContent>
 					{config.options.map((option) => {
 						const key = optionKey(option);
-						const isSelected = selectedValues.includes(key);
+						const isSelected = isHeld(option);
 						const text = (
 							<span className="grid">
 								<Text slot="label">{option.label}</Text>

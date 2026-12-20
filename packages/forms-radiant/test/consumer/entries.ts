@@ -5,8 +5,8 @@
  * the map dropped is a "module not found" error, which a source alias would hide. The package's own `tsconfig.test-types.json`
  * leaves this folder out. Run via: pnpm check:dist-types, after `build:lib`.
  */
+import { createFormEngine } from '@schema-engine/forms';
 import {
-	createRadiantFormEngine,
 	FormController,
 	FormEngineController,
 	FormRenderer,
@@ -14,7 +14,7 @@ import {
 	radiantRecipes,
 	schemaFormRegistrations,
 } from '@schema-engine/forms-radiant';
-import type { FormAction, FormSubmitContext } from '@schema-engine/forms-radiant';
+import type { FormAction, FormSubmitContext, RadiantRecipePayload } from '@schema-engine/forms-radiant';
 import {
 	ChildGrid,
 	combineHandlers,
@@ -35,15 +35,15 @@ import type {
 	FormShellComponent,
 	FormShellProps,
 	RadiantRecipeAdapterPayload,
-	RadiantRecipePayload,
 	RadiantRecipeSlotFactory,
 } from '@schema-engine/forms-radiant/primitives';
 import { InputElementRegistration } from '@schema-engine/forms-radiant/registrations';
+import { lazySchemaFormRegistrations, loadLazyElements } from '@schema-engine/forms-radiant/registrations/lazy';
 import { FormDebugger, FormDebuggerElement } from '@schema-engine/forms-radiant/debugger';
 import type { FormDebuggerProps } from '@schema-engine/forms-radiant/debugger';
 
 export const values = [
-	createRadiantFormEngine,
+	createFormEngine,
 	FormController,
 	FormEngineController,
 	FormRenderer,
@@ -62,6 +62,8 @@ export const values = [
 	fieldRequired,
 	RequiredMarker,
 	InputElementRegistration,
+	lazySchemaFormRegistrations,
+	loadLazyElements,
 	FormDebugger,
 	FormDebuggerElement,
 ];
@@ -97,3 +99,9 @@ export type RootDefineRecipe = Root['defineRecipe'];
 export type RootFormElements = Root['FormElements'];
 // @ts-expect-error `FormDebugger` is on `/debugger` alone.
 export type RootFormDebugger = Root['FormDebugger'];
+
+// @ts-expect-error `createRadiantFormEngine` is removed: build the engine with `createFormEngine` and pass the recipes you use.
+export type RootCreateRadiantFormEngine = Root['createRadiantFormEngine'];
+
+// @ts-expect-error `RadiantRecipePayload` moved to the root, beside the recipes it types; `/primitives` no longer exports it.
+export type PrimitivesRecipePayload = import('@schema-engine/forms-radiant/primitives').RadiantRecipePayload<{}>;

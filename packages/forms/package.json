@@ -1,7 +1,7 @@
 {
 	"name": "@schema-engine/forms",
 	"type": "module",
-	"version": "0.9.1",
+	"version": "0.10.0",
 	"description": "The forms domain of Schema Engine: JSON forms with elements, validation, constraints, steps, form state and submission, with no renderer",
 	"keywords": [
 		"schema-engine",
@@ -71,7 +71,7 @@
 		"@schema-engine/actions": "workspace:^",
 		"@schema-engine/layout": "workspace:^",
 		"@schema-engine/registry": "workspace:^",
-		"zod": "^4.5.0"
+		"zod": "^4.6.6"
 	},
 	"exports": {
 		"./package.json": {
@@ -116,6 +116,10 @@
 		"./agent-tool": {
 			"types": "./dist/agent-tool/index.d.ts",
 			"import": "./dist/agent-tool/index.js"
+		},
+		"./json-schema": {
+			"types": "./dist/json-schema/index.d.ts",
+			"import": "./dist/json-schema/index.js"
 		}
 	}
 }

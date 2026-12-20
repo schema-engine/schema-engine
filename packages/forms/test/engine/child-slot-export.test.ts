@@ -6,12 +6,13 @@ import { describe, expect, test } from 'vitest';
 import * as z from 'zod/mini';
 import * as api from '@/index';
 import { createFormEngine } from '@/engine/create-form-engine';
-import { elementChildrenSchema } from '@/lib/element-children';
+import { elementChildrenSchema } from '@/schemas/element-children';
 import type { ElementRegistrationConstraint } from '@/builder/types.utils';
 import { ElementCategory } from '@/types/categories';
 import { defineInput } from '@/types/define-element';
 import { compileCollectionEntry, compileDocument } from '../lib/compile-json-schema';
 import { anyValue } from '../lib/any-value';
+import { generateFormConfigSchema, generateJSONSchemaCollection, getFormConfigStandardSchema } from '@/json-schema';
 
 const metadata = (name: string) => ({ name, category: ElementCategory.INPUT });
 
@@ -164,7 +165,7 @@ describe.each(providers)('the children of a container written as %s', (_label, c
 	const engine = createFormEngine({ elements: [createTabs(), tab, text] });
 
 	describe.each(['draft-2020-12', 'draft-07', 'draft-04'] as const)('in a document for %s', (target) => {
-		const accepts = compileDocument(engine.generateFormConfigSchema({ target }), target);
+		const accepts = compileDocument(generateFormConfigSchema(engine, { target }), target);
 
 		test('accepts the element it lists', () => {
 			expect(accepts(validForm)).toBe(true);
@@ -180,7 +181,7 @@ describe.each(providers)('the children of a container written as %s', (_label, c
 	});
 
 	describe.each(['draft-2020-12', 'draft-07', 'draft-04'] as const)('in a collection for %s', (target) => {
-		const collection = engine.generateJSONSchemaCollection({ uri, target }) as unknown as {
+		const collection = generateJSONSchemaCollection(engine, { uri, target }) as unknown as {
 			schemas: Record<string, object>;
 		};
 		const accepts = compileCollectionEntry(collection, uri('element:tabs'), target);
@@ -195,7 +196,7 @@ describe.each(providers)('the children of a container written as %s', (_label, c
 	});
 
 	test('the Standard JSON Schema of the form config types them the same way', () => {
-		const document = engine.getFormConfigStandardSchema()['~standard'].jsonSchema.input({
+		const document = getFormConfigStandardSchema(engine)['~standard'].jsonSchema.input({
 			target: 'draft-2020-12',
 		});
 		const accepts = compileDocument(document);
@@ -221,19 +222,19 @@ describe('a Standard JSON Schema container that refers to a definition of its ow
 	const engine = createFormEngine({ elements: [labelled, tab, text] });
 
 	test('types its children in the document, where the converter moves the schema to a definition of its own', () => {
-		const accepts = compileDocument(engine.generateFormConfigSchema());
+		const accepts = compileDocument(generateFormConfigSchema(engine));
 
 		expect(accepts(validForm)).toBe(true);
 		expect(accepts(formWithChild({ $type: 'text' }))).toBe(false);
 	});
 
 	test('keeps the definition it refers to', () => {
-		const accepts = compileDocument(engine.generateFormConfigSchema());
+		const accepts = compileDocument(generateFormConfigSchema(engine));
 		expect([accepts(withLabel('x')), accepts(withLabel(1))]).toEqual([true, false]);
 	});
 
 	test('types its children in the collection', () => {
-		const collection = engine.generateJSONSchemaCollection({ uri }) as unknown as {
+		const collection = generateJSONSchemaCollection(engine, { uri }) as unknown as {
 			schemas: Record<string, object>;
 		};
 		const accepts = compileCollectionEntry(collection, uri('element:tabs'));
@@ -255,14 +256,14 @@ describe('a Standard JSON Schema container that sets an $id of its own', () => {
 	const engine = createFormEngine({ elements: [resource, tab, text] });
 
 	test('cannot be typed in a document, where a $ref written in it would resolve against its $id', () => {
-		const error = thrown(() => engine.generateFormConfigSchema());
+		const error = thrown(() => generateFormConfigSchema(engine));
 
 		expect(error).toBeInstanceOf(RegistryError);
 		expect(error).toMatchObject({ code: 'unreachable-child-path', $type: 'tabs', childPath: ['elements'] });
 	});
 
 	test('cannot be typed in a collection either, since its slot is inside a resource of its own', () => {
-		const error = thrown(() => engine.generateJSONSchemaCollection({ uri }));
+		const error = thrown(() => generateJSONSchemaCollection(engine, { uri }));
 
 		expect(error).toBeInstanceOf(RegistryError);
 		expect(error).toMatchObject({ code: 'unreachable-child-path', $type: 'tabs', childPath: ['elements'] });
@@ -286,7 +287,7 @@ describe('an element whose Standard JSON Schema sets an $id of its own, held by 
 	const engine = createFormEngine({ elements: [tab, leaf, text] });
 
 	test('is referred to from the collection by its URI, and keeps its own base for its own references', () => {
-		const collection = engine.generateJSONSchemaCollection({ uri }) as unknown as {
+		const collection = generateJSONSchemaCollection(engine, { uri }) as unknown as {
 			schemas: Record<string, object>;
 		};
 		const accepts = compileCollectionEntry(collection, uri('element:tab'));
@@ -297,7 +298,7 @@ describe('an element whose Standard JSON Schema sets an $id of its own, held by 
 	});
 
 	test.each(['draft-2020-12', 'draft-07'] as const)('is referred to from a collection for %s', (target) => {
-		const collection = engine.generateJSONSchemaCollection({ uri, target }) as unknown as {
+		const collection = generateJSONSchemaCollection(engine, { uri, target }) as unknown as {
 			schemas: Record<string, object>;
 		};
 		const accepts = compileCollectionEntry(collection, uri('element:tab'), target);
@@ -307,7 +308,7 @@ describe('an element whose Standard JSON Schema sets an $id of its own, held by 
 	});
 
 	test('is referred to from the document by its definition', () => {
-		const accepts = compileDocument(engine.generateFormConfigSchema());
+		const accepts = compileDocument(generateFormConfigSchema(engine));
 
 		expect(accepts(inForm({ $type: 'leaf', label: 'x' }))).toBe(true);
 		expect(accepts(inForm({ $type: 'leaf', label: 1 }))).toBe(false);
@@ -321,7 +322,7 @@ describe('the children of a container are a list whatever its schema leaves open
 	const list = { description: 'Anything', type: 'array', items: { anyOf: [{ $ref: '#/$defs/element:tab' }] } };
 
 	test('an open slot of a Standard JSON Schema container is an array in the document', () => {
-		const document = open.generateFormConfigSchema() as unknown as {
+		const document = generateFormConfigSchema(open) as unknown as {
 			$defs: Record<string, { properties: Record<string, unknown> }>;
 		};
 
@@ -329,7 +330,7 @@ describe('the children of a container are a list whatever its schema leaves open
 	});
 
 	test('and in the collection', () => {
-		const collection = open.generateJSONSchemaCollection({ uri }) as unknown as {
+		const collection = generateJSONSchemaCollection(open, { uri }) as unknown as {
 			schemas: Record<string, { properties: Record<string, unknown> }>;
 		};
 
@@ -340,7 +341,7 @@ describe('the children of a container are a list whatever its schema leaves open
 	});
 
 	test('so a single child object is not accepted where a list goes', () => {
-		const accepts = compileDocument(open.generateFormConfigSchema());
+		const accepts = compileDocument(generateFormConfigSchema(open));
 		const single = {
 			...validForm,
 			steps: [{ ...validForm.steps[0], elements: [{ $type: 'tabs', elements: { $type: 'tab', elements: [] } }] }],
@@ -363,7 +364,7 @@ describe('a container without accepts', () => {
 	const everyElement = ['group', 'tab', 'text'];
 
 	test('takes every element of the engine, as a reference to each definition', () => {
-		const document = engine.generateFormConfigSchema() as unknown as {
+		const document = generateFormConfigSchema(engine) as unknown as {
 			$defs: Record<string, { properties: { elements: { items: unknown } } }>;
 		};
 
@@ -373,7 +374,7 @@ describe('a container without accepts', () => {
 	});
 
 	test('refers to each definition of a collection by the uri it was written with', () => {
-		const collection = engine.generateJSONSchemaCollection({ uri }) as unknown as {
+		const collection = generateJSONSchemaCollection(engine, { uri }) as unknown as {
 			schemas: Record<string, { properties: { elements: { items: unknown } } }>;
 		};
 
@@ -383,7 +384,7 @@ describe('a container without accepts', () => {
 	});
 
 	test('refers to a draft-07 definition under definitions', () => {
-		const document = engine.generateFormConfigSchema({ target: 'draft-07' }) as unknown as {
+		const document = generateFormConfigSchema(engine, { target: 'draft-07' }) as unknown as {
 			definitions: Record<string, { properties: { elements: { items: unknown } } }>;
 		};
 
@@ -397,7 +398,7 @@ describe('the slot of a container the export cannot read', () => {
 	test.each([[undefined], ['array' as const]])(
 		'is written as a list of the accepted elements for containerKind %s',
 		(containerKind) => {
-			const document = openTabsEngine(containerKind).generateFormConfigSchema() as unknown as {
+			const document = generateFormConfigSchema(openTabsEngine(containerKind)) as unknown as {
 				$defs: Record<string, { properties: Record<string, unknown>; required?: string[] }>;
 			};
 			const definition = document.$defs['element:tabs']!;
@@ -411,7 +412,7 @@ describe('the slot of a container the export cannot read', () => {
 	);
 
 	test('is listed as an entry of the collection with the same slot', () => {
-		const collection = openTabsEngine().generateJSONSchemaCollection({ uri }) as unknown as {
+		const collection = generateJSONSchemaCollection(openTabsEngine(), { uri }) as unknown as {
 			schemas: Record<string, { properties: Record<string, unknown> }>;
 		};
 
@@ -439,11 +440,11 @@ describe('a container whose slot cannot be reached', () => {
 		const engine = createFormEngine({ elements: [container, tab, text] });
 
 		test.each([
-			['the form config', () => engine.generateFormConfigSchema()],
-			['the collection', () => engine.generateJSONSchemaCollection()],
+			['the form config', () => generateFormConfigSchema(engine)],
+			['the collection', () => generateJSONSchemaCollection(engine)],
 			[
 				'the Standard JSON Schema',
-				() => engine.getFormConfigStandardSchema()['~standard'].jsonSchema.input({ target: 'draft-2020-12' }),
+				() => getFormConfigStandardSchema(engine)['~standard'].jsonSchema.input({ target: 'draft-2020-12' }),
 			],
 		])('throws for %s, naming the $type', (_what, run) => {
 			const error = thrown(run);
@@ -466,8 +467,8 @@ describe('a container that accepts an element no registration declares', () => {
 	});
 
 	test.each([
-		['the form config', () => engine.generateFormConfigSchema()],
-		['the collection', () => engine.generateJSONSchemaCollection()],
+		['the form config', () => generateFormConfigSchema(engine)],
+		['the collection', () => generateJSONSchemaCollection(engine)],
 	])('throws unknown-accepted-type for %s, naming the container and the name', (_what, run) => {
 		const error = thrown(run);
 
@@ -493,14 +494,17 @@ describe('the engine no longer exposes its schema internals', () => {
 	});
 
 	test.each([
+		'getAuthoringInstructions',
 		'getSchemaCatalog',
+		'describeViewCatalog',
+		'describeRecipe',
 		'generateFormConfigSchema',
 		'generateJSONSchemaCollection',
 		'generateActionConfigSchema',
 		'getFormConfigStandardSchema',
 		'getActionConfigStandardSchema',
-	])('keeps %s', (name) => {
-		expect(typeof (engine as unknown as Record<string, unknown>)[name]).toBe('function');
+	])('has no %s, which is a function of @schema-engine/forms/json-schema', (name) => {
+		expect(name in engine).toBe(false);
 	});
 });
 

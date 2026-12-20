@@ -2,7 +2,7 @@ import { expect, onTestFinished, test } from 'vitest';
 import { findFieldControl } from '@ecopages/radiant-ui/form';
 import { jsx } from '@ecopages/jsx/jsx-runtime';
 import * as z from 'zod/mini';
-import { defineInput, type ConstraintLogic } from '@schema-engine/forms';
+import { defineInput, type ConstraintLogic, createFormEngine } from '@schema-engine/forms';
 import type { ConstraintElement } from '@/components/internals/constraint-element';
 import { createRoot } from '@ecopages/jsx/client';
 import { FormController } from '@/adapters/radiant/controller';
@@ -10,11 +10,10 @@ import { containerOf, fieldOf, hasFieldOf, isFieldDisabled } from './mount-field
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { FormField } from '@/elements/form-field';
 import type { SeMaskedInput } from '@/elements/inputs/form-masked-input';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
 import { anyValue } from '../lib/any-value';
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 test('authored disabled survives live constraints', async () => {
 	const host = document.createElement('div');
@@ -539,7 +538,7 @@ test('a control that connects after its field takes the disable the form holds f
 		metadata: { name: 'Late', category: 'input' },
 		render: () => FormField({ children: null }),
 	});
-	const lateEngine = createRadiantFormEngine({ elements: [...schemaFormRegistrations, late] });
+	const lateEngine = createFormEngine({ elements: [...schemaFormRegistrations, late] });
 	const host = document.createElement('div');
 	document.body.append(host);
 	const root = createRoot(host);
@@ -746,7 +745,7 @@ test('an unnamed constrained element in an array row resolves its siblings in th
 		metadata: { name: 'Note', category: 'input' },
 		render: () => jsx('p', { children: 'note' }),
 	});
-	const noteEngine = createRadiantFormEngine({ elements: [...schemaFormRegistrations, note] });
+	const noteEngine = createFormEngine({ elements: [...schemaFormRegistrations, note] });
 	const host = document.createElement('div');
 	document.body.append(host);
 	const root = createRoot(host);

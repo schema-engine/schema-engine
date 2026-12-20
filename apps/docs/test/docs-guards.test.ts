@@ -26,6 +26,9 @@ const SHADCN_PAGES: Record<string, string> = {
 	'examples/branching-survey': 'The React file registers the fields the shadcn registry installs.',
 	'examples/submit-notify-reset': 'The React file registers the fields the shadcn registry installs.',
 	'examples/server-driven-form': 'The React file registers the fields the shadcn registry installs.',
+	'examples/derived-content': 'The React file registers the fields the shadcn registry installs.',
+	'examples/breed-by-animal': 'The React file registers the fields the shadcn registry installs.',
+	'examples/profession-by-country': 'The React file registers the fields the shadcn registry installs.',
 	'examples/theming':
 		'The colour roles a shadcn theme reads, which the tone axis sets, and the fields the registry installs.',
 };

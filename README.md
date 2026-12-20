@@ -46,14 +46,14 @@ The inner array is a group: its entries run together. A failure with `shouldCont
 
 A form is a document too. Constraints are data: this field shows only when `country` is `US`.
 
-```ts
+```json
 {
-	$type: 'select',
-	id: 'state',
-	name: 'state',
-	label: 'State',
-	options: [{ label: 'California', value: 'CA' }],
-	constraints: [{ field: 'country', operator: 'equals', value: 'US', $type: 'show' }],
+	"$type": "select",
+	"id": "state",
+	"name": "state",
+	"label": "State",
+	"options": [{ "label": "California", "value": "CA" }],
+	"constraints": [{ "field": "country", "operator": "equals", "value": "US", "$type": "show" }]
 }
 ```
 
@@ -93,14 +93,14 @@ graph TD
 
 ## Packages
 
-| Package                                                                                   | What it is                                                                                                                                                    |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **[@schema-engine/registry](https://schema-engine.com/docs/registry/overview)**           | The registration contract and the registries that hold registrations by `$type`, with an optional YAML reader that reports errors by line and column.         |
-| **[@schema-engine/actions](https://schema-engine.com/docs/actions/overview)**             | Registered behaviour that runs in sequences and parallel groups, answers triggers and cancels cooperatively. `parseActions` checks a workflow before it runs. |
-| **[@schema-engine/layout](https://schema-engine.com/docs/layout/overview)**               | A grid with named placement and drawn areas, named appearance axes, and one compiled theme and stylesheet. It does not depend on forms.                       |
-| **[@schema-engine/forms](https://schema-engine.com/docs/forms/overview)**                 | The forms domain: elements, validation rules, constraints, steps, the form state and the submit lifecycle, with no renderer.                                  |
-| **[@schema-engine/forms-react](https://schema-engine.com/docs/forms-react/overview)**     | Renders a form with React. The form state hooks and primitives are for widgets you write, and ready-made fields are an optional shadcn registry.              |
-| **[@schema-engine/forms-radiant](https://schema-engine.com/docs/forms-radiant/overview)** | Renders a form with Radiant. The elements and the view recipes ship in the package.                                                                           |
+| Package                                                                                   | What it is                                                                                                                                                                    |
+| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **[@schema-engine/registry](https://schema-engine.com/docs/registry/overview)**           | The registration contract and the registries that hold registrations by `$type`, with an optional YAML reader that reports errors by line and column.                         |
+| **[@schema-engine/actions](https://schema-engine.com/docs/actions/overview)**             | Registered behaviour that runs in sequences and parallel groups, answers triggers and cancels cooperatively. `parseActions` checks a workflow before it runs.                 |
+| **[@schema-engine/layout](https://schema-engine.com/docs/layout/overview)**               | A grid with named placement and drawn areas, named appearance axes, and one compiled theme and stylesheet. It does not depend on forms.                                       |
+| **[@schema-engine/forms](https://schema-engine.com/docs/forms/overview)**                 | The forms domain: elements, validation rules, constraints, steps, the form state and the submit lifecycle, with no renderer.                                                  |
+| **[@schema-engine/forms-react](https://schema-engine.com/docs/forms-react/overview)**     | Renders a form with React. The form state hooks and primitives are for widgets you write, and ready-made fields are an optional shadcn registry.                              |
+| **[@schema-engine/forms-radiant](https://schema-engine.com/docs/forms-radiant/overview)** | Renders a form with Radiant. The elements and the view recipes ship in the package, and the widgets can load on demand, a field staying unavailable until its widget arrives. |
 
 ---
 
@@ -113,7 +113,7 @@ Each section of the docs starts with its installation and a quick start that run
 - [Forms React](https://schema-engine.com/docs/forms-react/getting-started): a form with widgets of your own.
 - [Forms Radiant](https://schema-engine.com/docs/forms-radiant/getting-started): a form with the Radiant elements.
 
-To try unreleased work, install a canary: every push to `next` with a pending changeset and a passing CI run publishes the packages under the `canary` dist-tag (`pnpm add @schema-engine/forms@canary`). See [CONTRIBUTING.md](./CONTRIBUTING.md#canary-builds).
+To try unreleased work, install a canary (`pnpm add @schema-engine/forms@canary`). Canaries are published on demand with `gh workflow run release.yml --ref next`, not on every merge. See [CONTRIBUTING.md](./CONTRIBUTING.md#canary-builds).
 
 ---
 
@@ -126,6 +126,7 @@ The [documentation](https://schema-engine.com/docs/schema-engine/introduction) r
 - **[Forms](https://schema-engine.com/docs/forms/overview)**, **[Forms React](https://schema-engine.com/docs/forms-react/overview)** and **[Forms Radiant](https://schema-engine.com/docs/forms-radiant/overview)**
 - **[Layout](https://schema-engine.com/docs/layout/overview)**: grid, appearance axes and theming
 - **[Examples](https://schema-engine.com/docs/examples/overview)**: tested examples with the files to copy
+- **[Renderer authors](https://schema-engine.com/docs/renderer-authors/write-a-renderer)**: the form runtime, state container and native validity, for a renderer of your own
 - **[shadcn registry sources](./registry/README.md)**: the optional React fields and recipes for Forms React, including the fixed-width masked input
 - **[Contributing](./CONTRIBUTING.md)**: the pre-commit hook and how to run its checks locally
 

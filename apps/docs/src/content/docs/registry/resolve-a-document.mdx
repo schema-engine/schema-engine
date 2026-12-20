@@ -18,9 +18,10 @@ Every registration has one shape. A node's `render` receives its validated confi
 
 ```ts title="blocks.ts"
 import * as z from 'zod/mini';
+import { en } from 'zod/v4/locales';
 import { createRegistry, type BaseRegistration } from '@schema-engine/registry';
 
-z.config(z.locales.en());
+z.config(en());
 
 export interface Block extends BaseRegistration {
 	render(config: unknown, children: string[]): string;
@@ -317,17 +318,18 @@ The same registrations describe the document to a tool that is not TypeScript: a
 
 ```ts title="document-schema.ts"
 import * as z from 'zod/mini';
+import { $ZodType } from 'zod/v4/core';
 import { exportTreeSchema } from '@schema-engine/registry';
 import { blocks } from './blocks';
 
 export const documentSchema = exportTreeSchema(blocks, {
 	accepts: ['stack'],
 	resolve: (schema, { io, target }) =>
-		schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
+		schema instanceof $ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
 });
 ```
 
-`resolve` receives any Standard Schema and `z.toJSONSchema` takes a Zod one, so `instanceof z.core.$ZodType` narrows it, and a schema that is not Zod returns `undefined`, which lists it as an open node. A schema that mixes in a layout schema exports the same way, as [Layout](/docs/layout/overview#a-layout-key-in-a-registration) shows. Zod writes a union of primitives as a `type` list, which strict Ajv refuses unless it is created with `allowUnionTypes: true`.
+`resolve` receives any Standard Schema and `z.toJSONSchema` takes a Zod one, so `instanceof $ZodType` narrows it, and a schema that is not Zod returns `undefined`, which lists it as an open node. A schema that mixes in a layout schema exports the same way, as [Layout](/docs/layout/overview#a-layout-key-in-a-registration) shows. Zod writes a union of primitives as a `type` list, which strict Ajv refuses unless it is created with `allowUnionTypes: true`.
 
 The document has one definition per `$type` under `$defs`, and the root is the union of `accepts`. Only the slot of each child path is replaced, by the union of what it accepts, so what the schema says about the list (`required`, `minItems`, `maxItems`) stays. The `stack` of this page exports as:
 
@@ -385,6 +387,7 @@ export const flowNodes = createRegistry('FlowNode', [
 
 ```ts title="narrowed-document.ts"
 import * as z from 'zod/mini';
+import { $ZodType } from 'zod/v4/core';
 import { createRegistry, exportTreeSchema, safeParseTree } from '@schema-engine/registry';
 import { flowNodes, answerTest } from './flow';
 
@@ -397,7 +400,7 @@ export function flowFor(fieldNames: [string, ...string[]]) {
 		jsonSchema: exportTreeSchema(registry, {
 			accepts: ['flow'],
 			resolve: (schema, { io, target }) =>
-				schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
+				schema instanceof $ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
 		}),
 		parse: (document: unknown) => safeParseTree(registry, document, { accepts: ['flow'] }),
 	};
@@ -412,6 +415,7 @@ A document may name `$type`s from more than one registry, a layout registry and 
 
 ```ts title="two-registries.ts"
 import * as z from 'zod/mini';
+import { $ZodType } from 'zod/v4/core';
 import { createRegistry, exportTreeSchema, safeParseTree } from '@schema-engine/registry';
 
 const layouts = createRegistry('Layout', [
@@ -444,7 +448,7 @@ export function knobValues(document: unknown): number[] {
 export const documentSchema = exportTreeSchema([layouts, components], {
 	accepts: ['machine-layout'],
 	resolve: (schema, { io, target }) =>
-		schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
+		schema instanceof $ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
 });
 ```
 

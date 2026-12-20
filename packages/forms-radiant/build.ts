@@ -41,4 +41,5 @@ await buildLib({
 	exclude: ['.stories.', '.play.', '.test.', '.d.ts', '/stories/'],
 	plugins: [cssStubPlugin()],
 	preserveModules: true,
+	splitting: true,
 });

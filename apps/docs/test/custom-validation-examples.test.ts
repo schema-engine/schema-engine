@@ -5,6 +5,7 @@ import { anyValue } from './any-value';
 import * as z from 'zod/mini';
 import { afterEach, expect, test, vi } from 'vitest';
 import {
+	createAsyncRuleHandler,
 	createFormEngine,
 	defineInput,
 	BaseFieldSchema,
@@ -68,22 +69,26 @@ function runInThisRealm(code: string, exports: Record<string, unknown>, require:
 }
 
 test('the documented username rule reports a taken name, and a failed request is not reported as taken', async () => {
+	vi.useFakeTimers();
 	const modules: Record<string, unknown> = {
 		'zod/mini': z,
-		'@schema-engine/forms': { createFormEngine, ValidationUnavailable },
+		'@schema-engine/forms': { createAsyncRuleHandler, createFormEngine, ValidationUnavailable },
 	};
 	const exports: Record<string, unknown> = {};
 	runInThisRealm(example('## A custom async rule'), exports, (name: string) => modules[name]);
 	const { engine } = exports as { engine: ReturnType<typeof createFormEngine> };
 	const registration = engine.validations.get('uniqueUsername');
 	if (!registration) throw new Error('uniqueUsername is not registered');
-	const check = (fetch: FormFetch) => {
+	const check = async (fetch: FormFetch) => {
 		const schema = createFormEngine({ validations: [registration], fetch }).validations.createSchema(
 			{ $type: 'uniqueUsername' },
 			createValidationContext(),
 		);
 		if (!schema) throw new Error('uniqueUsername is not registered');
-		return schema.safeParseAsync('ada');
+		const parsing = schema.safeParseAsync('ada');
+		parsing.catch(() => undefined);
+		await vi.advanceTimersByTimeAsync(300);
+		return parsing;
 	};
 	const answer =
 		(body: unknown, status = 200) =>

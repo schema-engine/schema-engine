@@ -42,7 +42,7 @@ export const engine = createFormEngine({ csrf: fromMeta });
 
 | Where                     | How                                                                      |
 | ------------------------- | ------------------------------------------------------------------------ |
-| Requests the engine makes | `engine.fetch`, which the `async` validation rule uses.                  |
+| Requests the engine makes | `engine.fetch`, which the `async` rule and derivations use.              |
 | Actions                   | `context.fetch` is the same function.                                    |
 | `onSubmit`                | The `fetch` in its second argument is the same function.                 |
 | A native post (Radiant)   | A hidden input named by `field`, added right before the post. See below. |

@@ -33,7 +33,7 @@ const DropzoneContext = createContext<DropzoneContextType | undefined>(undefined
  *
  * @remarks
  * The label's `for` binds the button by `id`, the form registers and focuses it by `ref`, and the field's state reaches
- * assistive technology through `aria-invalid` and `aria-describedby`. The label names the button, which hides the text it shows (the instructions or the chosen files), so a button with an `id` (one a label binds) is also described by that text, after the field's own description reference. Without an `id` that text is the button's name and is not repeated as its description. The file input inside takes none of them. `ref`
+ * assistive technology through `aria-invalid` and `aria-describedby`. The label names the button, which hides the text it shows (the instructions or the chosen files), so a button with an `id` (one a label binds) is also described by that text, after the field's own description reference. Without an `id` that text is the button's name and is not repeated as its description. The zone's file input takes none of them. `ref`
  * holds the button as react-dropzone types its root.
  */
 type DropzoneControlProps = Pick<ComponentProps<'button'>, 'id' | 'aria-invalid' | 'aria-describedby'> & {
@@ -56,6 +56,12 @@ export type DropzoneProps = Omit<DropzoneOptions, 'onDrop'> &
  * @remarks
  * react-dropzone gives its root `role="presentation"` unless `getRootProps` is given a role, which would hide the
  * button from role queries and assistive technology, so the zone passes the role the button has natively.
+ *
+ * The file input sits beside the button, because a button holds no other control, and is hidden from assistive
+ * technology: the button opens the file chooser for it.
+ *
+ * A selection with a file the zone refuses (too large, too small, not accepted) still hands the others to `onDrop`,
+ * and `onError` gets the reason of the first refusal after it. A selection of refused files only reaches `onError`.
  */
 export const Dropzone = ({
 	id,
@@ -87,12 +93,12 @@ export const Dropzone = ({
 		noDrag: readOnly,
 		noKeyboard: readOnly,
 		onDrop: (acceptedFiles, fileRejections, event) => {
-			if (fileRejections.length > 0) {
-				const message = fileRejections.at(0)?.errors.at(0)?.message;
-				onError?.(new Error(message));
-				return;
+			if (fileRejections.length === 0 || acceptedFiles.length > 0) {
+				onDrop?.(acceptedFiles, fileRejections, event);
 			}
-			onDrop?.(acceptedFiles, fileRejections, event);
+			if (fileRejections.length > 0) {
+				onError?.(new Error(fileRejections[0]?.errors[0]?.message));
+			}
 		},
 		...props,
 	});
@@ -113,6 +119,7 @@ export const Dropzone = ({
 	);
 	return (
 		<DropzoneContext.Provider key={JSON.stringify(src)} value={{ src, accept, maxSize, minSize, maxFiles }}>
+			<input {...getInputProps()} disabled={disabled} aria-hidden />
 			<Button
 				id={id}
 				aria-invalid={ariaInvalid}
@@ -129,7 +136,6 @@ export const Dropzone = ({
 				{...getRootProps({ role: 'button' })}
 				ref={zoneRef}
 			>
-				<input {...getInputProps()} disabled={disabled} />
 				<span id={contentId} className="contents">
 					{children}
 				</span>

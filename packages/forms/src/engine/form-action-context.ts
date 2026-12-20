@@ -8,7 +8,7 @@ import type { FormStateError } from '../state-container/types.js';
  * @remarks
  * `errors` is flat, one entry per dotted field path, so `address.street` is read as
  * `errors['address.street']` in every renderer and a container and a row inside it
- * can both fail, and `touched` is flat the same way. A renderer that keeps them in another shape
+ * can both fail, and `touched` and `dirty` are flat the same way. A renderer that keeps them in another shape
  * converts them before building the context.
  *
  * `isValid` is the snapshot's: true when no error is recorded, in every renderer. It says
@@ -22,6 +22,12 @@ export interface FormActionContextFormState {
 	errors: Readonly<Record<string, FormStateError>>;
 	/** Touched fields by dotted path, `true` at each field the user has touched. */
 	touched: Readonly<Partial<Record<string, boolean>>>;
+	/**
+	 * Dirty fields by dotted path, `true` at each field whose value differs from the default, as `snapshot.dirty` says.
+	 *
+	 * @remarks `dirty` is optional: absent means no field is dirty. Like `errors`, it is a plain record keyed by dotted path, so read a path by its own key: `dirty?.[path] === true`, since `dirty?.toString` is a method of `Object.prototype` when no field of that name is dirty.
+	 */
+	dirty?: Readonly<Record<string, true>>;
 	submitCount: number;
 }
 
@@ -30,6 +36,8 @@ interface BuildFormActionContextOptions<TForm extends BuilderActionBaseContext['
 	detail?: Pick<BuilderActionBaseContext, 'changed' | 'invalid' | 'field'>;
 	config: { id?: string };
 	values: Record<string, unknown>;
+	/** Drops the values the config marks as secret, which the context hands to actions as `omitSensitive`. */
+	omitSensitive: BuilderActionBaseContext['omitSensitive'];
 	formState: FormActionContextFormState;
 	/**
 	 * The current step: its id, its position among the steps that are not skipped, how many there are and when it became
@@ -54,6 +62,7 @@ const countTouched = (touched: Readonly<Partial<Record<string, boolean>>>): numb
 export function buildFormActionContext<TForm extends BuilderActionBaseContext['form']>({
 	config,
 	values,
+	omitSensitive,
 	formState,
 	step,
 	mountedAt,
@@ -66,11 +75,13 @@ export function buildFormActionContext<TForm extends BuilderActionBaseContext['f
 	return {
 		formId: config.id || 'unnamed-form',
 		formData: values,
+		omitSensitive,
 		stepId: step.id,
 		currentStep: step.position,
 		totalSteps: step.total,
 		isValid: formState.isValid,
 		errors: formState.errors,
+		dirty: formState.dirty,
 		metadata: {
 			stepStartTime: step.startedAt,
 			stepTime: now - step.startedAt,

@@ -14,6 +14,7 @@ import {
 	PhoneRuleSchema,
 } from '@/schemas/validation';
 import { anyValue } from '../lib/any-value';
+import { generateJSONSchemaCollection, getSchemaCatalog } from '@/json-schema';
 
 const noteSchema = z.object({
 	$type: z.literal('note'),
@@ -235,11 +236,11 @@ test('extend preserves an explicitly supplied metadata catalog', () => {
 		componentType: ComponentType.Element,
 	});
 	const engine = createFormEngine({ catalog });
-	const before = engine.generateJSONSchemaCollection();
+	const before = generateJSONSchemaCollection(engine);
 	expect(JSON.stringify(before)).toContain('custom:metadata');
 	const extended = engine.extend({ elements: [noteElement] });
-	const after = extended.generateJSONSchemaCollection();
-	expect(extended.getSchemaCatalog()).not.toBe(catalog);
+	const after = generateJSONSchemaCollection(extended);
+	expect(getSchemaCatalog(extended)).not.toBe(catalog);
 	expect(after.schemas).toHaveProperty('custom:metadata', before.schemas['custom:metadata']);
 	expect(after.schemas).toHaveProperty('element:note');
 	expect(catalog.getRegisteredSchemas()).toHaveLength(1);
@@ -256,7 +257,7 @@ test('a supplied catalog is copied and gains every registration entry', () => {
 	const engine = createFormEngine({ elements: [noteElement], catalog });
 	const extended = createFormEngine({ elements: [noteElement] }).extend({ elements: [textareaElement], catalog });
 
-	expect(Object.keys(engine.generateJSONSchemaCollection().schemas)).toEqual([
+	expect(Object.keys(generateJSONSchemaCollection(engine).schemas)).toEqual([
 		'custom:metadata',
 		'element:note',
 		'axis:size',
@@ -268,7 +269,7 @@ test('a supplied catalog is copied and gains every registration entry', () => {
 		'grid-layout-breakpoint',
 		'constraint',
 	]);
-	expect(Object.keys(extended.generateJSONSchemaCollection().schemas)).toEqual([
+	expect(Object.keys(generateJSONSchemaCollection(extended).schemas)).toEqual([
 		'custom:metadata',
 		'element:note',
 		'element:textarea',
@@ -294,10 +295,10 @@ test('extend replaces the catalog schema for an overridden registration', () => 
 	});
 	const base = createFormEngine({ elements: [noteElement] });
 	const extended = base.extend({ elements: [replacement] });
-	const schemas = extended.generateJSONSchemaCollection().schemas as Record<string, Record<string, unknown>>;
+	const schemas = generateJSONSchemaCollection(extended).schemas as Record<string, Record<string, unknown>>;
 
 	expect(schemas['element:note'].properties).toHaveProperty('revision');
-	expect(base.generateJSONSchemaCollection().schemas).toHaveProperty('element:note');
+	expect(generateJSONSchemaCollection(base).schemas).toHaveProperty('element:note');
 });
 
 test('extend replaces the catalog title and description for an overridden registration', () => {
@@ -311,11 +312,11 @@ test('extend replaces the catalog title and description for an overridden regist
 	const base = createFormEngine({ elements: [noteElement] });
 	const extended = base.extend({ elements: [replacement] });
 
-	expect(extended.getSchemaCatalog().get('element:note')).toMatchObject({
+	expect(getSchemaCatalog(extended).get('element:note')).toMatchObject({
 		title: 'Revised note',
 		description: 'A dated note',
 	});
-	expect(base.getSchemaCatalog().get('element:note')?.title).toBe('Note');
+	expect(getSchemaCatalog(base).get('element:note')?.title).toBe('Note');
 });
 
 describe('the duplicates option', () => {

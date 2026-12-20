@@ -27,6 +27,10 @@ export interface FormFieldState {
 const isAround = (mark: string, path: string): boolean => path === mark || path.startsWith(`${mark}.`);
 const isBelow = (mark: string, path: string): boolean => mark.startsWith(`${path}.`);
 
+/** Whether the path, a path around it or a path below it is among the marks. */
+export const isMarked = (marks: Readonly<Record<string, unknown>>, path: string): boolean =>
+	Object.keys(marks).some((mark) => isAround(mark, path) || isBelow(mark, path));
+
 /** Stands for "no error" and "no warning" as a key of the intern tables: it is never handed out. */
 const NO_ERROR: object = Object.freeze({});
 const NO_WARNING: object = Object.freeze({});
@@ -88,13 +92,12 @@ export function selectFieldState(snapshot: FormStateSnapshot, path: string): For
 	if (!states) fieldStates.set(snapshot, (states = new Map()));
 	let state = states.get(path);
 	if (!state) {
-		const touched = Object.keys(snapshot.touched);
 		const dirty = Object.keys(snapshot.dirty);
 		const folded = foldFieldParticipation(snapshot.participation.fields, path);
 		state = internFieldState(
 			errorAt(snapshot, path),
 			selectWarning(snapshot, path),
-			touched.some((mark) => isAround(mark, path) || isBelow(mark, path)),
+			isMarked(snapshot.touched, path),
 			dirty.some((mark) => mark === path || isBelow(mark, path)),
 			Object.hasOwn(snapshot.validating, path),
 			folded.hidden,

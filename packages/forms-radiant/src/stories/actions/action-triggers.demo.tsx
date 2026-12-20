@@ -12,12 +12,12 @@ import {
 	type BuilderActionRuntimeContext,
 	type BuilderActionRegistration,
 	type FormConfig,
+	createFormEngine,
 } from '@schema-engine/forms';
 import * as z from 'zod/mini';
 import { FormRenderer } from '@/components/internals/form-renderer.js';
 import { FormController } from '@/adapters/radiant/controller/index.js';
 import { schemaFormRegistrations } from '@/registrations/index.js';
-import { createRadiantFormEngine } from '@/registries/builder-registry.js';
 import { ValidationPresets } from '@/stories/shared/form-builder.js';
 
 export interface ActionLogEntry {
@@ -86,7 +86,7 @@ function loggerPlugin(): BuilderActionRegistration<'event_logger', typeof Logger
 }
 
 const demoLoggerPlugin = loggerPlugin();
-const demoEngine = createRadiantFormEngine({
+const demoEngine = createFormEngine({
 	elements: schemaFormRegistrations,
 	actions: [
 		demoLoggerPlugin,
@@ -102,7 +102,7 @@ const demoFormConfig = {
 	id: 'action-triggers-demo',
 	title: 'Action Triggers Demo',
 	description: 'Interact with the form to see actions trigger in real time.',
-	mode: 'free',
+	navigation: 'free',
 	steps: [
 		{
 			id: 'demo',
@@ -192,7 +192,8 @@ export class ActionDashboardElement extends RadiantElement {
 							Clear logs
 						</RuiButton>
 					</div>
-					<div class="se-action-demo__scroll">
+					{/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a region that scrolls must take focus, so a keyboard can scroll it */}
+					<section class="se-action-demo__scroll" aria-label="Action log" tabindex={0}>
 						<ul class="se-action-demo__log-list">
 							{this.logs.length ? (
 								this.logs.map((log) => (
@@ -222,14 +223,15 @@ export class ActionDashboardElement extends RadiantElement {
 								</li>
 							)}
 						</ul>
-					</div>
+					</section>
 				</section>
 				<section class="se-action-demo__card">
 					<RuiHeading size="sm" class="se-action-demo__card-heading">
 						<RuiHeadingTitle as="h3">Events by Trigger</RuiHeadingTitle>
 						<RuiHeadingDescription>Grouped view of all trigger types</RuiHeadingDescription>
 					</RuiHeading>
-					<div class="se-action-demo__scroll">
+					{/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a region that scrolls must take focus, so a keyboard can scroll it */}
+					<section class="se-action-demo__scroll" aria-label="Events by trigger" tabindex={0}>
 						<ul class="se-action-demo__summary-list">
 							{Object.keys(grouped).length ? (
 								Object.entries(grouped).map(([trigger, logs]) => (
@@ -261,7 +263,7 @@ export class ActionDashboardElement extends RadiantElement {
 								<li class="se-action-demo__empty">No triggers fired yet.</li>
 							)}
 						</ul>
-					</div>
+					</section>
 				</section>
 			</div>
 		);
@@ -290,14 +292,14 @@ export class ActionDemoControlsElement extends RadiantElement {
 	}
 }
 
-function ActionDemoControls() {
+export function ActionDemoControls() {
 	return <se-action-demo-controls />;
 }
 
 export function ActionTriggersDemo() {
 	return (
 		<div class="se-action-demo">
-			<header class="se-action-demo__header">
+			<div class="se-action-demo__header">
 				<RuiHeading size="sm" class="se-action-demo__page-heading">
 					<RuiHeadingTitle as="h2">Action Triggers Interactive Demo</RuiHeadingTitle>
 					<RuiHeadingDescription>
@@ -307,7 +309,7 @@ export function ActionTriggersDemo() {
 				<div class="se-action-demo__controls">
 					<ActionDemoControls />
 				</div>
-			</header>
+			</div>
 			<div class="se-action-demo__grid">
 				<div>
 					<section class="se-action-demo__card">

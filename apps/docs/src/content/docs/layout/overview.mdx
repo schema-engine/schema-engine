@@ -163,6 +163,7 @@ The grid keys are `zod/mini` schemas (`GridLayoutConfigSchema`, `ElementGridConf
 
 ```ts title="panel.ts"
 import * as z from 'zod';
+import { $ZodType } from 'zod/v4/core';
 import { GridLayoutConfigSchema } from '@schema-engine/layout';
 import { createRegistry, exportTreeSchema } from '@schema-engine/registry';
 
@@ -181,7 +182,7 @@ const panels = createRegistry('Panel', [
 
 export const panelSchema = exportTreeSchema(panels, {
 	resolve: (schema, { io, target }) =>
-		schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
+		schema instanceof $ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
 });
 ```
 

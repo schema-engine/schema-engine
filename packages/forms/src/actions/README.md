@@ -32,7 +32,7 @@ const engine = createFormEngine({
 });
 ```
 
-Declare action instances in the form configuration:
+Declare action instances in the `actions` of the form configuration, or of a step:
 
 ```typescript
 const actions = [
@@ -50,8 +50,6 @@ const actions = [
 		triggers: ['form_submit_success'],
 	},
 ];
-
-const formConfig = { id: 'contact', steps: [], actions };
 ```
 
 An action runs when one of its `triggers` names the current event: an item is a trigger name or an object
@@ -87,6 +85,8 @@ The forms action trigger type contains these events:
 `form_unmount` runs after the pending debounced runs were started and before the unmount aborts the triggers in flight. The unmount does not abort the runs it started, so an entry that debounces `form_change` saves what is left without a `form_unmount` item. Its actions get a signal the unmount does not abort, nothing waits for them and their results are not reported; `keepalive` and `sendBeacon` matter only when the page itself unloads, which is not an unmount. It also fires for React's StrictMode unmount in development and for a DOM move of a Radiant form in production, so it does not prove the form is gone. `form_mount` is dispatched once per runtime: when an unmount aborts it before it settled, the next mount dispatches again the actions that never started or were cancelled with an `AbortError`, and never one whose handler returned.
 
 `form_change` waits until the `form_mount` actions of the runtime have settled, as a store waits for its rehydration, so an action that restores a draft on `form_mount` reads it before `auto_save` can write over it. A change made meanwhile is not lost: once `form_mount` settled, one `form_change` reports every path that changed since, with the values current then, and a debounced entry waits for quiet from there. A form whose actions, and those of the step it mounts on, include no `form_mount` does not wait. The change is reported to the `form_change` actions of the step current when the wait ends. Every `form_mount` action holds the wait, so keep them short and give a remote load a timeout: one that never settles stops `form_change` for the life of the form. A `form_mount` cut by an unmount keeps the wait until its retry on a later mount settled, and a form removed for good before then reports nothing to `form_change`, so the draft it was restoring stays as it was. `form_change` is not fired by a reset, which fires `form_reset` once instead (the `onChange` callback still reports it). The `form_change` context carries `changed`, the dotted paths the update changed (an array is listed itself when its row count changes, an object added or removed as a whole as itself, `address`, and a key added or removed in an object that exists before and after as its own leaf path, `address.line2`), merged across a `debounce` window and across the earlier runs a newer run replaced before they finished.
+
+`errors` and `dirty` are plain records keyed by dotted path, as the container's snapshot hands them out, so a path that is not in the map but is named like a method of `Object.prototype` (`toString`, `valueOf` and `hasOwnProperty` are legal field names) reads that method: read a path by its own key, `Object.hasOwn(context.errors, path)` and `context.dirty?.[path] === true`. Every context the runtime builds carries `dirty` (a hand-built context may leave it out), the snapshot's flat map of the fields whose value differs from the defaults, `true` at each dotted path (an array's own mark means its row count changed, and its rows are compared by index). It answers whether a field holds something other than its default, not who put it there: a value an action wrote with `form.setValue` is dirty like one the user typed, a field put back to its default is not, and `form.reset` clears every mark. The context is built once for the dispatch of a trigger and shared by every action of it, so a write an action makes shows to the actions of the next trigger and not to the others of its own: on a submission `form_submit` sees the writes of `form_submit_start`, and `form_submit_success` those of `form_submit`. On `form_submit_start` and `form_submit`, `formData` holds the values being submitted while `dirty` is the live form state, so a `setValue` of an earlier trigger shows in `dirty` and not in `formData`.
 
 `field_focus` and `field_commit` are fired by the runtime for the whole form from the container's field events, never attached to an element, and carry `context.field`: `{ path, value, previous, valid, source }`. `previous` is the value when the user arrived (on `field_focus`, `value` itself), `source` is `'user'` or `'program'` (focus the form moved itself), and `valid` is whether the committed value passes the field's rules, `undefined` on focus: the dispatch waits for a rule still pending at the commit, through the silent `container.checkValidity([path])`, and a newer commit of the same field, a reset or an unmount ends the wait. A commit that is not checked, because its rules could not run or the field no longer holds its value when it is published (a subscriber of the container wrote another while the blur was delivered), has `valid: false`, and no `validity` of `'valid'` or `'invalid'` runs for it. The lane of their runs is the field path, and the actions that answer are those of the form and of the step that was current when the visit began, so a field that Next unmounts commits to its own step. `fields` (dotted paths, `*` for a row index; a path matches when it and the pattern agree over the shorter of the two, so the field, what is below it and the paths that hold it match) limits `field_focus`, `field_commit` and `form_change` (by its `changed` paths), through the dispatcher's `accept`, before any timer, so an edit outside `fields` neither resets a `debounce` nor replaces a matching run. A commit ends the pending debounced run of each entry that answers its field as it arrives, before its check, so the value it replaced is never saved; `validity` then limits `field_commit` to a value that is valid (`'valid'`) or invalid (`'invalid'`).
 
@@ -199,8 +199,12 @@ const autoSave = autoSavePlugin({
 
 The auto-save action accepts `includeSensitive` and `triggers` (a leftover `storageKey` is ignored). A form has one draft, at `autosave_<formId>` (`getAutoSaveDraftStorageKey(formId)`, for code that reads the draft itself) or at the key of `getStorageKey(formId)`. Code that restores the draft reads it with `loadDraft(storage, key)`, given the same storage object (`localStorageAutoSaveStorage` from `/browser` when `createBrowserActionRegistrations` got none) and key, which waits for a save or a removal of the key still writing, and holds back a later save until the read is done. It answers `form_change` debounced by 800 ms, and `AutoSaveStorage.save(key, data, { signal })` receives the signal of the run, which aborts when a newer save supersedes it or the form is reset.
 The factory requires an `AutoSaveStorage` port rather than choosing browser
-storage. By default, password, secret, and token fields are excluded from saved
-data.
+storage. The draft never holds a value the form's config marks as secret: an
+`input` with `inputType: 'password'` or any element with `sensitive: true`, at any
+depth (a group, a dotted name, every row of a list), unless the entry sets
+`includeSensitive: true`. The config decides, never the name of a field, so a
+password named `pin` is left out and a field named `tokenCount` is saved. The
+action reads the answer from `context.omitSensitive(values)`. A path two elements hold is secret when either is; a field filled by a derivation from a secret is stored unless it is marked too.
 
 ### `gtmPlugin`
 
@@ -216,7 +220,8 @@ const analytics = gtmPlugin({
 The GTM action accepts `eventName`, `eventData`, `includeFormData`, and
 `triggers`. Set `includeFormData` to `true` to include all fields or to an
 array of field names to select specific values; a dotted name (`address.street`) is a path into the nested values,
-and the value is keyed by the name as written. The factory requires a tracker
+and the value is keyed by the name as written. Either way a value the config marks as secret (a
+password input or `sensitive: true`) is never sent. The factory requires a tracker
 port; the browser data-layer tracker is available from
 `@schema-engine/forms/browser`.
 

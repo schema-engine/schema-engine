@@ -27,9 +27,10 @@ const alias = {
  * @remarks
  * On a cold Vite cache, a dependency first reached while a test file loads is optimized mid-run, and Vite
  * reloads the page ("Vite unexpectedly reloaded a test"). The guide source and example tests render React and Radiant forms,
- * which reach these through the built packages.
+ * which reach these through the built packages, and the examples that load a zod locale import `zod/v4/locales` by name.
  */
 const browserOptimizedDeps = [
+	'@base-ui/react/number-field',
 	'@ecopages/jsx/client',
 	'@ecopages/radiant/context',
 	'@ecopages/radiant/form-associated-element',
@@ -54,11 +55,12 @@ const browserOptimizedDeps = [
 	'@ecopages/radiant-ui/select',
 	'@ecopages/radiant-ui/slider',
 	'@ecopages/radiant-ui/switch',
-	'@ecopages/radiant-ui/tag-group',
 	'@ecopages/radiant-ui/textarea',
 	'libphonenumber-js',
+	'lucide-react',
 	'react',
 	'react-dom/client',
+	'zod/v4/locales',
 ];
 
 export default defineConfig({

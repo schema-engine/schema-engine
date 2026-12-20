@@ -8,6 +8,7 @@ import {
 	type FormRuntime,
 	type FormValues,
 } from '@schema-engine/forms';
+import { focusStep } from '../lib/focus-step.js';
 import { getObjectIdentity } from '../lib/object-identity.js';
 import { FormStateContext, type FormStateContextValue } from '../hooks/form-state/context.js';
 import { createFieldRegistry, type FieldRegistry } from '../hooks/form-state/field-registry.js';
@@ -39,11 +40,13 @@ function FormInstance<TOutputs extends EngineOutputMaps, TValues extends FormVal
 	const { engine } = useFormEngine();
 	const runtimeConfig: FormConfigView = config;
 
+	const formElement = useRef<HTMLFormElement>(null);
 	const callbacks = useRef({ onSubmit, onChange, onAction, onActionResults, navigate });
 	useEffect(() => {
 		callbacks.current = { onSubmit, onChange, onAction, onActionResults, navigate };
 	}, [onSubmit, onChange, onAction, onActionResults, navigate]);
 
+	// oxlint-disable-next-line react/refs -- `focusStep` reads the form element when the runtime calls the host after a step change, never during render
 	const [{ runtime, fields }] = useState(() => {
 		let registry: FieldRegistry | undefined;
 		const created = createFormRuntime<FormProviderAction<TOutputs>, TValues>({
@@ -52,7 +55,10 @@ function FormInstance<TOutputs extends EngineOutputMaps, TValues extends FormVal
 			defaults: defaultValues,
 			snapshot,
 			previous: replaces,
-			host: { focus: (paths) => registry?.focusFirst(paths) },
+			host: {
+				focus: (paths) => registry?.focusFirst(paths),
+				focusStep: (id) => focusStep(formElement.current, id),
+			},
 			onSubmit: (data, helpers) => callbacks.current.onSubmit?.(data, helpers),
 			onChange: (data) => callbacks.current.onChange?.(data),
 			onAction: (action, data) => callbacks.current.onAction?.(action, data),
@@ -66,7 +72,6 @@ function FormInstance<TOutputs extends EngineOutputMaps, TValues extends FormVal
 		onCommit(runtime);
 		return runtime.mount();
 	}, [onCommit, runtime]);
-	const formElement = useRef<HTMLFormElement>(null);
 	useEffect(() => (formElement.current ? fields.mount(formElement.current.ownerDocument) : undefined), [fields]);
 
 	const resolvedFormatIssue = formatIssue ?? engine.getIssueFormatter();

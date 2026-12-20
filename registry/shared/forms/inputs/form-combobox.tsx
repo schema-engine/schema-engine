@@ -1,5 +1,6 @@
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
-import { combineHandlers, useFormField } from '@schema-engine/forms-react/hooks';
+import { useFormField } from '@schema-engine/forms-react/hooks';
+import { findChoiceOption, hasSettledOptions, pickChoiceValues } from '@schema-engine/forms';
 import {
 	Combobox,
 	ComboboxChips,
@@ -28,23 +29,27 @@ export function FormCombobox({
 	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
 		useFormField(config, {
 			controlled: true,
+			onChange: propsOnChange,
 			onFocus: propsOnFocus,
 			onBlur: propsOnBlur,
 		});
 	const isMultiple = Boolean(config.multiple);
 	const values = isMultiple ? (Array.isArray(value) ? value : []) : value == null || value === '' ? [] : [value];
+	/** A value shows the option spelled like it as chosen, as a native select does. */
 	const selected = values
-		.map((item) => config.options.find((option) => String(option.value) === String(item)))
-		.filter((item): item is ComboboxOption => item !== undefined);
+		.map((item) => findChoiceOption(config.options, item))
+		.filter((option): option is ComboboxOption => option !== undefined);
+	const settled = hasSettledOptions(config);
 	const anchor = useComboboxAnchor();
+	const fieldLabelId = `${config.id}-label`;
 
 	const handleValueChange = (nextValue: ComboboxOption | ComboboxOption[] | null) => {
 		if (isMultiple) {
 			const items = Array.isArray(nextValue) ? nextValue : nextValue ? [nextValue] : [];
-			combineHandlers(onChange, propsOnChange)(items.map((item) => optionValue(item)));
+			onChange(pickChoiceValues(config.options, values, items.map(optionValue), settled));
 			return;
 		}
-		combineHandlers(onChange, propsOnChange)(optionValue(Array.isArray(nextValue) ? nextValue[0] : nextValue));
+		onChange(optionValue(Array.isArray(nextValue) ? nextValue[0] : nextValue));
 	};
 
 	return (
@@ -52,6 +57,7 @@ export function FormCombobox({
 			focusProps={focusProps}
 			label={config.label || config.name}
 			htmlFor={config.id}
+			labelId={fieldLabelId}
 			hiddenLabel={!config.label}
 			required={required}
 			description={config.description}
@@ -71,11 +77,18 @@ export function FormCombobox({
 			>
 				{isMultiple ? (
 					<div ref={anchor}>
-						<ComboboxChips>
+						<ComboboxChips labelId={fieldLabelId}>
 							{selected.map((item) => (
-								<ComboboxChip key={String(item.value)}>{item.label}</ComboboxChip>
+								<ComboboxChip
+									key={String(item.value)}
+									value={item}
+									removeDisabled={item.disabled && !settled}
+								>
+									{item.label}
+								</ComboboxChip>
 							))}
 							<ComboboxChipsInput
+								aria-labelledby={fieldLabelId}
 								aria-describedby={fieldProps['aria-describedby']}
 								aria-invalid={fieldProps['aria-invalid']}
 								placeholder={config.placeholder}
@@ -84,12 +97,13 @@ export function FormCombobox({
 					</div>
 				) : (
 					<ComboboxInput
+						labelId={fieldLabelId}
 						aria-describedby={fieldProps['aria-describedby']}
 						aria-invalid={fieldProps['aria-invalid']}
 						placeholder={config.placeholder || 'Select an option...'}
 					/>
 				)}
-				<ComboboxContent anchor={anchor}>
+				<ComboboxContent anchor={anchor} labelId={fieldLabelId}>
 					<ComboboxEmpty>No options found.</ComboboxEmpty>
 					<ComboboxList>
 						{(item: ComboboxOption, index: number) => {

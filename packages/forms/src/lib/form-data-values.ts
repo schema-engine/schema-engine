@@ -1,13 +1,24 @@
 import type { SubmissionSchemaConfig } from '../engine/submission-schema.js';
-import type { ElementRegistry } from '../registries/index.js';
+import type { DerivationRegistry, ElementRegistry } from '../registries/index.js';
 import type { FormValues } from '../runtime/types.js';
 import { buildSubmissionShape, type ObjectShape, type SubmissionShape } from './submission-shape.js';
 import type { JSONSchemaObject } from './standard-json-schema.js';
-import { valueJsonSchema, valueSchemaOf } from './value-json-schema.js';
+import { valueSchemaOf, valueShapeOf } from './value-shape.js';
+import { isDerivedReference } from '../derivations/reference.js';
+import { isSameChoice } from '../default-elements/choice-rule.js';
 
-/** What {@link formDataValues} reads of an engine: its element registrations, whose `value` each field declares. */
+/**
+ * What {@link formDataValues} reads of an engine: its element registrations, whose `value` each field declares, and
+ * the derivations a field's options may be bound to.
+ */
 export interface FormDataValuesSource {
 	readonly elements: ElementRegistry;
+	readonly derivations?: Pick<DerivationRegistry, 'get'>;
+}
+
+/** The derivations a form lists, which a bound `options` is one of. */
+interface FormDataValuesConfig extends SubmissionSchemaConfig {
+	readonly derivations?: readonly { readonly id: string; readonly $type: string }[];
 }
 
 /** What a text sent for a field should have been, when it is not one. */
@@ -42,7 +53,7 @@ type Scalar = string | number | boolean | null;
 /** How the entries of one field become its declared value, read from the JSON Schema of that value. */
 type Wire =
 	| { readonly kind: 'boolean' }
-	| { readonly kind: 'number' }
+	| { readonly kind: 'number'; readonly texts?: readonly string[] }
 	| { readonly kind: 'text' }
 	| { readonly kind: 'options'; readonly values: readonly Scalar[] }
 	| { readonly kind: 'list'; readonly item: Wire }
@@ -97,12 +108,76 @@ function wireOf(json: unknown): Wire {
 	return wires.find((wire) => wire.kind === 'list') ?? ENTRY;
 }
 
+/** The schemas a JSON Schema stands for: the members of its `anyOf` or `oneOf`, however deep, else itself. */
+function branches(json: unknown): JSONSchemaObject[] {
+	if (typeof json !== 'object' || json === null) return [];
+	const schema = json as JSONSchemaObject;
+	const members: unknown = schema.anyOf ?? schema.oneOf;
+	return Array.isArray(members) ? members.flatMap(branches) : [schema];
+}
+
+/** The schemas of an array's items: those of a tuple and of the rest. */
+const itemsOf = (schema: JSONSchemaObject): unknown[] => [schema.prefixItems, schema.items].flat();
+
+/** The schemas of the member `segment` names: an own property, or an item at an index. */
+function memberOf(schema: JSONSchemaObject, segment: string): unknown[] {
+	const properties = schema.properties as Record<string, unknown> | undefined;
+	if (properties && Object.hasOwn(properties, segment)) return [properties[segment]];
+	if (!ROW_INDEX.test(segment)) return [];
+	return [(schema.prefixItems as unknown[] | undefined)?.[Number(segment)] ?? schema.items];
+}
+
+/**
+ * The wire of the option values a derivation answers for a bound `options`, from the JSON Schema of its `output`, or
+ * `undefined` where that says nothing that changes how a text is read.
+ *
+ * @remarks
+ * The value schema of a bound field cannot name the list, so it says text or a number, and a number option posts as text.
+ * A derivation whose `output` says what kind the `value` of its options is (at the `path` of the reference, through the
+ * items of the list) says what the post carries. Only the kind is read: whether a value is one of the options is for the
+ * check against the list. A text the `output` names beside numbers stays text, and any text does.
+ */
+function boundOptionWire(
+	element: object,
+	source: FormDataValuesSource,
+	config: FormDataValuesConfig,
+): Wire | undefined {
+	const { options } = element as { readonly options?: unknown };
+	if (!isDerivedReference(options) || !source.derivations) return undefined;
+	const entry = config.derivations?.find((derivation) => derivation.id === options.$from);
+	const output = entry && source.derivations.get(entry.$type)?.output;
+	if (!output) return undefined;
+	let found: JSONSchemaObject[];
+	try {
+		found = branches(valueShapeOf(output, 'output'));
+	} catch {
+		return undefined;
+	}
+	for (const segment of options.path ? options.path.split('.') : []) {
+		found = found.flatMap((schema) => memberOf(schema, segment).flatMap(branches));
+	}
+	const values = found
+		.flatMap((list) => itemsOf(list).flatMap(branches))
+		.flatMap((option) => memberOf(option, 'value').flatMap(branches));
+	const named = values.flatMap((schema) => ('const' in schema ? [schema.const] : ((schema.enum as unknown[]) ?? [])));
+	const types = values.flatMap((schema) => ('const' in schema || schema.enum ? [] : [schema.type].flat()));
+	const numbers =
+		types.includes('number') || types.includes('integer') || named.some((value) => typeof value === 'number');
+	if (!numbers || types.includes('string')) return undefined;
+	const texts = named.filter((value) => typeof value === 'string');
+	return { kind: 'number', ...(texts.length > 0 && { texts }) };
+}
+
 /** The wire of a field, from its registration's value schema; an entry as it was sent when that has no JSON Schema. */
-function wireOfElement(element: object, source: FormDataValuesSource): Wire | undefined {
+function wireOfElement(element: object, source: FormDataValuesSource, config: FormDataValuesConfig): Wire | undefined {
 	const schema = valueSchemaOf(element, source.elements);
 	if (schema === undefined) return undefined;
 	try {
-		return wireOf(valueJsonSchema(schema, 'input', { target: 'draft-2020-12' }));
+		const wire = wireOf(valueShapeOf(schema, 'input'));
+		const option =
+			wire.kind === 'text' || wire.kind === 'list' ? boundOptionWire(element, source, config) : undefined;
+		if (option === undefined) return wire;
+		return wire.kind === 'list' ? { kind: 'list', item: option } : option;
 	} catch {
 		return ENTRY;
 	}
@@ -122,10 +197,12 @@ function decodeOne(wire: Wire, entry: Entry): Decoded {
 		case 'number':
 			if (entry === '') return { value: '' };
 			const number = Number(entry);
-			return NUMBER_TEXT.test(entry) && Number.isFinite(number) ? { value: number } : { expected: 'number' };
+			const numeric = NUMBER_TEXT.test(entry) && Number.isFinite(number);
+			if (wire.texts && (!numeric || wire.texts.includes(entry))) return { value: entry };
+			return numeric ? { value: number } : { expected: 'number' };
 		case 'options': {
 			if (entry === '') return { value: '' };
-			const option = wire.values.find((value) => String(value) === entry);
+			const option = wire.values.find((value) => isSameChoice(value, entry));
 			return option === undefined ? { expected: 'option' } : { value: option };
 		}
 		case 'list':
@@ -143,6 +220,10 @@ function decodeOne(wire: Wire, entry: Entry): Decoded {
  * is a number, and the text of an option is that option's value, so a number option stays a number. An empty text
  * stays `''`, the value an optional field holds when it is empty. A value schema with no JSON Schema of those kinds
  * (a drop zone's files, a custom type) receives its entries as they were sent: one entry, or a list for a list.
+ *
+ * A field whose `options` are bound to a derivation has no list to read, so its value is text or a number; the `engine`
+ * and the `config`'s `derivations` say which, when the derivation's `output` declares the `value` of its options (a number
+ * stays a number). Whether the value is one of the options is for the check against the list the derivation answers.
  *
  * A text that cannot be its field's value (`age=abc`, `newsletter=yes`, a text that is no option, two entries for a
  * field of one value, a file for text) is an issue at that field's path, and the field has no key in `values`. The
@@ -165,7 +246,7 @@ function decodeOne(wire: Wire, entry: Entry): Decoded {
  */
 export function formDataValues(
 	engine: FormDataValuesSource,
-	config: SubmissionSchemaConfig,
+	config: FormDataValuesConfig,
 	formData: FormData | Iterable<readonly [string, Entry]>,
 ): FormDataValuesResult {
 	const entries = new Map<string, Entry[]>();
@@ -179,7 +260,7 @@ export function formDataValues(
 	const shape = buildSubmissionShape(config.steps);
 	const wires = new WeakMap<object, Wire | undefined>();
 	const wireFor = (element: object): Wire | undefined => {
-		if (!wires.has(element)) wires.set(element, wireOfElement(element, engine));
+		if (!wires.has(element)) wires.set(element, wireOfElement(element, engine, config));
 		return wires.get(element);
 	};
 	const issues = new Map<string, FormDataIssue[]>();

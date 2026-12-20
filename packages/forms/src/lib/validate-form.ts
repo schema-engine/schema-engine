@@ -10,6 +10,7 @@ import {
 } from './normalized-form-config.js';
 import { isOnePage, stepGrid } from './form-view.js';
 import { walkNamedElements } from './field-scope.js';
+import { authoredElement } from './bound-default.js';
 import { ENGINE_KEY_PREFIX, isReservedPathKey } from './reserved-path-keys.js';
 import { getDefaultLayoutTheme } from '@schema-engine/layout';
 import { resolveAppearance, withAppearance, type AppearanceScope } from './resolve-appearance.js';
@@ -33,9 +34,12 @@ import {
 import { ELEMENT_CHILDREN_KEY, getElementChildren, withElementChildren } from './element-children.js';
 import { constraintSourceIssues } from './validate-form/constraint-checks.js';
 import { parseOwnerActions } from './validate-form/parse-owner-actions.js';
+import { indexSourceFields } from './validate-form/source-fields.js';
+import { unregisteredBoundDefaults, unregisteredDerivations } from './validate-form/unregistered-derivations.js';
+import { supportOf } from '../derivations/support.js';
 import { parseView } from './validate-form/parse-view.js';
 import { elementIdIssues, stepStructureIssues } from './validate-form/step-checks.js';
-import { fromSchemaIssues } from './validate-form/schema-issues.js';
+import { fromSchemaIssues, unknownFormKeyIssues } from './validate-form/schema-issues.js';
 import { FormValidationError } from './validate-form/validation-error.js';
 
 export type { FormConfigView, NormalizedElementConfig, NormalizedFormConfig } from './normalized-form-config.js';
@@ -49,20 +53,44 @@ export { FormValidationError } from './validate-form/validation-error.js';
  * Use this before rendering a field that is not already part of a {@link NormalizedFormConfig}.
  * The normalized marker is applied only after this element and its children succeed.
  *
+ * @remarks
+ * On an engine with no derivation registered, a `defaultValue` reference (`{ $from }`) is refused here as it is in a
+ * form: `forms/unknown-derivation` (a reference at another bindable key fails the element's own schema). Where derivations are registered, a reference can only be checked against the
+ * derivations of the form the element joins, which this does not know: `scope.derivations` lists their ids, and a
+ * reference to another id is refused as `forms/unknown-derivation`. Without it a reference passes. With it the other
+ * form-level checks of a bound prop run too (`forms/bound-without-key`, `forms/unbindable-key` inside a list's rows), except
+ * `forms/derivation-path`, which needs the derivation's answer and so the form that lists it.
+ *
  * @throws {FormValidationError} Issue paths are relative to the element, for example `['grid', 'width']`
  * or `['elements', 0, 'rules', 1, '$type']`.
  */
 export function validateElementConfig(
 	config: unknown,
-	options: Pick<ValidateFormOptions, 'elements' | 'checkRule' | 'axes'>,
+	options: Pick<ValidateFormOptions, 'elements' | 'checkRule' | 'axes' | 'derivations'>,
+	scope: { readonly derivations?: readonly string[] } = {},
 ): NormalizedElementConfig {
-	const parsed = parseElementNode(config, options.elements, options.checkRule, [], {
-		axes: options.axes ?? getDefaultLayoutTheme().axes,
-		inherited: {},
-	});
-	const issues = [...parsed.issues, ...(parsed.retained ? elementIdIssues([parsed.retained]) : [])];
+	const parsed = parseElementNode(
+		config,
+		options.elements,
+		options.checkRule,
+		[],
+		{ axes: options.axes ?? getDefaultLayoutTheme().axes, inherited: {} },
+		options.derivations,
+	);
+	const support = supportOf(options.derivations);
+	const source = parsed.retained
+		? indexSourceFields([{ id: '', elements: [parsed.retained] }], options.elements)
+		: undefined;
+	const references = !source
+		? []
+		: support
+			? scope.derivations
+				? support.standaloneBoundIssues(source, new Set(scope.derivations), options.elements)
+				: []
+			: unregisteredBoundDefaults(source, options);
+	const issues = [...parsed.issues, ...(parsed.retained ? elementIdIssues([parsed.retained]) : []), ...references];
 	if (!parsed.item || issues.length > 0) throw new FormValidationError(issues, config);
-	return brandElementTree(parsed.item, options.elements);
+	return brandElementTree(parsed.item, options.elements, support);
 }
 
 /**
@@ -122,6 +150,11 @@ export function safeValidateFormConfig(
 	const envelope = parsedEnvelope.data;
 
 	const issues: FormValidationIssue[] = [];
+	const derivationSupport = supportOf(options.derivations);
+	const derivations = derivationSupport
+		? derivationSupport.parse(envelope.derivations, options)
+		: unregisteredDerivations(envelope.derivations, options);
+	issues.push(...derivations.issues);
 	const axes = options.axes ?? getDefaultLayoutTheme().axes;
 	const formScope: AppearanceScope = { axes, inherited: {} };
 	const formAppearance = resolveAppearance(envelope.appearance, formScope, { subject: 'The form', path: [] });
@@ -151,6 +184,7 @@ export function safeValidateFormConfig(
 			options.checkRule,
 			stepPath,
 			stepAppearance.childScope,
+			options.derivations,
 		);
 		const actions = parseOwnerActions(step.actions, options, stepPath, [...formActionIds, ...earlierStepActionIds]);
 		if (stepsRunTogether) earlierStepActionIds.push(...actionIdentities(step.actions, [...stepPath, 'actions']));
@@ -168,7 +202,15 @@ export function safeValidateFormConfig(
 		...stepStructureIssues(retainedSteps, options.elements),
 		...elementIdIssues(retainedSteps.flatMap((step) => step.elements)),
 	);
-	issues.push(...constraintSourceIssues({ id: envelope.id, steps: retainedSteps }, options));
+	const source = indexSourceFields(retainedSteps, options.elements);
+	issues.push(...constraintSourceIssues({ id: envelope.id }, source, options));
+	const derivationChecks = derivationSupport
+		? derivationSupport.check(
+				{ id: envelope.id, entries: derivations.entries, ids: derivations.ids, source },
+				options,
+			)
+		: undefined;
+	issues.push(...(derivationChecks?.issues ?? unregisteredBoundDefaults(source, options)));
 	issues.push(
 		...payloadIssues(
 			envelope.payload,
@@ -210,14 +252,19 @@ export function safeValidateFormConfig(
 				steps: steps.map((step) => ({
 					...step,
 					elements: step.elements.map((element) =>
-						brandElementTree(element as FormTaggedConfig, options.elements),
+						brandElementTree(element as FormTaggedConfig, options.elements, derivationSupport),
 					),
 				})),
 				view: view.view ?? envelope.view,
 				actions: formActions.items ?? envelope.actions,
+				...(envelope.derivations === undefined
+					? {}
+					: { derivations: derivations.entries.map(({ item }) => item) }),
 			} as unknown as FormConfig,
 			options.owner,
 			options.values,
+			derivationChecks?.unchecked,
+			derivations.configs,
 		),
 	};
 }
@@ -236,7 +283,7 @@ function strictIssuesOfNormalized(config: FormConfig, options: ValidateFormOptio
 		const children = (authored ?? []).map((child, index) =>
 			retained(child as FormTaggedConfig, [...path, ELEMENT_CHILDREN_KEY, index]),
 		);
-		const copy: FormTaggedConfig = { ...element };
+		const copy: FormTaggedConfig = { ...authoredElement(element) };
 		return {
 			config: authored
 				? withElementChildren(
@@ -255,7 +302,14 @@ function strictIssuesOfNormalized(config: FormConfig, options: ValidateFormOptio
 			retained(element as FormTaggedConfig, ['steps', index, 'elements', at]),
 		),
 	}));
-	return constraintSourceIssues({ id: config.id, steps }, options);
+	const source = indexSourceFields(steps, options.elements);
+	const support = supportOf(options.derivations);
+	return [
+		...constraintSourceIssues({ id: config.id }, source, options),
+		...(support && config.derivations?.length
+			? support.strictIssues({ id: config.id, derivations: config.derivations, source }, options)
+			: []),
+	];
 }
 
 /**
@@ -301,6 +355,6 @@ function payloadIssues(
  */
 function parseEnvelope(config: unknown): ParseResult<FormConfigEnvelope> {
 	const result = safeParseStandardSchema(formConfigEnvelopeSchema, config);
-	if (!result.success) return { ok: false, issues: fromSchemaIssues(result.error.issues, []) };
+	if (!result.success) return { ok: false, issues: fromSchemaIssues(unknownFormKeyIssues(result.error.issues), []) };
 	return { ok: true, data: result.data };
 }

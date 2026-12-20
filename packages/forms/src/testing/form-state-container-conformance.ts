@@ -432,6 +432,30 @@ const cases: FormStateContainerCase[] = [
 		},
 	},
 	{
+		rule: 'paths of writes',
+		name: 'applies a write of several paths as one change',
+		async run(createStore) {
+			const defaults = { name: 'Ada', contacts: [{ email: 'a@example.com' }] };
+			const store = createStore(fixture({ defaults }).options);
+			if (!store.write) return;
+			const rowsBefore = store.getSnapshot().rowIds.contacts;
+			let notified = 0;
+			store.subscribe(() => {
+				notified += 1;
+			});
+
+			store.write([
+				{ path: 'name', value: 'Grace' },
+				{ path: 'contacts', value: [{ email: 'b@example.com' }] },
+			]);
+
+			assertSame(notified, 1);
+			assertSame(store.getValue('name'), 'Grace');
+			assertEqual(store.getValue('contacts'), [{ email: 'b@example.com' }]);
+			assertSame(store.getSnapshot().rowIds.contacts?.[0] === rowsBefore?.[0], false);
+		},
+	},
+	{
 		rule: 'immutability',
 		name: 'freezes snapshots and does not alias the values it was given',
 		async run(createStore) {
@@ -2135,6 +2159,36 @@ const cases: FormStateContainerCase[] = [
 			assertSame(await store.checkValidity(), true);
 			assertEqual(await store.validate(), { outcome: 'passed' });
 			assertEqual(errorsOf(store), {});
+		},
+	},
+	{
+		rule: 'native facts',
+		name: 'a write over a whole array takes the facts of the rows it removes with it, even for a field that held no value',
+		async run(createStore) {
+			const rows = [{ email: 'a@example.com' }, { email: 'b@example.com' }, { email: 'c@example.com' }];
+			const store = createStore(fixture().options);
+			store.reportNative({ 'contacts.2.label': { type: 'valueMissing' } });
+			assertSame(await store.checkValidity(), false);
+			store.setValue('contacts', rows.slice(0, 2));
+			assertSame(await store.checkValidity(), true);
+			store.setValue('contacts', rows);
+			assertSame(await store.checkValidity(), true);
+		},
+	},
+	{
+		rule: 'native facts',
+		name: 'a fact reported while a check of its path is running keeps that check from passing the path',
+		async run(createStore) {
+			const { options, gate } = fixture();
+			const store = createStore(options);
+			gate.hold('free');
+			const run = store.validate(['slug']);
+			await waitFor(() => assertSame(gate.pending('free'), 1));
+			store.reportNative({ slug: { type: 'badInput' } });
+			gate.settle('free', true);
+			assertEqual(await run, { outcome: 'invalid' });
+			assertSame(errorsOf(store).slug?.type, 'badInput');
+			assertSame(await store.checkValidity(['slug']), false);
 		},
 	},
 	{

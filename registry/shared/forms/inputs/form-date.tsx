@@ -1,6 +1,6 @@
 import { DatePicker } from '@/components/ui/schema-engine/components/date-picker';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
-import { useFormField, combineHandlers } from '@schema-engine/forms-react/hooks';
+import { useFormField } from '@schema-engine/forms-react/hooks';
 import type { DateFieldProps } from './form-date.types';
 
 export function FormDate({
@@ -12,6 +12,7 @@ export function FormDate({
 	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
 		useFormField(config, {
 			controlled: true,
+			onChange: propsOnChange,
 			onFocus: propsOnFocus,
 			onBlur: propsOnBlur,
 		});
@@ -37,7 +38,7 @@ export function FormDate({
 				dateFormat={config.dateFormat}
 				min={config.min}
 				max={config.max}
-				onChange={combineHandlers(onChange, propsOnChange)}
+				onChange={onChange}
 				autoFocus={config.autoFocus}
 				aria-invalid={error ? true : undefined}
 			/>

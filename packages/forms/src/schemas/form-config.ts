@@ -38,6 +38,16 @@ export const FormStepSchema = createFormStepSchema({
 	actions: TypedConfigEnvelopeSchema,
 });
 
+/**
+ * The envelope of a derivation entry as a normalized form carries it: its `id` and `$type`, with `inputs` and the keys of
+ * the derivation's own schema left as `parseDerivations` checked them.
+ */
+const FormDerivationEntrySchema = z.looseObject({
+	$type: z.string(),
+	id: z.string(),
+	inputs: z.record(z.string(), z.unknown()),
+});
+
 /** Complete form configuration schema. */
 export const FormConfigSchema = createFormConfigShape({
 	/**
@@ -47,6 +57,7 @@ export const FormConfigSchema = createFormConfigShape({
 	elements: z.any(),
 	view: FormViewConfigSchema,
 	actions: TypedConfigEnvelopeSchema,
+	derivations: FormDerivationEntrySchema,
 });
 
 /**
@@ -54,15 +65,16 @@ export const FormConfigSchema = createFormConfigShape({
  * Element, recipe, and action payloads are validated separately via Standard Schema.
  *
  * @remarks
- * A step's elements and the actions of the form and its steps are left as they arrived (`z.unknown()`): the registry's
- * tree walk narrows the elements from the authored value, so a cycle is reported at its first repeat, and
- * `parseActions` narrows each action. An element or an action without a `$type` is that entry's issue and not one of
- * the envelope that stops every deeper check.
+ * A step's elements, the actions of the form and its steps and the form's derivations are left as they arrived
+ * (`z.unknown()`): the registry's tree walk narrows the elements from the authored value, so a cycle is reported at its
+ * first repeat, `parseActions` narrows each action and `parseDerivations` each derivation. An element, an action or a
+ * derivation without a `$type` is that entry's issue and not one of the envelope that stops every deeper check.
  */
 export const formConfigEnvelopeSchema = createFormConfigShape({
 	elements: z.unknown(),
 	view: FormViewConfigSchema,
 	actions: z.unknown(),
+	derivations: z.unknown(),
 });
 
 /** Inferred view config from the runtime schema. */
@@ -74,7 +86,7 @@ export type FormTaggedConfig = { $type: string } & Record<string, unknown>;
 type InferredStep = z.infer<typeof FormStepSchema>;
 type InferredForm = z.infer<typeof FormConfigSchema>;
 
-export type FormConfigEnvelope = Omit<InferredForm, 'steps' | 'view' | 'actions'> & {
+export type FormConfigEnvelope = Omit<InferredForm, 'steps' | 'view' | 'actions' | 'derivations'> & {
 	steps: Array<
 		Omit<InferredStep, 'elements' | 'actions'> & {
 			elements: unknown[];
@@ -83,6 +95,7 @@ export type FormConfigEnvelope = Omit<InferredForm, 'steps' | 'view' | 'actions'
 	>;
 	view?: FormViewConfig;
 	actions?: unknown[];
+	derivations?: unknown[];
 };
 
 /** Form step config narrowed to the element and action maps of one engine. */

@@ -24,9 +24,9 @@ describe('the renderer entry layout', () => {
 		entryExportNames(packageDir, '.');
 	});
 
-	test('the exports map holds the shared entries, ./registrations and ./index.css, nothing else', () => {
+	test('the exports map holds the shared entries, ./registrations, ./registrations/lazy and ./index.css, nothing else', () => {
 		expect(exportsKeys(packageDir).toSorted()).toEqual(
-			[...SHARED_RENDERER_ENTRIES, './registrations', './index.css'].toSorted(),
+			[...SHARED_RENDERER_ENTRIES, './registrations', './registrations/lazy', './index.css'].toSorted(),
 		);
 	});
 
@@ -34,11 +34,11 @@ describe('the renderer entry layout', () => {
 		const root = entryExportNames(packageDir, '.');
 		expect(root).toEqual(
 			[
-				'createRadiantFormEngine',
 				'FormRenderer',
 				'FormRendererElement',
 				'FormController',
 				'FormEngineController',
+				'FormMessages',
 				'FormSubmitContext',
 				'FormAction',
 				'schemaFormRegistrations',
@@ -52,6 +52,7 @@ describe('the renderer entry layout', () => {
 				'HeroWizardRecipe',
 				'SplitScreenWizardRecipe',
 				'radiantRecipes',
+				'RadiantRecipePayload',
 			].toSorted(),
 		);
 		for (const name of RENDERER_AUTHOR_CONTRACT) expect(root).not.toContain(name);
@@ -70,7 +71,6 @@ describe('the renderer entry layout', () => {
 				'FormFieldElement',
 				'FormMeta',
 				'RadiantRecipeAdapterPayload',
-				'RadiantRecipePayload',
 				'RadiantRecipeSlotFactory',
 				'formInstanceContext',
 				'FormInstanceContextValue',
@@ -78,6 +78,9 @@ describe('the renderer entry layout', () => {
 				'FormEngineContextValue',
 				'combineHandlers',
 				'mergeFieldGridHost',
+				'defineControlField',
+				'ControlFieldProps',
+				'ControlOption',
 			].toSorted(),
 		);
 	});

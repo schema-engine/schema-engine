@@ -9,6 +9,7 @@ import {
 	type FormStateIssue,
 	type FormStateSnapshot,
 	type FormSubmitResult,
+	type NativeValidity,
 } from '@/state-container/types';
 
 const withOverrides =
@@ -266,6 +267,48 @@ const brokenStores: Array<{ name: string; create: FormStateContainerFactory; cau
 			'native validity is an input to validation: it shows with the timing of validation, and notifies nobody alone',
 			'lists the server, then each failed rule in rule order, then the native fact, and shows the first',
 		],
+	},
+	{
+		name: 'keeps the facts of the rows a write removes',
+		create: withOverrides((inner) => {
+			const reported: Record<string, NativeValidity | null> = {};
+			return {
+				reportNative: (facts) => {
+					inner.reportNative(facts);
+					Object.assign(reported, facts);
+				},
+				setValue: (path, value) => {
+					inner.setValue(path, value);
+					inner.reportNative(reported);
+				},
+			};
+		}),
+		caught: [
+			'a write over a whole array takes the facts of the rows it removes with it, even for a field that held no value',
+		],
+	},
+	{
+		name: 'passes a check without the fact reported while it ran',
+		create: withOverrides((inner) => {
+			let running = 0;
+			const late: Parameters<FormStateContainer['reportNative']>[0][] = [];
+			return {
+				reportNative: (facts) => {
+					if (running > 0) late.push(facts);
+					else inner.reportNative(facts);
+				},
+				validate: async (paths) => {
+					running += 1;
+					try {
+						return await inner.validate(paths);
+					} finally {
+						running -= 1;
+						if (running === 0) for (const facts of late.splice(0)) inner.reportNative(facts);
+					}
+				},
+			};
+		}),
+		caught: ['a fact reported while a check of its path is running keeps that check from passing the path'],
 	},
 	{
 		name: 'treats each report as the whole truth, withdrawing the facts it leaves out',

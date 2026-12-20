@@ -1,5 +1,16 @@
 # @schema-engine/registry
 
+## 0.10.0
+
+### Minor Changes
+
+- An element may bind a prop to a derivation: list it in `bindable` on `defineStatic` or `defineInput`, write `{ $from, path? }` where the document takes a literal, and `render` receives the resolved prop plus a `derived` map of its result (`resolveBoundProps` does the same in a renderer of your own). `RegistryError` has a new code, `invalid-bindable`, and `bound-id` and `bound-overlay` are now reserved appearance axis names. ([#715](https://github.com/schema-engine/schema-engine/pull/715))
+
+### Patch Changes
+
+- The shipped agent skills and the registry README are corrected against the code: install commands list every peer dependency, and signatures, issue codes and behaviour statements match the packages. ([#721](https://github.com/schema-engine/schema-engine/pull/721))
+- The registry README, the registry and layout agent skills and the `resolve` option documented in the registry's types no longer read zod's `core` or `locales` namespace as a value: they import `$ZodType` from `zod/v4/core`, so an app that copies them does not bundle every zod locale. ([#695](https://github.com/schema-engine/schema-engine/pull/695))
+
 ## 0.9.1
 
 No changes in this release.

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { ReactNode } from 'react';
@@ -233,4 +233,146 @@ describe('the description of an aria choice option', () => {
 
 		expect(screen.getByRole('combobox', { name: 'Plan' })).toHaveValue('Basic');
 	});
+});
+
+describe('the React Aria combobox', () => {
+	const combobox = { $type: 'combobox', id: 'extras', name: 'extras', label: 'Extras', options: stars };
+
+	test.each([
+		['single', false],
+		['multiple', true],
+	])('opens its %s list from a button React Aria names', async (_, multiple) => {
+		render(
+			<FormRenderer
+				engine={engine}
+				config={engine.validateForm({
+					id: 'names',
+					steps: [{ id: 'main', title: 'Main', elements: [{ ...combobox, multiple }] }],
+				})}
+			/>,
+		);
+
+		await userEvent.click(screen.getByRole('button', { name: /Show suggestions/ }));
+
+		await expect.element(screen.getByRole('option', { name: 'Two stars' })).toBeVisible();
+	});
+
+	test('removes a chosen option from its chip', async () => {
+		const onSubmit = vi.fn();
+		render(
+			<FormRenderer
+				engine={engine}
+				config={engine.validateForm({
+					id: 'chips',
+					steps: [
+						{
+							id: 'main',
+							title: 'Main',
+							elements: [
+								{ ...combobox, multiple: true },
+								{ $type: 'submit', id: 'send', name: 'send', label: 'Send' },
+							],
+						},
+					],
+				})}
+				defaultValues={{ extras: [1, 2] }}
+				onSubmit={onSubmit}
+			/>,
+		);
+
+		await userEvent.click(within(screen.getByRole('row', { name: /Two stars/ })).getByRole('button'));
+		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ extras: [1] });
+	});
+});
+
+test('a keyboard user deselects a chosen option of an aria multiple select through its list', async () => {
+	const onSubmit = vi.fn();
+	render(
+		<FormRenderer
+			engine={engine}
+			config={engine.validateForm({
+				id: 'many',
+				steps: [
+					{
+						id: 'main',
+						title: 'Main',
+						elements: [
+							{
+								$type: 'select',
+								id: 'pick',
+								name: 'pick',
+								label: 'Pick',
+								options: stars,
+								multiple: true,
+							},
+							{ $type: 'submit', id: 'send', name: 'send', label: 'Send' },
+						],
+					},
+				],
+			})}
+			defaultValues={{ pick: [1, 2] }}
+			onSubmit={onSubmit}
+		/>,
+	);
+
+	await userEvent.tab();
+	await userEvent.keyboard('{Enter}');
+	await screen.findByRole('listbox');
+	await userEvent.keyboard('{Home}');
+	await expect.poll(() => document.activeElement).toBe(screen.getByRole('option', { name: 'One star' }));
+	await userEvent.keyboard('{Enter}');
+	await userEvent.keyboard('{Escape}');
+	await expect.poll(() => screen.queryByRole('listbox')).toBeNull();
+	await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+	await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+	expect(onSubmit.mock.calls[0]?.[0]).toEqual({ pick: [2] });
+});
+
+test('an aria multiple select says which options are chosen and stays open, on the picked option, over picks', async () => {
+	render(
+		<FormRenderer
+			engine={engine}
+			config={engine.validateForm({
+				id: 'chosen',
+				steps: [
+					{
+						id: 'main',
+						title: 'Main',
+						elements: [
+							{
+								$type: 'select',
+								id: 'pick',
+								name: 'pick',
+								label: 'Pick',
+								options: stars,
+								multiple: true,
+							},
+						],
+					},
+				],
+			})}
+			defaultValues={{ pick: [2] }}
+		/>,
+	);
+	const option = (name: string) => screen.getByRole('option', { name });
+
+	await userEvent.tab();
+	await userEvent.keyboard('{Enter}');
+	const list = await screen.findByRole('listbox');
+
+	expect(list).toHaveAttribute('aria-multiselectable', 'true');
+	expect(option('One star')).toHaveAttribute('aria-selected', 'false');
+	expect(option('Two stars')).toHaveAttribute('aria-selected', 'true');
+
+	await userEvent.keyboard('{Home}');
+	await expect.poll(() => document.activeElement).toBe(option('One star'));
+	await userEvent.keyboard('{Enter}');
+
+	await expect.poll(() => option('One star').getAttribute('aria-selected')).toBe('true');
+	expect(screen.getByRole('listbox')).toBe(list);
+	expect(option('One star')).toHaveFocus();
 });

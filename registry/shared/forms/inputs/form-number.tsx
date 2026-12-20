@@ -1,6 +1,6 @@
 import { NumberField } from '@/components/ui/schema-engine/components/number-field';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
-import { useFormField, combineHandlers } from '@schema-engine/forms-react/hooks';
+import { useFormField } from '@schema-engine/forms-react/hooks';
 import type { NumberFieldProps } from './form-number.types';
 
 export function FormNumber({
@@ -12,6 +12,7 @@ export function FormNumber({
 	const { focusProps, value, error, errorProps, descriptionProps, onChange, fieldProps, required, containerStyles } =
 		useFormField(config, {
 			controlled: true,
+			onChange: propsOnChange,
 			onFocus: propsOnFocus,
 			onBlur: propsOnBlur,
 		});
@@ -35,7 +36,7 @@ export function FormNumber({
 				{...fieldProps}
 				id={config.id}
 				value={numericValue}
-				onChange={combineHandlers(onChange, propsOnChange)}
+				onChange={onChange}
 				placeholder={config.placeholder}
 				min={config.min}
 				max={config.max}

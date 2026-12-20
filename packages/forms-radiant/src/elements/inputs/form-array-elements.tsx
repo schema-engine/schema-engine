@@ -8,7 +8,17 @@ import { MapItems } from '@ecopages/jsx/client';
 import { computed, peek, state as createState, type State } from '@ecopages/signals';
 import { FormElements } from '../../components/internals/form-elements.js';
 import { resolveFormEngine } from '../../contexts/resolve-form-engine.js';
-import { peekOwningFieldErrors, renderWithFieldErrors } from '../../contexts/form-engine-owner.js';
+import {
+	peekOwningDerivedReader,
+	peekOwningFieldErrors,
+	peekOwningParticipation,
+	peekOwningRowIds,
+	renderWithContainerState,
+	renderWithDerivedReader,
+	renderWithFieldErrors,
+	renderWithParticipation,
+	renderWithRowIds,
+} from '../../contexts/form-engine-owner.js';
 import { formEngineContext } from '../../components/provider.js';
 import type { ArrayElementsProps } from './form-array-elements.types.js';
 import {
@@ -28,8 +38,10 @@ import {
 	type FormStateContainer,
 } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../../contexts/form-instance-context.js';
-import { isRenderedRequired, withContainerState } from '../../lib/field-rules.js';
+import { containerState, isRenderedRequired } from '../../lib/field-rules.js';
 import { RequiredMarker } from '../field-group.js';
+import { followWhileConnected } from '../../lib/follow-while-connected.js';
+import { withEngineChildren } from '../../lib/with-engine-children.js';
 import { mergeFieldGridHost } from '../../hooks/grid-styles.js';
 import { ChildGrid } from '../../components/internals/child-grid.js';
 import { getAppearanceAttributes } from '@schema-engine/layout';
@@ -110,8 +122,25 @@ interface ArrayRow {
 	readonly engine?: FormEngine;
 }
 
+/** Whether the array as a whole is disabled and required. */
+interface ArrayState {
+	readonly disabled: boolean;
+	readonly required: boolean;
+}
+
+/** The state the render put on the config, which holds until a container says otherwise. */
+function renderedState(config: ArrayElementsProps): ArrayState {
+	return { disabled: config.disabled === true, required: isRenderedRequired(config) };
+}
+
 interface ArrayContentProps {
 	config: ArrayElementsProps;
+	/**
+	 * The array's state, which its rows and buttons render with.
+	 *
+	 * @remarks Read when each of them renders, as `initialValues` is: a row appended later must see the state now.
+	 */
+	arrayState: () => ArrayState;
 	rows: State<readonly ArrayRow[]>;
 	/**
 	 * The values a row's fields render their `value` from.
@@ -127,6 +156,25 @@ interface ArrayContentProps {
 	 * @remarks Captured while the form renders, since the rows render after its scope has closed.
 	 */
 	fieldErrors?: Readonly<Record<string, string>>;
+	/**
+	 * The server's reader of the derivations' results, for a bound element in a row to print them.
+	 *
+	 * @remarks Captured while the form renders, as `fieldErrors` is.
+	 */
+	derived?: ReturnType<typeof peekOwningDerivedReader>;
+	/**
+	 * The participation a row shows, disables and requires its fields by, read when the row renders.
+	 *
+	 * @remarks The server's is captured while the form renders, as `fieldErrors` is. Without it a row evaluates its
+	 * constraints on its own, with the values the host last rendered, which hold none of a row appended since.
+	 */
+	participation: () => ReturnType<typeof peekOwningParticipation>;
+	/**
+	 * The row ids the server's container gave each array, for an array inside a row to render its rows with.
+	 *
+	 * @remarks Captured while the form renders, as `fieldErrors` is.
+	 */
+	rowIds?: ReturnType<typeof peekOwningRowIds>;
 	fieldError?: string;
 }
 
@@ -137,7 +185,9 @@ interface ArrayContentProps {
  *
  * A disabled array, authored or by a constraint, renders its rows and its add
  * and remove buttons disabled, and its rows get the required marker as a
- * fieldset's children do (`withContainerState`).
+ * fieldset's children do (`containerState`). When a constraint changes
+ * that, `se-form-array` writes it to the buttons and the legend's marker, and
+ * each field of a row follows it through its own `se-field`.
  */
 function arrayErrorId(config: ArrayElementsProps): string {
 	return `${config.instanceId ?? config.id ?? config.name}-error`;
@@ -159,10 +209,20 @@ function arrayDescribedBy(config: ArrayElementsProps, fieldError: string | undef
 	return ids.length ? ids.join(' ') : undefined;
 }
 
-function renderArrayContent({ config, rows, initialValues, renderValues, fieldError, fieldErrors }: ArrayContentProps) {
+function renderArrayContent({
+	config,
+	arrayState,
+	rows,
+	initialValues,
+	renderValues,
+	fieldError,
+	fieldErrors,
+	derived,
+	participation,
+	rowIds,
+}: ArrayContentProps) {
 	const count = computed(() => rows.get().length);
 	const maxItems = config.maxItems;
-	const disabled = config.disabled === true;
 
 	return (
 		<div class="se-form-array">
@@ -174,19 +234,17 @@ function renderArrayContent({ config, rows, initialValues, renderValues, fieldEr
 			<MapItems each={rows}>
 				{({ id, index, config, engine }) => {
 					const removeLabel = config.removeButtonText || 'Remove item';
-					const disabled = config.disabled === true;
-					const elements = withContainerState(config, config.elements);
 					const minItems = config.minItems ?? 0;
 					const isSingleField = usesScalarArrayItem(config, config.elements);
 					const scope = arrayItemScope(config.name, index, id, {
 						scalar: isSingleField,
 						parentInstanceId: config.instanceId,
 					});
-					return renderWithFieldErrors(fieldErrors, () => (
+					const row = () => (
 						<div class="se-form-array__item" key={id} data-se-row-id={id}>
 							<ChildGrid elements={config.elements} engine={engine} class="se-form-array__fields">
 								<FormElements
-									elements={elements}
+									elements={config.elements}
 									engine={engine}
 									initialValues={initialValues()}
 									values={renderValues}
@@ -203,7 +261,7 @@ function renderArrayContent({ config, rows, initialValues, renderValues, fieldEr
 										variant="outline"
 										size="sm"
 										square
-										disabled={disabled}
+										disabled={arrayState().disabled}
 										aria-label={`${removeLabel} ${index + 1}`}
 									>
 										<TrashIcon />
@@ -211,12 +269,24 @@ function renderArrayContent({ config, rows, initialValues, renderValues, fieldEr
 								) : null,
 							)}
 						</div>
-					));
+					);
+					const scopedRow = () =>
+						renderWithContainerState(containerState({ ...config, ...arrayState() }), row);
+					return renderWithRowIds(rowIds, () =>
+						renderWithParticipation(participation(), () =>
+							renderWithDerivedReader(derived, () => renderWithFieldErrors(fieldErrors, scopedRow)),
+						),
+					);
 				}}
 			</MapItems>
 			{computed(() =>
 				!maxItems || count.get() < maxItems ? (
-					<RuiButton type="button" class="se-form-array__add" variant="outline" disabled={disabled}>
+					<RuiButton
+						type="button"
+						class="se-form-array__add"
+						variant="outline"
+						disabled={arrayState().disabled}
+					>
 						<PlusIcon />
 						{config.addButtonText || 'Add item'}
 					</RuiButton>
@@ -235,13 +305,20 @@ export class SeFormArray extends RadiantElement {
 
 	@state private engine?: FormEngine;
 	private container?: FormStateContainer;
-	private unsubscribeContainer?: () => void;
 	private formatIssue?: FormIssueFormatter;
 	private preservedHydratedContainer = false;
 	private readonly rows = createState<readonly ArrayRow[]>([]);
 	private viewHoldsServerRows = false;
+	/** Whether a config carries a `disabled` the form's state does not hold: see {@link currentState}. */
+	private ownDisabled?: { readonly config: ArrayElementsProps; readonly disabled: boolean };
 
 	@state private fieldError?: string;
+
+	private readonly followContainer = followWhileConnected<FormStateContainer>(this, (container) => {
+		const stop = container.subscribe(() => this.syncFromContainer());
+		this.syncFromContainer();
+		return stop;
+	});
 
 	/**
 	 * Follows the form instance's container, which a new config or engine replaces.
@@ -255,12 +332,10 @@ export class SeFormArray extends RadiantElement {
 	onFormInstance(value: FormInstanceContextValue | undefined): void {
 		this.formatIssue = value?.formatIssue;
 		const container = value?.runtime?.container;
-		if (container !== this.container) {
-			this.unsubscribeContainer?.();
-			this.container = container;
-			this.unsubscribeContainer = this.container?.subscribe(() => this.syncFromContainer());
-		}
-		this.syncFromContainer();
+		const replaced = container !== this.container;
+		this.container = container;
+		this.followContainer(container);
+		if (!replaced) this.syncFromContainer();
 	}
 
 	/**
@@ -284,13 +359,44 @@ export class SeFormArray extends RadiantElement {
 		this.fieldError = issue && issueText(issue, config.name, this.formatIssue);
 		this.describeGroup();
 		this.setRows(snapshot.rowIds[config.name] ?? []);
+		this.syncButtons();
+	}
+
+	/**
+	 * The array's state now: the container's at its path, which has the constraints and authored `disabled` of the
+	 * array and of the containers around it.
+	 *
+	 * @remarks
+	 * The config carries the state of the render it came from, so only a `disabled` that the container did not hold
+	 * when the config was first seen is the config's own, as for a control of `se-field`.
+	 */
+	private currentState(): ArrayState {
+		const { config, container } = this;
+		if (!container) return renderedState(config);
+		const { disabled, required } = selectFieldState(container.getSnapshot(), config.name);
+		if (this.ownDisabled?.config !== config) {
+			this.ownDisabled = { config, disabled: config.disabled === true && !disabled };
+		}
+		return { disabled: disabled || this.ownDisabled.disabled, required };
+	}
+
+	/**
+	 * Writes the array's state to its add and remove buttons.
+	 *
+	 * @remarks Written to the nodes, since the buttons of the rows a server rendered have no view to render again.
+	 */
+	private syncButtons(): void {
+		const { disabled } = this.currentState();
+		for (const button of this.querySelectorAll('.se-form-array__add, .se-form-array__remove')) {
+			if (button.closest('se-form-array') === this) button.toggleAttribute('disabled', disabled);
+		}
 	}
 
 	/**
 	 * @remarks
-	 * The fieldset is rendered by `FormArrayElements`, outside this host's view, so its `aria-describedby` is
-	 * written here, its one owner, on connect and on every container change: the error is named only while the
-	 * error region has text.
+	 * The fieldset and its legend are rendered by `FormArrayElements`, outside this host's view, so its
+	 * `aria-describedby` and required marker are written here, their one owner, on connect and on every container
+	 * change: the error is named only while the error region has text.
 	 */
 	private describeGroup(): void {
 		const group = this.parentElement;
@@ -298,10 +404,18 @@ export class SeFormArray extends RadiantElement {
 		const describedBy = arrayDescribedBy(this.config, this.fieldError);
 		if (describedBy) group.setAttribute('aria-describedby', describedBy);
 		else group.removeAttribute('aria-describedby');
+		const marker = group.querySelector(':scope > legend > [data-se-required-marker]');
+		marker?.toggleAttribute('hidden', !(this.currentState().required || isFieldRequired(this.config.rules)));
+	}
+
+	/** The config rows are shaped and rendered from: see {@link withEngineChildren}. */
+	private definedConfig(): ArrayElementsProps {
+		const engine = this.resolveEngine();
+		return engine ? withEngineChildren(this.config, engine) : this.config;
 	}
 
 	private initialArrayValue(): unknown[] | undefined {
-		return createInitialArrayValue(this.config);
+		return createInitialArrayValue(this.definedConfig());
 	}
 
 	private currentValues(): Record<string, unknown> {
@@ -361,12 +475,12 @@ export class SeFormArray extends RadiantElement {
 	 * A row whose id, index, config and engine are unchanged keeps its object, so `MapItems` skips it. The first
 	 * hydrated render places the server rows through `this.slotted` and has no list mounted, so the first
 	 * change of the ids after it renders the host once to mount the list in their place. An engine arriving
-	 * alone leaves the server rows in place; a config change re-runs `render`, which reads `config`, so the
-	 * list is mounted with the new config.
+	 * alone leaves the server rows in place, and with no engine they stay too, as no list could render in their
+	 * place; a config change re-runs `render`, which reads `config`, so the list is mounted with the new config.
 	 */
 	private setRows(ids: readonly string[]): void {
-		const { config } = this;
 		const engine = this.resolveEngine();
+		const config = this.definedConfig();
 		const current = peek(this.rows);
 		const known = new Map(current.map((row) => [row.id, row]));
 		const next = ids.map((id, index) => {
@@ -378,14 +492,14 @@ export class SeFormArray extends RadiantElement {
 		if (next.length === current.length && next.every((row, index) => row === current[index])) return;
 		this.rows.set(next);
 		const sameShape = next.length === current.length && next.every((row, index) => row.id === current[index]?.id);
-		if (this.viewHoldsServerRows && !sameShape) {
+		if (engine && this.viewHoldsServerRows && !sameShape) {
 			this.viewHoldsServerRows = false;
 			this.requestUpdate();
 		}
 	}
 
 	private emptyItem(): unknown {
-		const { config } = this;
+		const config = this.definedConfig();
 		return createArrayRowDefault(config, usesScalarArrayItem(config, config.elements));
 	}
 
@@ -395,17 +509,10 @@ export class SeFormArray extends RadiantElement {
 		this.setRows(this.ids);
 	}
 
-	override disconnectedCallback(): void {
-		this.engine = undefined;
-		this.unsubscribeContainer?.();
-		this.unsubscribeContainer = undefined;
-		this.container = undefined;
-		this.rows.set([]);
-		super.disconnectedCallback();
-	}
-
 	/**
 	 * @remarks
+	 * `append` takes one row or a list of them, so a row that is itself a list has to be passed in one.
+	 *
 	 * The buttons are not wired in the view: the first hydrated render adopts server markup that carries no handlers,
 	 * so the host listens for them. `closest('se-form-array')` must be this host, or a nested array's buttons would
 	 * also add to or remove from the outer array.
@@ -417,7 +524,7 @@ export class SeFormArray extends RadiantElement {
 		if (maxItems && this.ids.length >= maxItems) {
 			return;
 		}
-		this.container.fieldArray(this.config.name).append(this.emptyItem());
+		this.container.fieldArray(this.config.name).append([this.emptyItem()]);
 	}
 
 	@onEvent({ type: 'click', selector: '.se-form-array__remove' })
@@ -449,6 +556,8 @@ export class SeFormArray extends RadiantElement {
 
 		return renderArrayContent({
 			config,
+			arrayState: () => this.currentState(),
+			participation: () => this.container?.getSnapshot().participation,
 			rows: this.rows,
 			initialValues: () => this.rowInitialValues(),
 			renderValues,
@@ -464,8 +573,8 @@ export class SeFormArray extends RadiantElement {
  * `this.slotted`, which lets Radiant mark their position instead of serializing a second copy in a slotted template.
  */
 export function FormArrayElements(config: ArrayElementsProps) {
-	const { ssrRowIds, initialFormValues, ...fieldConfig } = config;
 	const engine = resolveFormEngine();
+	const { ssrRowIds, initialFormValues, ...fieldConfig } = engine ? withEngineChildren(config, engine) : config;
 	const fieldHost = mergeFieldGridHost(fieldConfig.grid, fieldConfig.style, engine?.getLayout());
 	const initialValues = structuredClone(initialFormValues ?? {});
 	const initialRows = createInitialArrayValue({ ...fieldConfig, initialFormValues });
@@ -475,15 +584,20 @@ export function FormArrayElements(config: ArrayElementsProps) {
 		ssrRowIds: ssrRowIds ?? [],
 		initialFormValues,
 	};
+	const participation = peekOwningParticipation();
 	const children = engine
 		? renderArrayContent({
 				config: arrayConfig,
+				arrayState: () => renderedState(arrayConfig),
 				rows: createState<readonly ArrayRow[]>(
 					arrayConfig.ssrRowIds.map((id, index) => ({ id, index, config: arrayConfig, engine })),
 				),
 				initialValues: () => initialValues,
 				renderValues: initialValues,
 				fieldErrors: peekOwningFieldErrors(),
+				derived: peekOwningDerivedReader(),
+				participation: () => participation,
+				rowIds: peekOwningRowIds(),
 			})
 		: null;
 

@@ -63,8 +63,6 @@ import * as z from 'zod/mini';
 import { createRegistry } from '@schema-engine/registry';
 import { ActionDispatcher, parseActions, type ActionRegistration } from '@schema-engine/actions';
 
-z.config(z.locales.en());
-
 const charge: ActionRegistration<{ id: string; $type: 'charge' }> = {
 	$type: 'charge',
 	schema: z.object({}),

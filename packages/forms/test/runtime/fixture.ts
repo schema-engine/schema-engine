@@ -19,6 +19,8 @@ export function createFixture() {
 	const seen: Seen[] = [];
 	const failing = new Set<string>();
 	const slow = new Set<string>();
+	/** The triggers whose probe waits on the `gate`. */
+	const held = new Set<string>();
 	const probe = {
 		$type: 'probe',
 		schema: z.object({}),
@@ -31,12 +33,13 @@ export function createFixture() {
 				totalSteps: context.totalSteps,
 			});
 			if (slow.has(context.trigger)) await new Promise((resolve) => setTimeout(resolve, 40));
+			if (held.has(context.trigger)) await new Promise<void>((resolve) => gate.waiting.push(() => resolve()));
 			return failing.has(context.trigger)
 				? { success: false, error: 'probe failed', shouldContinue: false }
 				: { success: true };
 		},
 	};
-	const gate = { waiting: [] as Array<() => void> };
+	const gate = { waiting: [] as Array<(passes?: boolean) => void> };
 	const engine = createFormEngine({
 		validations: [
 			{
@@ -61,7 +64,7 @@ export function createFixture() {
 						z.refine(
 							() =>
 								new Promise<boolean>((resolve) => {
-									gate.waiting.push(() => resolve(true));
+									gate.waiting.push((passes = true) => resolve(passes));
 								}),
 						),
 					),
@@ -90,7 +93,7 @@ export function createFixture() {
 		],
 		actions: [probe],
 	});
-	return { engine, seen, failing, slow, gate };
+	return { engine, seen, failing, slow, held, gate };
 }
 
 const required = [{ $type: 'required' }];
@@ -141,12 +144,13 @@ export function wizardConfig(extra: Record<string, unknown> = {}, emailRules: un
 
 export interface Host {
 	focus: Mock<(paths: readonly string[]) => void>;
+	focusStep: Mock<(id: string) => void>;
 	sync: Mock<() => void>;
 	submitNatively: Mock<() => void>;
 }
 
 export function createHost(): Host {
-	return { focus: vi.fn(), sync: vi.fn(), submitNatively: vi.fn() };
+	return { focus: vi.fn(), focusStep: vi.fn(), sync: vi.fn(), submitNatively: vi.fn() };
 }
 
 export function setup(
@@ -169,10 +173,10 @@ export function setup(
 export const gateReached = (gate: ReturnType<typeof createFixture>['gate']) =>
 	vi.waitFor(() => expect(gate.waiting).not.toHaveLength(0));
 
-/** Waits for a check held by the `gate` rule, then lets every held check pass. */
-export const releaseGate = async (gate: ReturnType<typeof createFixture>['gate']) => {
+/** Waits for a check held by the `gate` rule, then answers every held check, by default that it passes. */
+export const releaseGate = async (gate: ReturnType<typeof createFixture>['gate'], passes = true) => {
 	await gateReached(gate);
-	gate.waiting.splice(0).forEach((resolve) => resolve());
+	gate.waiting.splice(0).forEach((resolve) => resolve(passes));
 };
 
 /** Writes the values of a whole wizard that satisfy every required field. */

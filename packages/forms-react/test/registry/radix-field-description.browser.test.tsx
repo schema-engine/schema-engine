@@ -19,6 +19,8 @@ vi.mock(
 	'@/components/ui/schema-engine/components/number-field',
 	async () => await import('../../../../registry/radix/primitives/number-field'),
 );
+/** The chips' box anchors the popup with Radix's own `popover`. */
+vi.mock('@/components/ui/popover', () => import('../../../../registry/radix/ui-stubs/popover'));
 vi.mock('@/components/ui/command', async () => {
 	const { Command } = await import('cmdk');
 	return {

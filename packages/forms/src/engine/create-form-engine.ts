@@ -4,11 +4,15 @@ import { buildFormEngine } from './build-form-engine.js';
 import type {
 	MergedRegistrationMap,
 	MergedOutputMap,
+	MergedBindableMap,
 	MergedValueMap,
+	EngineElementMaps,
+	MaybeBoundElements,
 	MergedActionRegistrationMap,
 	ElementRegistrationConstraint,
 	RecipeRegistrationConstraint,
 	ActionRegistrationConstraint,
+	DerivationRegistrationConstraint,
 	ValidationRegistrationConstraint,
 } from '../builder/types.utils.js';
 import type { FormEngine } from './form-engine.js';
@@ -20,6 +24,7 @@ export interface CreateFormEngineOptions<
 	TRecipes extends readonly RecipeRegistrationConstraint[] = readonly [],
 	TActions extends readonly ActionRegistrationConstraint[] = readonly [],
 	TLayout extends LayoutInput = Record<never, never>,
+	TDerivations extends readonly DerivationRegistrationConstraint[] = readonly [],
 > {
 	elements?: TElements;
 	recipes?: TRecipes;
@@ -35,6 +40,26 @@ export interface CreateFormEngineOptions<
 	 * a field's `rules` keep their `$type` string.
 	 */
 	validations?: readonly ValidationRegistrationConstraint[];
+	/**
+	 * The derivation kinds a form document may name in its `derivations`, each made with `defineDerivation`.
+	 *
+	 * @remarks
+	 * Stored in a read-only registry of their own, with the `duplicates` rule of the elements, recipes and actions.
+	 * {@link FormEngine.extend} inherits them. An engine with none costs nothing at run time: a form that lists
+	 * `derivations` is refused by `validateForm`.
+	 */
+	derivations?: TDerivations;
+	/**
+	 * The origins, beside the page's own, that the `fetch` a derivation receives may reach.
+	 *
+	 * @remarks
+	 * Each is an origin such as `'https://api.example.com'`, with no path; one that is not throws, when the engine has a
+	 * derivation registered (an engine with none holds no derivation code and does not read the list). A derivation's
+	 * request to any other origin is refused (`originRefused`), and so is a redirect to one. The document cannot name an
+	 * origin. Where there is no page, on a server, only these are reachable. It does not govern the `async` validation
+	 * rule. {@link FormEngine.extend} adds to it.
+	 */
+	derivationOrigins?: readonly string[];
 	/**
 	 * Extra schema metadata entries. The engine copies the catalog and writes every
 	 * registration's entry over it, so an entry with a registration's id is replaced.
@@ -93,7 +118,7 @@ export interface CreateFormEngineOptions<
 	 */
 	csrf?: CsrfPolicy;
 	/**
-	 * What a repeated `$type` in the element, recipe or action list does: `'override'` (the default) lets a later
+	 * What a repeated `$type` in the element, recipe, action or derivation list does: `'override'` (the default) lets a later
 	 * registration replace an earlier one, and `'error'` throws a `RegistryError` with code `'duplicate-type'` that
 	 * names it.
 	 *
@@ -119,23 +144,28 @@ export type ExtendFormEngineOptions<
 	TElements extends readonly ElementRegistrationConstraint[] = readonly [],
 	TRecipes extends readonly RecipeRegistrationConstraint[] = readonly [],
 	TActions extends readonly ActionRegistrationConstraint[] = readonly [],
+	TDerivations extends readonly DerivationRegistrationConstraint[] = readonly [],
 > = Omit<
-	CreateFormEngineOptions<TElements, TRecipes, TActions>,
+	CreateFormEngineOptions<TElements, TRecipes, TActions, Record<never, never>, TDerivations>,
 	'layout' | 'defaultWizardRecipe' | 'formatIssue' | 'fetch' | 'csrf'
 >;
 
-/** {@link FormEngine} specialization produced from registration lists. */
+/**
+ * {@link FormEngine} specialization produced from registration lists.
+ *
+ * @template TDerives - Whether `derivations` were registered, which types each bindable key as also taking a reference
+ */
 export type FormEngineFromOptions<
 	TElements extends readonly ElementRegistrationConstraint[],
 	TRecipes extends readonly RecipeRegistrationConstraint[],
 	TActions extends readonly ActionRegistrationConstraint[],
 	TLayout extends LayoutInput = Record<never, never>,
+	TDerives extends boolean = false,
 > = FormEngine<
-	MergedRegistrationMap<TElements>,
+	MaybeBoundElements<MergedRegistrationMap<TElements>, MergedBindableMap<TElements>, TDerives>,
 	MergedRegistrationMap<TRecipes>,
 	MergedActionRegistrationMap<TActions>,
-	{
-		elements: MergedOutputMap<TElements>;
+	EngineElementMaps<MergedOutputMap<TElements>, MergedBindableMap<TElements>, TDerives> & {
 		recipes: MergedOutputMap<TRecipes>;
 		actions: MergedOutputMap<TActions>;
 		values: MergedValueMap<TElements>;
@@ -153,19 +183,31 @@ export type FormEngineFromOptions<
  * ```ts
  * createFormEngine({ elements: [...schemaFormRegistrations, customInput] });
  * ```
+ *
+ * @remarks
+ * The return type states its condition inline: a named alias the package does not export would be written by file
+ * path into the declarations of a function that returns this one.
  */
 export function createFormEngine<
 	const TElements extends readonly ElementRegistrationConstraint[] = readonly [],
 	const TRecipes extends readonly RecipeRegistrationConstraint[] = readonly [],
 	const TActions extends readonly ActionRegistrationConstraint[] = readonly [],
 	const TLayout extends LayoutInput = Record<never, never>,
+	const TDerivations extends readonly DerivationRegistrationConstraint[] = readonly [],
 >(
-	options?: CreateFormEngineOptions<TElements, TRecipes, TActions, TLayout>,
-): FormEngineFromOptions<TElements, TRecipes, TActions, TLayout> {
+	options?: CreateFormEngineOptions<TElements, TRecipes, TActions, TLayout, TDerivations>,
+): FormEngineFromOptions<
+	TElements,
+	TRecipes,
+	TActions,
+	TLayout,
+	[TDerivations[number]] extends [never] ? false : true
+> {
 	return buildFormEngine({
 		elements: options?.elements,
 		recipes: options?.recipes,
 		actions: options?.actions,
+		derivations: options?.derivations,
 		validations: options?.validations,
 		catalog: options?.catalog,
 		layout: options?.layout,
@@ -173,6 +215,7 @@ export function createFormEngine<
 		formatIssue: options?.formatIssue,
 		fetch: options?.fetch,
 		csrf: options?.csrf,
+		derivationOrigins: options?.derivationOrigins,
 		duplicates: options?.duplicates,
-	}) as unknown as FormEngineFromOptions<TElements, TRecipes, TActions, TLayout>;
+	}) as unknown as ReturnType<typeof createFormEngine<TElements, TRecipes, TActions, TLayout, TDerivations>>;
 }

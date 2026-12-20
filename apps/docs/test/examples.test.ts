@@ -55,7 +55,7 @@ describe('the Examples', () => {
 		const reactFiles = examples.flatMap((example) =>
 			example.files.filter((file) => file.name === `${example.id}.react.tsx`),
 		);
-		expect(reactFiles.map((file) => file.name)).toHaveLength(6);
+		expect(reactFiles.map((file) => file.name)).toHaveLength(9);
 		for (const file of reactFiles) {
 			expect(importsOf(file.source), file.name).toContain(INSTALLED_BARREL);
 			expect(file.source, file.name).not.toMatch(/\b(defineInput|defineStatic|useFormField)\b/);
@@ -81,8 +81,8 @@ describe('the Examples', () => {
 				.flatMap((example) => example.files)
 				.flatMap((file) => [...file.source.matchAll(/\$type: '([\w-]+)'/g)].map((match) => match[1])),
 		);
-		expect(types.toSorted()).toEqual(['input', 'select', 'submit', 'switch', 'textarea']);
-		expect(['input', 'select', 'submit', 'textarea'].filter((type) => used.has(type))).toHaveLength(4);
+		expect(types.toSorted()).toEqual(['input', 'number', 'select', 'submit', 'switch', 'textarea']);
+		expect(['input', 'number', 'select', 'submit', 'textarea'].filter((type) => used.has(type))).toHaveLength(5);
 	});
 
 	test('every page of Examples is an example or is listed as another kind of page', () => {

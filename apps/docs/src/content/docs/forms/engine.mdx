@@ -10,11 +10,7 @@ The forms package separates serializable form data from rendering. `createFormEn
 
 ## Build the engine
 
-The engine has three independent registries:
-
-- **Elements** render fields and static content inside a step.
-- **Recipes** compose the form shell and optional header, progress, and action blocks.
-- **Actions** respond to form and step lifecycle triggers.
+The engine holds one registry for each kind of registration: elements (fields and static content inside a step), recipes (the form shell with its header, progress and actions blocks), actions, derivations and validation rules. [What the engine registers](#what-the-engine-registers) lists them.
 
 An element is a registration with a `$type`, a schema for its config and a `value` declaration: the schema of what the element contributes to the submitted values. `defineInput` checks `render` against the schema. These two elements render nothing, which is enough to check a form config. A renderer package supplies elements that draw: [Forms React](/docs/forms-react/getting-started) writes the first one, and [Forms Radiant](/docs/forms-radiant/getting-started) ships them.
 
@@ -53,23 +49,24 @@ export const engine = createFormEngine({
 
 A form that names a `$type` the engine has not registered fails validation, and a form that names the `submit` action fails the same way until `SubmitActionRegistration` is registered.
 
-Registration IDs are the `$type` values used in serialized configuration. Each list is stored in a read-only registry from `@schema-engine/registry`. A registration whose schema is not a Standard Schema throws when the engine is built, naming its `$type`. So does an element that breaks the declaration rules, as a [`RegistryError`](/docs/registry/api-reference#registryerror) you branch on by `code`: `'invalid-child-paths'` for a `childPaths` that is not `[{ keys: ['elements'], list: true }]` (more than one path, another key, no `list: true`), for `childPaths` on a static element and for `containerKind` without `childPaths`, and `'invalid-declaration'` for an element that states no `kind`, an input that declares neither `value` nor `childPaths`, a container that declares a `value`, and an element that declares an appearance axis the layout theme lacks. Recipe declarations that break the recipe protocol, mismatch the declared slots and slot schemas, or name an unknown appearance axis use `'invalid-declaration'`. A recipe slot schema without Standard Schema uses `'invalid-schema'`. Only the winning registration of each `$type`, element or recipe, is checked. The engine stores a frozen shallow copy of each winner, taken when it is built. Your objects are left untouched, but changing or spying on them afterwards does not reach the engine: spy or patch before building, or build a new engine.
+Registration IDs are the `$type` values used in serialized configuration. Each list is stored in a read-only registry from `@schema-engine/registry`. A registration whose schema is not a Standard Schema throws when the engine is built, naming its `$type`. So does an element that breaks the declaration rules, as a [`RegistryError`](/docs/registry/api-reference#registryerror) you branch on by `code`: `'invalid-child-paths'` for a `childPaths` that is not `[{ keys: ['elements'], list: true }]` (more than one path, another key, no `list: true`), for `childPaths` on a static element and for `containerKind` without `childPaths`, and `'invalid-declaration'` for an element that states no `kind`, an input that declares neither `value` nor `childPaths`, a container that declares a `value`, and an element that declares an appearance axis the layout theme lacks, and `'invalid-bindable'` for a `bindable` key the engine owns, for every registration the engine is built with ([Bind a prop to a result](/docs/forms/derived-content#bind-a-prop-to-a-result)). Recipe declarations that break the recipe protocol, mismatch the declared slots and slot schemas, or name an unknown appearance axis use `'invalid-declaration'`. A recipe slot schema without Standard Schema uses `'invalid-schema'`. Only the winning registration of each `$type`, element or recipe, is checked. The engine stores a frozen shallow copy of each winner, taken when it is built. Your objects are left untouched, but changing or spying on them afterwards does not reach the engine: spy or patch before building, or build a new engine.
 
 Duplicate `$type` values follow last-wins semantics, with no warning, so `[...defaults, mine]` is how you override a default. Use `engine.extend({ actions: [extraAction] })` to derive a new engine without re-spreading the full lists. It builds a new engine from the old lists plus yours, inherits the layout theme and the default wizard recipe, and registers nothing into the engine you extended.
 
-To make a repeated `$type` an error instead, pass `duplicates: 'error'`: `createFormEngine({ elements, duplicates: 'error' })` throws a [`RegistryError`](/docs/registry/api-reference#registryerror) with code `'duplicate-type'` (`Element 'note' is registered twice.`) when the element, recipe or action list repeats a `$type`. Use it for a catalog where a repeat is always a mistake, such as a closed set of elements that a later module may add to but never replace. The option applies to the call it is passed to: `engine.extend({ elements, duplicates: 'error' })` checks the engine's registrations followed by the new ones, so it throws when a new registration repeats a `$type` the engine has or another new one, and `extend` without the option replaces, whatever the engine was created with. Validation rules are not checked, since the last `$type` wins there.
+To make a repeated `$type` an error instead, pass `duplicates: 'error'`: `createFormEngine({ elements, duplicates: 'error' })` throws a [`RegistryError`](/docs/registry/api-reference#registryerror) with code `'duplicate-type'` (`Element 'note' is registered twice.`) when the element, recipe, action or derivation list repeats a `$type`. Use it for a catalog where a repeat is always a mistake, such as a closed set of elements that a later module may add to but never replace. The option applies to the call it is passed to: `engine.extend({ elements, duplicates: 'error' })` checks the engine's registrations followed by the new ones, so it throws when a new registration repeats a `$type` the engine has or another new one, and `extend` without the option replaces, whatever the engine was created with. Validation rules are not checked, since the last `$type` wins there.
 
 ### What the engine registers
 
-`createFormEngine` builds one read-only registry per kind, from the lists you pass, and the engine exposes them as `engine.elements`, `engine.recipes`, `engine.actions` and `engine.validations`. Each has `get($type)`, `has($type)`, `all()`, `keys()`, `size` and `kind`, and `all()` and `keys()` return frozen arrays. `engine.actions` goes straight to `new ActionDispatcher(engine.actions)`.
+`createFormEngine` builds one read-only registry per kind, from the lists you pass, and the engine exposes them as `engine.elements`, `engine.recipes`, `engine.actions`, `engine.derivations` and `engine.validations`. Each has `get($type)`, `has($type)`, `all()`, `keys()`, `size` and `kind`, and `all()` and `keys()` return frozen arrays. `engine.actions` goes straight to `new ActionDispatcher(engine.actions)`.
 
-| You pass                        | Registry label | Registration                               | Metadata entry id |
-| ------------------------------- | -------------- | ------------------------------------------ | ----------------- |
-| `elements`                      | `Element`      | `defineInput`, `defineStatic`              | `element:<$type>` |
-| `recipes`                       | `Recipe`       | `defineRecipe` bound to a spec             | `recipe:<$type>`  |
-| `actions`                       | `Action`       | An action registration with an `execute`   | `action:<$type>`  |
-| `layout: { appearance: [...] }` | `Axis`         | `defineAxis`                               | `axis:<$type>`    |
-| `validations`                   | `Validation`   | A validation registration with a `handler` | none              |
+| You pass                        | Registry label | Registration                               | Metadata entry id    |
+| ------------------------------- | -------------- | ------------------------------------------ | -------------------- |
+| `elements`                      | `Element`      | `defineInput`, `defineStatic`              | `element:<$type>`    |
+| `recipes`                       | `Recipe`       | `defineRecipe` bound to a spec             | `recipe:<$type>`     |
+| `actions`                       | `Action`       | An action registration with an `execute`   | `action:<$type>`     |
+| `derivations`                   | `Derivation`   | `defineDerivation`                         | `derivation:<$type>` |
+| `layout: { appearance: [...] }` | `Axis`         | `defineAxis`                               | `axis:<$type>`       |
+| `validations`                   | `Validation`   | A validation registration with a `handler` | none                 |
 
 Parse the actions of a form with `engine.validateForm` (or `defineForm`), which checks each trigger item against the options its form trigger takes. `parseActions` over `engine.actions` alone does not know the form triggers, so it takes any trigger name and no option: it refuses an `auto_save` entry, whose default `form_change` item carries a `debounce`.
 
@@ -95,7 +92,7 @@ export const engine = createFormEngine({
 });
 ```
 
-The engine binds no application field components or visual recipes: a renderer package or your own code supplies them. [Forms React](/docs/forms-react/getting-started) writes the first React element and registers it, and [Forms Radiant](/docs/forms-radiant/getting-started) uses `createRadiantFormEngine`, which registers the Radiant elements and binds the canonical view recipes.
+The engine binds no application field components or visual recipes: a renderer package or your own code supplies them. [Forms React](/docs/forms-react/getting-started) writes the first React element and registers it, and [Forms Radiant](/docs/forms-radiant/getting-started) ships its elements (`schemaFormRegistrations`) and its view recipes (`WizardRecipe` and the others), which you pass to `createFormEngine` when a form uses them.
 
 ## Register a custom field
 
@@ -256,6 +253,8 @@ Children are checked as the author wrote them, by the registry's [`safeParseTree
 
 An element config refuses a key its schema does not declare. `BaseFieldSchema` is a strict object and `z.extend` keeps it strict, so every default element and every custom element built on it refuses a misspelled or wrong-cased key, such as `readonly` for `readOnly`, with `forms/unknown-element-key` at the key. The code is read from a Zod schema's `unrecognized_keys`. Key names follow the DOM and React property names (`readOnly`, `autoComplete`, `autoFocus`, `inputMode`, `spellCheck`). A custom element that wants an open config spreads the shape instead, `z.looseObject({ ...BaseFieldSchema.shape, ... })`, and a schema of another library keeps the strictness its author gave it. The objects an element holds follow the same rule: an unknown key in any of them, such as a choice option, a constraint or the `grid`, is `forms/unknown-element-key` too, at that key (`options.0.lable`), and the engine's own check of `constraints` reports it so on an element whose schema is open. A step's constraints are strict as well and report Zod's own `unrecognized_keys`.
 
+The form and each step are strict too: a key at the root of the form that it does not declare, such as a `screens` list, is `forms/unknown-root-key`, and a key of a step, such as `layout`, is `forms/unknown-step-key`, each at the key, never dropped. The exported JSON Schema closes both with `additionalProperties: false`, as it closes an element, so an editor or an agent is told that extra keys are refused. Keep what an application adds beside the form, not in it.
+
 The issues of a form come in one pass. The registry's come first (every schema that failed), then the checks forms adds (rules, constraints, reserved names, grid, appearance) on every element whose own schema passed, parent before children, in document order, and the children of an element with an issue are checked too. An element with an issue still counts for grid placement, payload key collisions and the fields a later step's constraint may read.
 
 Field paths are a render-time scope, not a copy of each child's config. A renderer that draws a container gives each child its scope: `objectFieldScope(name, config)` for an object, and `arrayItemScope(name, index, instanceId)` for an array, where `instanceId` is a stable item id, not the current index, so ids survive item removal. Scalar array items set `{ scalar: true }` so the child binds to the item path itself. [`FormElements`](/docs/forms-react/api-reference#formelements) of Forms React is the React way to draw the children.
@@ -310,7 +309,7 @@ export const config: FormConfig = {
 
 The recipe determines its kind and its allowed slots. The kind says how the steps are shown, not how many a form has: a single-step recipe shows every step on one page with a submit-only actions bar (its header names the form when there is more than one step, and one submit submits every step) and cannot declare a progress slot, and a wizard recipe shows one step at a time, even when there is only one. Do not place shell, header, progress or action configuration on individual steps. A single-step form may omit `view` to render fields directly.
 
-Validation writes the resolved `view` into the normalized config: a multi-step form that omits `view` gets `{ $type: 'bare-controls' }` (or the engine's `defaultWizardRecipe`), and each slot config is the recipe's `slotDefaults` under the author's keys, merged deep. When the default recipe is not registered the form validates without a `view`, validation warns, and the renderer paints the current step's fields without chrome; submit acts as Next before the last step, as in a wizard. Renderers read the normalized `view` and apply no defaults of their own.
+Validation writes the resolved `view` into the normalized config: a multi-step form that omits `view` gets `{ $type: 'bare-controls' }` (or the engine's `defaultWizardRecipe`), and each slot config is the recipe's `slotDefaults` under the author's keys, merged deep. When the default recipe is not registered the form validates without a `view`, validation warns, and the renderer paints the current step's fields without chrome; submit acts as Next before the last step, as in a wizard. To silence the warning, register that recipe: a renderer that owns its navigation binds it with its own render, as [Own the navigation](/docs/renderer-authors/write-a-renderer#own-the-navigation) shows. Renderers read the normalized `view` and apply no defaults of their own.
 
 A form of several steps is a wizard unless its view is a single-step recipe, which shows every step on one page. A step may take `constraints` (`show` or `hide`, on non-row fields of earlier steps; the first step has none) and is skipped when they hide it, and the form's `navigation` is `'linear'` (default) or `'free'`. [Wizard](/docs/forms/wizard) has the rest.
 
@@ -359,6 +358,8 @@ An issue forms finds itself has a stable `forms/` code with the offending data a
 | `forms/contradictory-bounds`         | A lower bound is above its upper one                                                                                                  | `{ type, lowerKey, lower, upperKey, upper }` |
 | `forms/no-child-path`                | `elements` on an element that declares no child path                                                                                  | `{ type }`                                   |
 | `forms/unknown-element-key`          | A key a Zod element schema does not declare, such as `readonly` for `readOnly`                                                        | `{ type, key }`                              |
+| `forms/unknown-root-key`             | A key at the root of the form that it does not declare, such as `screens`                                                             | `{ key }`                                    |
+| `forms/unknown-step-key`             | A key of a step that it does not declare, such as `layout`                                                                            | `{ key }`                                    |
 | `forms/rule-not-built`               | A rule's handler threw while it was built                                                                                             | `{ type, reason }`                           |
 | `forms/no-steps`                     | The form has no step                                                                                                                  | `{}`                                         |
 | `forms/foreign-normalized`           | Another engine normalized the config                                                                                                  | `{ formId }`                                 |
@@ -384,6 +385,8 @@ An issue forms finds itself has a stable `forms/` code with the offending data a
 | `forms/empty-option-value`           | A choice option's `value` is `''`                                                                                                     | `{}`                                         |
 | `forms/duplicate-option-value`       | A choice option's `value`, as text, is an earlier option's (`1` and `'1'` collide); at the later option                               | `{ value }`                                  |
 | `forms/schema-failed`                | A schema failed without reporting an issue                                                                                            | `{}`                                         |
+
+The codes of derivations and bound props are listed in [Derived content](/docs/forms/derived-content#what-the-form-checks).
 
 A `slot` is the breakpoint an issue is about. The `reason` of `forms/mask-pattern` is `line-break`, `trailing-escape`, `reserved-character` (with the `character`) or `no-slot`; of `forms/mask-definition`, `not-one-character`, `astral`, `reserved` or `not-regex` (a source that does not compile as a Unicode-mode regular expression).
 
@@ -524,41 +527,27 @@ Each field's entries become the value its element's `value` declares, read from 
 
 An indexed list that would require filling more than 1,000 missing rows across the post produces a `row index` issue at the list’s path. Names that match no declared field never create rows.
 
-A native post cannot carry what `formDataEntries` cannot write. A cleared list or group arrives as a missing name and has no key, as an untouched one does. An unchecked or untouched checkbox is `false`. Whether the values pass the field rules is for `validateFormValues` and `submissionSchema`, which take the decoded values as they take those of `onSubmit`.
+A choice whose `options` are bound to a derivation has no list the post can be read against, so its values are read as the `output` schema of the derivation declares an option's `value` (a number option arrives as a number, a text one as text) and are not checked for membership: the server asks the same source and checks that itself.
+
+A native post cannot carry what `formDataEntries` cannot write. A cleared list or group arrives as a missing name and has no key, as an untouched one does. An unchecked or untouched checkbox is `false`. Whether the values pass the field rules is for `validateFormValues`, which takes the decoded values as it takes those of `onSubmit`; `submissionSchema` checks their shape and none of the rules ([what it guarantees](/docs/forms/form-state#what-the-json-schema-of-a-submission-guarantees)).
 
 ## The catalog
 
-The engine records a metadata entry for every element, recipe, action and axis it builds. An entry is `{ id, title, description, componentType, category }`, and its `id` is `<componentType>:<$type>`. `engine.getSchemaCatalog()` returns these entries: they are the metadata the JSON Schema export and the authoring catalog read, so an editor completes a registration you added. They are not the registrations. To list what the engine has registered, use `engine.elements.all()`, `engine.recipes.all()` and `engine.actions.all()`, and `engine.validations` for the rules.
+The engine records a metadata entry for every element, recipe, action, derivation and axis it builds. An entry is `{ id, title, description, componentType, category }`, and its `id` is `<componentType>:<$type>`. `getSchemaCatalog(engine)` of `@schema-engine/forms/json-schema` returns these entries: they are the metadata the JSON Schema export and the authoring catalog read, so an editor completes a registration you added. They are not the registrations. To list what the engine has registered, use `engine.elements.all()`, `engine.recipes.all()`, `engine.actions.all()` and `engine.derivations.all()`, and `engine.validations` for the rules.
 
 ```ts
+import { generateFormConfigSchema, getSchemaCatalog } from '@schema-engine/forms/json-schema';
 import { engine } from './engine';
 
-const catalog = engine.getSchemaCatalog();
+const catalog = getSchemaCatalog(engine);
 
 export const title = catalog.get('axis:tone')?.title; // 'Tone'
 export const registeredRecipes = engine.recipes.all().map((recipe) => recipe.$type);
 
-export const jsonSchema = engine.generateFormConfigSchema({ io: 'input' }); // lists the registered $types
+export const jsonSchema = generateFormConfigSchema(engine, { io: 'input' }); // lists the registered $types
 ```
 
 The registration's `metadata.name` is the title, and `metadata.description` and `metadata.category` follow. Validation rules are held in their own registry (`engine.validations`) and are not catalog entries.
-
-## Migrating from 0.7
-
-`validateForm` refuses some configs 0.7 accepted, each with a `forms/` code:
-
-| 0.7                                                         | 0.8                                                                                                                 |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| A key the element does not declare was dropped              | `forms/unknown-element-key` at the key                                                                              |
-| `readonly`                                                  | `readOnly`, as in the DOM                                                                                           |
-| `pattern: 'numeric'` on `input-otp`                         | `allowedCharacters: 'numeric'`                                                                                      |
-| `checked` and `form` on `checkbox`, `size` on `switch`      | Removed: no renderer read them. Start a checkbox with `defaultValue`; size a switch with the `size` appearance axis |
-| Two elements, or two rules of one element, with one `id`    | `forms/duplicate-element-id` or `forms/duplicate-rule-id`: rename one                                               |
-| A name with an all-digit segment (`line.0`)                 | `forms/digit-segment`: rename the field                                                                             |
-| A choice option with the value `''`, or two with one value  | `forms/empty-option-value` or `forms/duplicate-option-value`                                                        |
-| A fraction or a negative count (`rows: 2.5`, `maxFiles: 0`) | Refused at the key                                                                                                  |
-
-One check is gone: a single-step recipe on a form of several steps, and a wizard recipe on a form of one, now validate ([View recipes and steps](#view-recipes-and-steps)).
 
 ## Where to go next
 

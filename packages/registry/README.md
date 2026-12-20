@@ -16,8 +16,6 @@ Install the [Standard Schema](https://standardschema.dev/) validator you prefer.
 import * as z from 'zod/mini';
 import { createRegistry, safeParseNode, type BaseRegistration } from '@schema-engine/registry';
 
-z.config(z.locales.en());
-
 interface Badge extends BaseRegistration {
 	render(config: unknown): string;
 }
@@ -82,6 +80,7 @@ A key that must not repeat is the common case, and `repeatedIdentityIssues(ident
 
 ```typescript
 import * as z from 'zod/mini';
+import { $ZodType } from 'zod/v4/core';
 import { createRegistry, exportTreeSchema } from '@schema-engine/registry';
 
 const nodes = createRegistry('Node', [
@@ -101,7 +100,7 @@ const nodes = createRegistry('Node', [
 export const documentSchema = exportTreeSchema(nodes, {
 	accepts: ['page'],
 	resolve: (schema, { io, target }) =>
-		schema instanceof z.core.$ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
+		schema instanceof $ZodType ? z.toJSONSchema(schema, { io, target }) : undefined,
 });
 ```
 
@@ -131,6 +130,7 @@ Building or binding a registry from registrations that break a rule throws a `Re
 | `'definition-name-clash'`          | A definition a schema brought along takes the name of a `$type` or of another definition                                                                                                                                 | `key`, the name; `$type`, the owner |
 | `'action-arguments-not-an-object'` | A domain package (forms) refused to write the JSON Schema of an action whose arguments schema does not export as a plain object schema at its root                                                                       |                                     |
 | `'invalid-declaration'`            | A domain package refuses a declaration of a registration other than its child paths                                                                                                                                      | None; `$type` is the registration   |
+| `'invalid-bindable'`               | A domain package (forms) refused an element whose `bindable` names a key the engine owns, thrown when the engine is built                                                                                                | `key`, the key                      |
 
 `assertStandardSchema` on its own throws a plain `Error`: its caller is not building a registry. Other errors raised while parsing a node or a document, such as a Standard Schema that validates asynchronously, are plain `Error`s too, and `parseYaml` still throws `YamlDocumentError`.
 

@@ -1,4 +1,5 @@
 import { type BaseValidationRule, isFieldRequired } from '@schema-engine/forms';
+import type { ContainerState } from '../contexts/form-engine-owner.js';
 
 /**
  * Whether the render overlay marks an element required.
@@ -15,24 +16,21 @@ export function isRenderedRequired(config: object): boolean {
 }
 
 /**
- * A container's child elements with the container's `disabled` and `required` passed down.
+ * The `disabled` and `required` a container passes down to its child elements.
  *
  * @remarks
- * `required` passes when the render overlay marks the container required and
- * either the container declares constraints or its own required rule is not the
- * source; `se-field` then applies the live rule from the constraint context.
+ * It is composed into the config each child renders with and never into the child's definition, which keeps what the
+ * engine marked on it. `required` passes when the render overlay marks the container required and either the container
+ * declares constraints or its own required rule is not the source; `se-field` then applies the live rule from the
+ * constraint context.
  */
-export function withContainerState<T extends object>(
-	config: { disabled?: boolean; constraints?: readonly unknown[]; rules?: ReadonlyArray<BaseValidationRule> },
-	elements: readonly T[],
-): readonly T[] {
-	const disabled = config.disabled === true;
-	const required =
-		isRenderedRequired(config) && (Boolean(config.constraints?.length) || !isFieldRequired(config.rules));
-	if (!disabled && !required) return elements;
-	return elements.map((element) => ({
-		...element,
-		...(disabled ? { disabled: true } : {}),
-		...(required ? { required: true } : {}),
-	}));
+export function containerState(config: {
+	disabled?: boolean;
+	constraints?: readonly unknown[];
+	rules?: ReadonlyArray<BaseValidationRule>;
+}): ContainerState {
+	return {
+		disabled: config.disabled === true,
+		required: isRenderedRequired(config) && (Boolean(config.constraints?.length) || !isFieldRequired(config.rules)),
+	};
 }

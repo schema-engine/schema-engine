@@ -3,20 +3,20 @@ import * as z from 'zod/mini';
 import { page, userEvent } from 'vitest/browser';
 import { createRoot } from '@ecopages/jsx/client';
 import { jsx } from '@ecopages/jsx/jsx-runtime';
-import { defineInput, BaseFieldSchema } from '@schema-engine/forms';
+import { defineInput, BaseFieldSchema, createFormEngine } from '@schema-engine/forms';
 import { ConfiguredRuiForm } from '@/adapters/radiant/rui-form-shell';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { FieldGroup } from '@/elements/field-group';
 import { InputFieldExtensionSchema } from '@/elements/inputs/form-input.types';
 import { TextareaFieldExtensionSchema } from '@/elements/inputs/form-textarea.types';
 import { renderWithOwningFormEngine } from '@/contexts/form-engine-owner';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
 import { schemaFormRegistrations } from '@/registrations';
+import '@/styles/hosts.css';
 import { fieldOf, mountField } from './mount-field';
 
 afterEach(() => document.body.replaceChildren());
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations });
+const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 async function mountElements(elements: Record<string, unknown>[]) {
 	const host = document.createElement('div');
@@ -185,7 +185,7 @@ const note = defineInput({
 		}),
 });
 
-const noteEngine = createRadiantFormEngine({ elements: [...schemaFormRegistrations, note] });
+const noteEngine = createFormEngine({ elements: [...schemaFormRegistrations, note] });
 
 async function mountNote(rules?: Record<string, unknown>[]) {
 	const host = document.createElement('div');

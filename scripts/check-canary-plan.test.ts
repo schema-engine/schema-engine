@@ -347,7 +347,7 @@ function jobBlock(workflow: string, job: string): string {
 	return match[0];
 }
 
-test('release.yml publishes canaries only from a push to next, behind CI, with provenance and without touching latest', () => {
+test('release.yml publishes canaries only from a manual dispatch on next, behind CI, with provenance and without touching latest', () => {
 	const workflow = readFileSync(join(root, '.github/workflows/release.yml'), 'utf8');
 	const scripts = (
 		JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
@@ -357,7 +357,7 @@ test('release.yml publishes canaries only from a push to next, behind CI, with p
 	assert.equal(scripts['canary:version'], 'changeset version --snapshot canary');
 
 	const gate = jobBlock(workflow, 'canary-gate');
-	assert.match(gate, /if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/next'/);
+	assert.match(gate, /if: github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/next'/);
 	assert.match(gate, /cancel-in-progress: true/);
 	assert.match(gate, /--branch next/);
 	assert.match(gate, /--exit-status/);
@@ -367,7 +367,7 @@ test('release.yml publishes canaries only from a push to next, behind CI, with p
 
 	const canary = jobBlock(workflow, 'canary');
 	assert.match(canary, /needs: canary-gate/);
-	assert.match(canary, /if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/next' && /);
+	assert.match(canary, /if: github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/next' && /);
 	assert.match(canary, /needs\.canary-gate\.outputs\.pending == 'true'/);
 	assert.match(canary, /cancel-in-progress: false/);
 	assert.match(canary, /timeout-minutes: \d+/);

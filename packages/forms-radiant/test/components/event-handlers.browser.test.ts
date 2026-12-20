@@ -3,13 +3,13 @@ import { userEvent } from 'vitest/browser';
 import { createRoot } from '@ecopages/jsx/client';
 import type { FormInstanceElement } from '@/components/form-instance.script';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { CardRecipe, WizardRecipe } from '@/recipes';
 
 afterEach(() => document.body.replaceChildren());
 
-const engine = createRadiantFormEngine({
+const engine = createFormEngine({
 	elements: schemaFormRegistrations,
 	recipes: [CardRecipe, WizardRecipe],
 });

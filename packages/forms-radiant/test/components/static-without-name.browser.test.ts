@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { createRoot } from '@ecopages/jsx/client';
 import { userEvent } from 'vitest/browser';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createRadiantFormEngine } from '@/registries/builder-registry';
+import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import { CardRecipe } from '@/recipes';
 
@@ -10,7 +10,7 @@ afterEach(() => {
 	document.body.replaceChildren();
 });
 
-const engine = createRadiantFormEngine({ elements: schemaFormRegistrations, recipes: [CardRecipe] });
+const engine = createFormEngine({ elements: schemaFormRegistrations, recipes: [CardRecipe] });
 
 const hideOn = (field: string) => [{ $type: 'hide', field, operator: 'equals', value: 'hide' }];
 

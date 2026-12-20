@@ -2,7 +2,9 @@ import type { JsxRenderable } from '@ecopages/jsx';
 import { isServer } from '@ecopages/radiant/is-server';
 import {
 	collectStartValues,
+	createFormRuntime,
 	type DefaultValuesOf,
+	type DerivedResult,
 	type FormValues,
 	type NormalizedFormConfig,
 	type FormEngineRuntime as CoreFormEngine,
@@ -21,37 +23,67 @@ import {
 	type FormStateHydration,
 	type FormStateSnapshot,
 } from '@schema-engine/forms/state-container';
-import { renderWithFieldErrors } from '../contexts/form-engine-owner.js';
+import { renderWithDerivedReader, renderWithFieldErrors } from '../contexts/form-engine-owner.js';
 
 /** Registers `<se-form-instance>` when this view is imported. */
 import { FormInstanceElement } from './form-instance.script.js';
 
 export { FormInstanceElement };
 
+/** What a render of an instance starts from. */
+interface RenderState {
+	/** The snapshot the instance's first form starts from: on the client, the application's `snapshot` as it is. */
+	readonly hydration: FormStateHydration | undefined;
+	/** The server's snapshot of the form. */
+	readonly server?: FormStateSnapshot;
+	/** The reader of the derivations' held results for a server render, for a form that lists derivations. */
+	readonly derived?: (id: string) => DerivedResult | undefined;
+}
+
 /**
- * The snapshot the instance's first form starts from: on the server, that of a container built for the render, with its server snapshot; on the client, the application's `snapshot` as it is.
+ * The state a render starts from: on the server, that of a container built for the render, with its server snapshot; on
+ * the client, the application's `snapshot` as it is.
  *
  * @remarks
- * A container is built only on the server (`isServer`, since Radiant's light-DOM shim defines `document` there): a client render builds its container in `se-form-instance` and
- * reads the serialized payload once, so it makes none here. The server builds one container per render, from `snapshot` when there is one, and
- * takes its row ids for the arrays and its snapshot for the payload.
+ * A container is built only on the server (`isServer`, since Radiant's light-DOM shim defines `document` there): a client
+ * render builds its container in `se-form-instance` and reads the serialized payload once, so it makes none here. The
+ * server builds one container per render, from `snapshot` when there is one, and takes its row ids for the arrays and its
+ * snapshot for the payload.
+ *
+ * A form that lists derivations builds a runtime, never mounted, and takes its container: its snapshot holds the values a
+ * bound default gives, and the runtime answers as the React renderer's first render reads, where a synchronous derivation
+ * is ready over the start values, an asynchronous one is `idle` with reason `unmounted`, and nothing is requested.
  */
-function serverStateOf(
+function renderStateOf(
 	config: NormalizedFormConfig,
 	engine: CoreFormEngine,
-	defaults: Record<string, unknown>,
+	defaultValues: Record<string, unknown> | undefined,
+	startValues: Record<string, unknown>,
 	snapshot: FormStateHydration | undefined,
 	serverErrors: FormStateErrorsInput | undefined,
-): { hydration: FormStateHydration | undefined; server?: FormStateSnapshot } {
+): RenderState {
 	if (!isServer) return { hydration: snapshot };
-	const server = createFormStateContainer({
-		config,
-		registry: engine.validations,
-		defaults,
-		snapshot,
-		serverErrors,
-	}).getServerSnapshot();
-	return { hydration: toHydration(server), server };
+	const runtime = config.derivations?.length
+		? createFormRuntime({
+				engine,
+				config,
+				defaults: defaultValues,
+				snapshot,
+				serverErrors,
+				host: { focus: () => undefined },
+			})
+		: undefined;
+	const container =
+		runtime?.container ??
+		createFormStateContainer({
+			config,
+			registry: engine.validations,
+			defaults: startValues,
+			snapshot,
+			serverErrors,
+		});
+	const server = container.getServerSnapshot();
+	return { hydration: toHydration(server), server, derived: runtime?.getDerived };
 }
 
 /**
@@ -125,32 +157,46 @@ export function FormInstance<TValues extends FormValues = FormValues>({
 	children?: JsxRenderable;
 }): JsxRenderable {
 	const initialValues = collectStartValues(engine, config, defaultValues);
-	const { hydration, server } = serverStateOf(config, engine, initialValues, snapshot, serverErrors);
+	const { hydration, server, derived } = renderStateOf(
+		config,
+		engine,
+		defaultValues as Record<string, unknown> | undefined,
+		initialValues,
+		snapshot,
+		serverErrors,
+	);
 	const fieldErrors = fieldErrorTexts(server, formatIssue ?? engine.getIssueFormatter());
-	return renderWithFieldErrors(fieldErrors, () => (
-		<FormInstanceElement
-			config={config}
-			defaultValues={defaultValues}
-			engine={engine}
-			hydration={hydration}
-			serverErrors={serverErrors}
-			ref={(instance) => {
-				if (instance)
-					feedInstanceCallbacks(instance, { onSubmit, onChange, onAction, onActionResults, navigate });
-			}}
-		>
-			<ConfiguredRuiForm config={config} layoutThemeId={engine.getLayout().id} action={action} method={method}>
-				<RecipeRenderer
+	return renderWithDerivedReader(derived, () =>
+		renderWithFieldErrors(fieldErrors, () => (
+			<FormInstanceElement
+				config={config}
+				defaultValues={defaultValues}
+				engine={engine}
+				hydration={hydration}
+				serverErrors={serverErrors}
+				ref={(instance) => {
+					if (instance)
+						feedInstanceCallbacks(instance, { onSubmit, onChange, onAction, onActionResults, navigate });
+				}}
+			>
+				<ConfiguredRuiForm
 					config={config}
-					engine={engine}
-					recipe={getViewRecipe(engine, config)}
-					initialValues={snapshot?.values ?? initialValues}
-					rowIds={hydration?.rowIds}
-					themeStyle={themeStyle}
+					layoutThemeId={engine.getLayout().id}
+					action={action}
+					method={method}
 				>
-					{children}
-				</RecipeRenderer>
-			</ConfiguredRuiForm>
-		</FormInstanceElement>
-	));
+					<RecipeRenderer
+						config={config}
+						engine={engine}
+						recipe={getViewRecipe(engine, config)}
+						initialValues={(derived && server?.values) || (snapshot?.values ?? initialValues)}
+						rowIds={hydration?.rowIds}
+						themeStyle={themeStyle}
+					>
+						{children}
+					</RecipeRenderer>
+				</ConfiguredRuiForm>
+			</FormInstanceElement>
+		)),
+	);
 }

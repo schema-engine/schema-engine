@@ -51,6 +51,10 @@ function typedEntries(dir: string): PackageEntries {
  * every removed entry under `@ts-expect-error`. They compile here, not in the package, because a package inside a
  * checkout that holds another install of the same package (a git worktree under the main checkout) would resolve a
  * removed subpath through that install's `node_modules`, and the scratch project has no ancestor to find one in.
+ *
+ * @remarks
+ * A fixture named `declarations.ts` is compiled again with `declaration` on, so an export whose inferred type no
+ * entry names is an error, as it is for an app that publishes declarations of its own.
  */
 function consumerErrors(packages: readonly PackageEntries[], resolution: 'node16' | 'bundler'): string[] {
 	const scratch = mkdtempSync(path.join(tmpdir(), 'dist-types-'));
@@ -59,6 +63,7 @@ function consumerErrors(packages: readonly PackageEntries[], resolution: 'node16
 		for (const { name, dir } of packages) {
 			symlinkSync(dir, path.join(scratch, 'node_modules', name), 'dir');
 		}
+		symlinkSync(path.join(root, 'node_modules', 'zod'), path.join(scratch, 'node_modules', 'zod'), 'dir');
 		writeFileSync(path.join(scratch, 'package.json'), JSON.stringify({ name: 'consumer', type: 'module' }));
 		const specifiers = packages.flatMap((entry) => entry.specifiers);
 		const source = specifiers
@@ -77,14 +82,14 @@ function consumerErrors(packages: readonly PackageEntries[], resolution: 'node16
 				return copy;
 			}),
 		);
-		for (const name of ['forms-react', 'forms-radiant']) {
+		for (const name of ['forms', 'forms-react', 'forms-radiant']) {
 			if (!fixtures.some((fixture) => path.basename(path.dirname(fixture)) === name)) {
 				throw new Error(
 					`packages/${name}/test/consumer/ holds no fixture, so its published entries would go unchecked.`,
 				);
 			}
 		}
-		const program = ts.createProgram([file, ...fixtures], {
+		const options: ts.CompilerOptions = {
 			strict: true,
 			noEmit: true,
 			skipLibCheck: false,
@@ -95,8 +100,15 @@ function consumerErrors(packages: readonly PackageEntries[], resolution: 'node16
 			module: resolution === 'node16' ? ts.ModuleKind.Node16 : ts.ModuleKind.ESNext,
 			moduleResolution:
 				resolution === 'node16' ? ts.ModuleResolutionKind.Node16 : ts.ModuleResolutionKind.Bundler,
-		});
-		return ts.getPreEmitDiagnostics(program).map((diagnostic) => {
+		};
+		const declarations = ts.createProgram(
+			fixtures.filter((fixture) => path.basename(fixture) === 'declarations.ts'),
+			{ ...options, declaration: true },
+		);
+		return [
+			...ts.getPreEmitDiagnostics(ts.createProgram([file, ...fixtures], options)),
+			...declarations.getDeclarationDiagnostics(),
+		].map((diagnostic) => {
 			const where = diagnostic.file
 				? `${path.relative(diagnostic.file.fileName.startsWith(scratch) ? scratch : root, diagnostic.file.fileName)}:${diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start ?? 0).line + 1}`
 				: 'program';

@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { FormRenderer } from '@/components/internals/form-renderer.js';
 import { StoryWrapper } from '@/stories/shared/story-wrapper.js';
+import { openPopupPlay } from '@/stories/shared/open-popup.play.js';
 import { defineStoryForm, getEngine } from '@/stories/shared/form-builder.ui.js';
 
 const baseUIEngine = getEngine();
@@ -82,4 +83,9 @@ export const WithBounds: Story = {
 			],
 		}),
 	},
+};
+
+export const OpenCalendar: Story = {
+	args: Default.args,
+	play: openPopupPlay(/start date/i),
 };

@@ -25,25 +25,25 @@ const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 The aggregate `schema-form` item installs these elements, and `schemaFormRegistrations` lists each of them:
 
-| `$type`                       | Purpose                                                |
-| ----------------------------- | ------------------------------------------------------ |
-| `input`                       | Text, email, password, URL, telephone, and date inputs |
-| `textarea`                    | Multi-line text                                        |
-| `number`                      | Numeric input                                          |
-| `select`                      | Select menu                                            |
-| `checkbox`, `checkbox-group`  | Boolean and multi-choice inputs                        |
-| `radio`                       | Single-choice group                                    |
-| `switch`                      | Boolean toggle                                         |
-| `slider`                      | Numeric range                                          |
-| `combobox`                    | Searchable choice input                                |
-| `date`                        | Calendar popover for a single ISO date                 |
-| `date-range`                  | Calendar popover for a range of two dates              |
-| `drop-zone`                   | File drop input                                        |
-| `fieldSet`                    | Grouped content                                        |
-| `input-otp`                   | One-time-password input                                |
-| `phone-input`, `masked-input` | Specialized text inputs                                |
-| `arrayElements`               | Repeated element groups                                |
-| `submit`, `submission-alert`  | Action and submission feedback                         |
+| `$type`                       | Purpose                                                        |
+| ----------------------------- | -------------------------------------------------------------- |
+| `input`                       | Text, email, password, URL, telephone, search, and date inputs |
+| `textarea`                    | Multi-line text                                                |
+| `number`                      | Numeric input                                                  |
+| `select`                      | Select menu                                                    |
+| `checkbox`, `checkbox-group`  | Boolean and multi-choice inputs                                |
+| `radio`                       | Single-choice group                                            |
+| `switch`                      | Boolean toggle                                                 |
+| `slider`                      | Numeric range                                                  |
+| `combobox`                    | Searchable choice input                                        |
+| `date`                        | Calendar popover for a single ISO date                         |
+| `date-range`                  | Calendar popover for a range of two dates                      |
+| `drop-zone`                   | File drop input                                                |
+| `fieldSet`                    | Grouped content                                                |
+| `input-otp`                   | One-time-password input                                        |
+| `phone-input`, `masked-input` | Specialized text inputs                                        |
+| `arrayElements`               | Repeated element groups                                        |
+| `submit`, `submission-alert`  | Action and submission feedback                                 |
 
 The masked input copies in with a small formatter of its own, `mask-format.ts`, and needs no package. It reads the same keys as every renderer, in the [pattern grammar](/docs/forms/api-reference#masked-input-pattern) the contract enforces, and is for fixed-width codes such as card numbers, card expiry and postcodes: use `phone-input` for phone numbers.
 

@@ -37,6 +37,8 @@
  *   combinator or `$id` of its own there, and no keyword that constrains the object as a whole), which is where the
  *   keys the engine owns are added.
  * - `'invalid-declaration'`: a domain package refuses a declaration of a registration other than its child paths.
+ * - `'invalid-bindable'`: a domain package (forms) refused an element whose `bindable` names a key (`key`) that the engine
+ *   owns.
  */
 export type RegistryErrorCode =
 	| 'invalid-schema'
@@ -54,7 +56,8 @@ export type RegistryErrorCode =
 	| 'unknown-accepted-type'
 	| 'definition-name-clash'
 	| 'action-arguments-not-an-object'
-	| 'invalid-declaration';
+	| 'invalid-declaration'
+	| 'invalid-bindable';
 
 /** Where a {@link RegistryError} happened, and what its code needs to be described without the message. */
 export interface RegistryErrorDetails {

@@ -4,6 +4,7 @@ import { AppearanceConfigSchema, ElementGridConfigSchema } from '@schema-engine/
 import { BaseValidationRuleSchema } from './validation/index.js';
 import type { DeepReadonly } from '../lib/deep-readonly.js';
 import { refinementParams } from '../lib/validate-form/issues.js';
+import { COMPARISON_OPERATORS, readsAsNumber } from '../constraints/comparison.js';
 
 /**
  * Inline style: CSS custom properties only, keyed `--name`, with string or number values.
@@ -54,7 +55,6 @@ export type RendererStyle = z.infer<typeof RendererStyleSchema>;
 
 const EQUALITY_OPERATORS = ['equals', 'not_equals'] as const;
 const LIST_OPERATORS = ['in', 'not_in', 'contains_any', 'contains_all'] as const;
-const COMPARISON_OPERATORS = ['greater_than', 'less_than', 'greater_than_or_equal', 'less_than_or_equal'] as const;
 const EMPTY_OPERATORS = ['is_empty', 'is_not_empty'] as const;
 const OPERATORS = [
 	...EQUALITY_OPERATORS,
@@ -69,14 +69,6 @@ const ITEM_ERROR = 'An item is text, a number or a boolean.';
 
 /** One item a constraint compares: what an option's value can be. */
 const constraintItem = (error = ITEM_ERROR) => z.union([z.string(), z.number(), z.boolean()], { error });
-
-const comparisonOperators = new Set<string>(COMPARISON_OPERATORS);
-
-/** Whether `operator` compares numbers: `greater_than`, `less_than` or either of their `_or_equal` forms. */
-export const isComparisonOperator = (operator: string): boolean => comparisonOperators.has(operator);
-
-/** Whether text reads as a finite number, as the comparison operators read it. */
-export const readsAsNumber = (text: string): boolean => text.trim() !== '' && Number.isFinite(Number(text));
 
 /** The value of `contains` and `not_contains`: one item, with the list operator to use instead when it is a list. */
 const containedItem = (operator: string, listOperator: string) =>
@@ -171,6 +163,13 @@ export const BaseFieldSchema = z.strictObject({
 
 	disabled: z.optional(z.boolean()).check(z.describe('Whether the field is disabled')),
 	readOnly: z.optional(z.boolean()).check(z.describe('Whether the field is read-only')),
+	sensitive: z
+		.optional(z.boolean())
+		.check(
+			z.describe(
+				'Whether the value is a secret: auto_save does not store it (unless includeSensitive is set) and gtm_event never sends it. A password input counts as one without this key',
+			),
+		),
 	/**
 	 * Field values are element-specific and may be unconstrained in the shared schema.
 	 * @remarks The registered element schema validates configuration; field-value rules validate submitted values.
