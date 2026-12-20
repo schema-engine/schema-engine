@@ -68,7 +68,7 @@
 		"preview:docs": "turbo run @schema-engine/docs#preview",
 		"registry:generate": "node scripts/generate-schema-engine-registry.ts",
 		"registry:check": "node scripts/generate-schema-engine-registry.ts --check",
-		"registry:validate": "node scripts/generate-schema-engine-registry.ts --check && pnpm dlx shadcn@latest registry validate ./registry.json",
+		"registry:validate": "node scripts/generate-schema-engine-registry.ts --check && pnpm dlx shadcn@$(node scripts/check-registry-install.ts --print-version shadcn) registry validate ./registry.json",
 		"start:docs": "turbo run @schema-engine/docs#start",
 		"test:all": "turbo test:all",
 		"test:e2e:docs": "turbo run @schema-engine/docs#test:e2e"
