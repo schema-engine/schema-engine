@@ -52,6 +52,7 @@
 		"check:dist-exports": "node scripts/check-dist-exports.ts",
 		"check:dist-pure": "node scripts/check-dist-pure.ts",
 		"check:dist-bundle": "node scripts/check-dist-bundle.ts",
+		"check:registry-install": "node scripts/check-registry-install.ts",
 		"check-types:scripts": "pnpm --filter @schema-engine/scripts check-types",
 		"clean": "clear && pnpm dlx npkill -D -y && rm -rf pnpm-lock.yaml && pnpm install",
 		"commit": "better-commits",

@@ -93,6 +93,8 @@ an earlier primitive, which have to keep typechecking.
 Run `pnpm --filter @schema-engine/registry-files check-types` to check all four
 registry source configurations; Turbo includes this workspace in `check-types`.
 
+Those checks never see the components shadcn installs. `pnpm check:registry-install -- --base <base|radix|aria>` creates a real shadcn app, installs a base from the checkout, type-checks it and fills and submits every input in a browser; CI runs it for the three bases (see [Contributing](../CONTRIBUTING.md#the-registry-install-check)).
+
 Three tests of `packages/forms-react/test/registry/` (`aria-choice-values`, `aria-drop-zone-label` and `aria-popovers`) render
 React Aria files, so the aria configuration typechecks them and forms-react's test configuration leaves them out: their
 `@/components/ui/*` imports only match the files' props through the React Aria copies in `registry/aria/ui-stubs`.
