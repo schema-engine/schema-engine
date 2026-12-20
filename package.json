@@ -92,9 +92,7 @@
 	"pnpm": {
 		"overrides": {
 			"react": "^19.3.0",
-			"react-dom": "^19.3.0",
-			"@ecopages/dev-toolbar>@ecopages/jsx": "0.16.0",
-			"@ecopages/dev-toolbar>@ecopages/radiant": "0.16.0"
+			"react-dom": "^19.3.0"
 		},
 		"onlyBuiltDependencies": [
 			"core-js-pure",
