@@ -679,6 +679,10 @@ const TRACKED_NPM_DEPENDENCIES = [
 	'@internationalized/date',
 	'react-phone-number-input',
 	'react-dropzone',
+	'date-fns',
+	'react-day-picker',
+	'libphonenumber-js',
+	'input-otp',
 ];
 
 /**
@@ -706,6 +710,17 @@ function publicEntrySpecifiers(manifestPath: string): Set<string> {
 	);
 }
 
+/** The tracked npm packages a list of import specifiers needs declared, by package name. */
+export function trackedDependenciesOf(imports: string[]): string[] {
+	return [
+		...new Set(
+			imports.flatMap(
+				(spec) => TRACKED_NPM_DEPENDENCIES.find((dep) => spec === dep || spec.startsWith(`${dep}/`)) ?? [],
+			),
+		),
+	];
+}
+
 function expectedFromImports(imports: string[], base: Base) {
 	const registryDependencies = new Set<string>();
 	const dependencies = new Set<string>();
@@ -724,10 +739,9 @@ function expectedFromImports(imports: string[], base: Base) {
 			}
 			continue;
 		}
-
-		const npm = TRACKED_NPM_DEPENDENCIES.find((dep) => spec === dep || spec.startsWith(`${dep}/`));
-		if (npm) dependencies.add(npm);
 	}
+
+	for (const dep of trackedDependenciesOf(imports)) dependencies.add(dep);
 
 	return { registryDependencies, dependencies };
 }

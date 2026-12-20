@@ -119,6 +119,8 @@ The stories double as browser tests: `pnpm turbo test:all --filter=@schema-engin
 
 ## The registry install check
 
+CI also runs `pnpm registry:validate`, which checks the generated catalog and then runs `shadcn registry validate` on `registry.json` with the CLI version the install check pins.
+
 The type check and browser tests of `registry/` run over stand-in components (`registry/ui-stubs`), so they cannot see what an app gets. [`registry-install.yml`](./.github/workflows/registry-install.yml) does: for each base (Base UI, Radix, React Aria) it creates a fresh shadcn app, adds the aggregate and the recipes, type-checks the app, and runs a Vitest browser test that fills and submits every input `$type` ([`scripts/registry-install/app-smoke.tsx`](./scripts/registry-install/app-smoke.tsx)). It runs on a pull request that touches `registry/**`, the packages it consumes, the build and workspace files or the workflow (not their tests, stories or Markdown), installing the checkout: the registry built from your working tree, the workspace packages packed. A weekly run installs the real address and the packages on npm, which is what a user installs. GitHub starts a schedule only from the default branch (`main`), so the weekly run begins when the workflow reaches `main` with the next release; until then the job runs on registry pull requests only. A red scheduled run notifies only whoever last edited the cron line, so look at the Actions tab, and a red run with no change in the repository means shadcn changed (the app's base components come live from shadcn). Run one base yourself:
 
 ```sh

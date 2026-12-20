@@ -4,6 +4,7 @@ import path from 'node:path';
 import {
 	catalog,
 	isPublicFormsReactImport,
+	trackedDependenciesOf,
 	validateCatalog,
 } from '../../../../scripts/generate-schema-engine-registry.ts';
 
@@ -251,5 +252,19 @@ describe('schema-engine GitHub registry catalog', () => {
 		'@schema-engine/forms-react/src/primitives',
 	])('refuses a registry copy the non-public import %s', (spec) => {
 		expect(isPublicFormsReactImport(spec)).toBe(false);
+	});
+
+	test.each([
+		['date-fns', 'date-fns'],
+		['react-day-picker', 'react-day-picker'],
+		['libphonenumber-js/min', 'libphonenumber-js'],
+		['input-otp', 'input-otp'],
+		['react-phone-number-input/flags', 'react-phone-number-input'],
+	])('tracks the import %s as the dependency %s', (spec, dependency) => {
+		expect(trackedDependenciesOf([spec])).toEqual([dependency]);
+	});
+
+	test('leaves an import that is no tracked package out', () => {
+		expect(trackedDependenciesOf(['react', './form-input', 'date-fns-tz'])).toEqual([]);
 	});
 });
