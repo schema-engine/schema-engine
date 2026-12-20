@@ -31,13 +31,15 @@ pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form-aria
 
 ## One release
 
-Every item names the release it was written for. Its same-repo `registryDependencies` end in `#@schema-engine/registry@<version>`, the tag a release creates, and its `@schema-engine/forms`, `@schema-engine/forms-react` and `@schema-engine/layout` dependencies carry `^<version>`. So `shadcn add` brings the items of one release and asks for packages that match them: an app on an older package is upgraded to the release's minor, and the installed files type-check against it. The generator reads the version from the packages, and the Version Packages pull request regenerates `registry.json` with `pnpm registry:generate`, so `main` always holds the release it publishes.
+Every item names the release it was written for. Its same-repo `registryDependencies` end in `#@schema-engine/registry@<version>`, the tag a release creates, and its `@schema-engine/*` dependencies (`forms`, `forms-react`, `layout`, and the peers of `forms`, `actions` and `registry`) carry `^<version>`. So `shadcn add` brings the items of one release and asks for packages that match them: an app on an older package is upgraded to the release's minor, and the installed files type-check against it. The generator reads the version from the packages, and the Version Packages pull request regenerates `registry.json` with `pnpm registry:generate`, so `main` always holds the release it publishes.
 
-To stay on one release, pin the aggregate to its tag; each item it pulls in follows the same tag:
+To stay on one release, pin the aggregate to the tag of that release (`@schema-engine/registry@<version>`, listed under the repository's tags); each item it pulls in follows the same tag. This holds for the first release that carries this change and later ones; the registry of an earlier tag names no refs.
 
 ```sh
-pnpm dlx shadcn@latest add 'schema-engine/schema-engine/schema-form#@schema-engine/registry@0.10.0'
+pnpm dlx shadcn@latest add 'schema-engine/schema-engine/schema-form#@schema-engine/registry@<version>'
 ```
+
+The tag is created by the publish job after the merge to `main`. If that job fails, the tag is missing and an install fails with `Could not resolve GitHub ref` until the publish is rerun.
 
 A fix reaches an app when it runs `shadcn add` again for a newer release: shadcn asks before it overwrites a file you edited, and a `^` range in the item moves the packages.
 

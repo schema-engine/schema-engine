@@ -32,7 +32,9 @@
       "dependencies": [
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/forms-react@^0.10.0",
-        "@schema-engine/layout@^0.10.0"
+        "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0"
       ],
       "files": [
         {
@@ -241,6 +243,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -274,6 +278,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -306,6 +312,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -341,6 +349,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -376,6 +386,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -414,6 +426,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -447,6 +461,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -480,6 +496,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -513,6 +531,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -546,6 +566,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -580,6 +602,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -613,6 +637,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -646,6 +672,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -681,6 +709,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -715,6 +745,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -748,6 +780,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -781,6 +815,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -814,6 +850,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -848,6 +886,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -882,6 +922,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -943,6 +985,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -990,6 +1034,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod",
         "lucide-react"
       ],
@@ -1180,7 +1226,9 @@
       "dependencies": [
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/forms-react@^0.10.0",
-        "@schema-engine/layout@^0.10.0"
+        "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0"
       ],
       "files": [
         {
@@ -1392,6 +1440,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1425,6 +1475,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1457,6 +1509,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1492,6 +1546,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1527,6 +1583,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1565,6 +1623,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1598,6 +1658,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1631,6 +1693,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1664,6 +1728,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1697,6 +1763,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1731,6 +1799,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1764,6 +1834,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1797,6 +1869,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1832,6 +1906,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1866,6 +1942,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1899,6 +1977,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1932,6 +2012,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1965,6 +2047,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1999,6 +2083,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2033,6 +2119,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2094,6 +2182,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2141,6 +2231,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod",
         "lucide-react"
       ],
@@ -2331,7 +2423,9 @@
       "dependencies": [
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/forms-react@^0.10.0",
-        "@schema-engine/layout@^0.10.0"
+        "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0"
       ],
       "files": [
         {
@@ -2515,6 +2609,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2548,6 +2644,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2580,6 +2678,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2615,6 +2715,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2650,6 +2752,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2688,6 +2792,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2721,6 +2827,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2754,6 +2862,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2787,6 +2897,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2820,6 +2932,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2854,6 +2968,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2887,6 +3003,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2920,6 +3038,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2955,6 +3075,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2989,6 +3111,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -3023,6 +3147,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -3056,6 +3182,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -3089,6 +3217,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -3123,6 +3253,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -3157,6 +3289,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -3217,6 +3351,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod"
       ],
       "files": [
@@ -3264,6 +3400,8 @@
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
+        "@schema-engine/actions@^0.10.0",
+        "@schema-engine/registry@^0.10.0",
         "zod",
         "lucide-react"
       ],

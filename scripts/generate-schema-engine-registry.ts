@@ -93,7 +93,13 @@ const PRIMITIVES: Record<PrimitiveName, PrimitiveSpec> = {
 		title: 'Schema Engine field',
 		description: 'Label, description, and error chrome for Schema Engine fields.',
 		registryDependencies: ['label'],
-		dependencies: ['@schema-engine/forms', '@schema-engine/forms-react', '@schema-engine/layout'],
+		dependencies: [
+			'@schema-engine/forms',
+			'@schema-engine/forms-react',
+			'@schema-engine/layout',
+			'@schema-engine/actions',
+			'@schema-engine/registry',
+		],
 	},
 	combobox: {
 		title: 'Schema Engine combobox',
@@ -233,6 +239,8 @@ const FORM_RUNTIME_DEPENDENCIES = [
 	'@schema-engine/forms-react',
 	'@schema-engine/forms',
 	'@schema-engine/layout',
+	'@schema-engine/actions',
+	'@schema-engine/registry',
 	'zod',
 ];
 
@@ -974,8 +982,14 @@ ${stylesheets.map((file) => `@import './${file}';`).join('\n')}
 `;
 }
 
-/** The workspace packages an item depends on; they release together, so one version pins them all. */
-const RELEASE_PACKAGES = ['@schema-engine/forms', '@schema-engine/forms-react', '@schema-engine/layout'];
+/** The workspace packages an item installs, the peers of `@schema-engine/forms` included; they release together, so one version pins them all. */
+const RELEASE_PACKAGES = [
+	'@schema-engine/forms',
+	'@schema-engine/forms-react',
+	'@schema-engine/layout',
+	'@schema-engine/actions',
+	'@schema-engine/registry',
+];
 
 /** The version of the release this checkout holds; the packages share it (the `fixed` group of `.changeset/config.json`). */
 const RELEASE_VERSION = (
