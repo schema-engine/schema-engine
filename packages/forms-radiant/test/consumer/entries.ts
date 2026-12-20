@@ -99,3 +99,9 @@ export type RootDefineRecipe = Root['defineRecipe'];
 export type RootFormElements = Root['FormElements'];
 // @ts-expect-error `FormDebugger` is on `/debugger` alone.
 export type RootFormDebugger = Root['FormDebugger'];
+
+// @ts-expect-error `createRadiantFormEngine` is removed: build the engine with `createFormEngine` and pass the recipes you use.
+export type RootCreateRadiantFormEngine = Root['createRadiantFormEngine'];
+
+// @ts-expect-error `RadiantRecipePayload` moved to the root, beside the recipes it types; `/primitives` no longer exports it.
+export type PrimitivesRecipePayload = import('@schema-engine/forms-radiant/primitives').RadiantRecipePayload<{}>;

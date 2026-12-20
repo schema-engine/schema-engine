@@ -4,6 +4,7 @@
  * export, which such an app could not name, is an error. Run via: pnpm check:dist-types, after `build:lib`.
  */
 import { createFormEngine, defineDerivation } from '@schema-engine/forms';
+import { GTMTracker } from '@schema-engine/forms/browser';
 import { FieldSetContract, InputElementContract, SelectElementContract } from '@schema-engine/forms/default-elements';
 import { generateFormConfigSchema, getSchemaCatalog, withJsonSchema } from '@schema-engine/forms/json-schema';
 import * as z from 'zod/mini';
@@ -55,3 +56,28 @@ export const submission = withJsonSchema(plain.submissionSchema(plainForm));
 export const methodExport = plain.generateFormConfigSchema();
 // @ts-expect-error `withJsonSchema` adds `~standard.jsonSchema` to a submission schema; it has none of its own
 export const bareSubmission = plain.submissionSchema(plainForm)['~standard'].jsonSchema;
+
+type Plain = typeof plain;
+
+// @ts-expect-error the JSON Schema export is a function of `@schema-engine/forms/json-schema`, not a method of the engine
+export type MethodActionSchema = Plain['generateActionConfigSchema'];
+// @ts-expect-error the JSON Schema export is a function of `@schema-engine/forms/json-schema`, not a method of the engine
+export type MethodCollection = Plain['generateJSONSchemaCollection'];
+// @ts-expect-error the Standard JSON Schema getters are functions of `@schema-engine/forms/json-schema`, not methods of the engine
+export type MethodFormStandard = Plain['getFormConfigStandardSchema'];
+// @ts-expect-error the Standard JSON Schema getters are functions of `@schema-engine/forms/json-schema`, not methods of the engine
+export type MethodActionStandard = Plain['getActionConfigStandardSchema'];
+// @ts-expect-error the schema catalog is a function of `@schema-engine/forms/json-schema`, not a method of the engine
+export type MethodCatalog = Plain['getSchemaCatalog'];
+// @ts-expect-error the authoring text is a function of `@schema-engine/forms/json-schema`, not a method of the engine
+export type MethodDescribeRecipe = Plain['describeRecipe'];
+// @ts-expect-error the authoring text is a function of `@schema-engine/forms/json-schema`, not a method of the engine
+export type MethodDescribeViewCatalog = Plain['describeViewCatalog'];
+// @ts-expect-error the authoring text is a function of `@schema-engine/forms/json-schema`, not a method of the engine
+export type MethodInstructions = Plain['getAuthoringInstructions'];
+
+// @ts-expect-error `FormConfigSchemaHoist` is exported by `@schema-engine/forms/json-schema` alone, not by the root
+export type RootHoist = import('@schema-engine/forms').FormConfigSchemaHoist;
+
+// @ts-expect-error `pushFormEvent` is removed: it had no form config to decide what is secret from; use the `gtm_event` action or `GTMTracker.push`
+export type PushFormEvent = (typeof GTMTracker)['pushFormEvent'];
