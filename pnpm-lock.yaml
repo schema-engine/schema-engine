@@ -22,8 +22,6 @@ catalogs:
 overrides:
   react: ^19.3.0
   react-dom: ^19.3.0
-  '@ecopages/dev-toolbar>@ecopages/jsx': 0.16.0
-  '@ecopages/dev-toolbar>@ecopages/radiant': 0.16.0
 
 importers:
 
@@ -170,35 +168,35 @@ importers:
         version: 1.4.0
     devDependencies:
       '@ecopages/browser-router':
-        specifier: ^0.13.1
-        version: 0.13.1(@ecopages/core@0.13.1)
+        specifier: ^0.15.0
+        version: 0.15.0(@ecopages/core@0.15.0)
       '@ecopages/content-processor':
-        specifier: ^0.13.1
-        version: 0.13.1(@ecopages/core@0.13.1)(typescript@5.9.3)
+        specifier: ^0.15.0
+        version: 0.15.0(@ecopages/core@0.15.0)(typescript@5.9.3)
       '@ecopages/core':
-        specifier: ^0.13.1
-        version: 0.13.1(@ecopages/dev-toolbar@0.13.1)(typescript@5.9.3)
+        specifier: ^0.15.0
+        version: 0.15.0(@ecopages/dev-toolbar@0.15.0)(typescript@5.9.3)
       '@ecopages/dev-toolbar':
-        specifier: ^0.13.1
-        version: 0.13.1(@ecopages/core@0.13.1)(@ecopages/signals@0.16.0)
+        specifier: ^0.15.0
+        version: 0.15.0(@ecopages/core@0.15.0)(@ecopages/signals@0.16.0)
       '@ecopages/docs-kit':
-        specifier: ^0.13.1
-        version: 0.13.1(@ecopages/browser-router@0.13.1(@ecopages/core@0.13.1))(@ecopages/content-processor@0.13.1(@ecopages/core@0.13.1)(typescript@5.9.3))(@ecopages/core@0.13.1)(@ecopages/ecopages-jsx@0.13.1(@ecopages/core@0.13.1)(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/radiant@0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))(typescript@5.9.3))(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/mdx@0.13.1(@ecopages/core@0.13.1)(@mdx-js/mdx@3.1.1)(typescript@5.9.3))(@ecopages/radiant-ui@0.9.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/radiant@0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))(@ecopages/radiant@0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))
+        specifier: ^0.15.0
+        version: 0.15.0(@ecopages/browser-router@0.15.0(@ecopages/core@0.15.0))(@ecopages/content-processor@0.15.0(@ecopages/core@0.15.0)(typescript@5.9.3))(@ecopages/core@0.15.0)(@ecopages/ecopages-jsx@0.15.0(@ecopages/core@0.15.0)(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/radiant@0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))(typescript@5.9.3))(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/mdx@0.15.0(@ecopages/core@0.15.0)(@mdx-js/mdx@3.1.1)(typescript@5.9.3))(@ecopages/radiant-ui@0.9.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/radiant@0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))(@ecopages/radiant@0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))
       '@ecopages/ecopages-jsx':
-        specifier: ^0.13.1
-        version: 0.13.1(@ecopages/core@0.13.1)(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/radiant@0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))(typescript@5.9.3)
+        specifier: ^0.15.0
+        version: 0.15.0(@ecopages/core@0.15.0)(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/radiant@0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))(typescript@5.9.3)
       '@ecopages/file-system':
-        specifier: ^0.13.1
-        version: 0.13.1
+        specifier: ^0.15.0
+        version: 0.15.0
       '@ecopages/jsx':
         specifier: ^0.16.0
         version: 0.16.0(@ecopages/signals@0.16.0)
       '@ecopages/lightningcss-processor':
-        specifier: ^0.13.1
-        version: 0.13.1(@ecopages/core@0.13.1)(@tailwindcss/node@4.3.3)(@tailwindcss/oxide@4.3.3)(tailwindcss@4.3.3)(typescript@5.9.3)
+        specifier: ^0.15.0
+        version: 0.15.0(@ecopages/core@0.15.0)(@tailwindcss/node@4.3.3)(@tailwindcss/oxide@4.3.3)(tailwindcss@4.3.3)(typescript@5.9.3)
       '@ecopages/mdx':
-        specifier: ^0.13.1
-        version: 0.13.1(@ecopages/core@0.13.1)(@mdx-js/mdx@3.1.1)(typescript@5.9.3)
+        specifier: ^0.15.0
+        version: 0.15.0(@ecopages/core@0.15.0)(@mdx-js/mdx@3.1.1)(typescript@5.9.3)
       '@ecopages/radiant':
         specifier: ^0.16.0
         version: 0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0)
@@ -206,8 +204,8 @@ importers:
         specifier: 0.9.0
         version: 0.9.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/radiant@0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0)
       '@ecopages/react':
-        specifier: ^0.13.1
-        version: 0.13.1(@ecopages/core@0.13.1)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.9.3)
+        specifier: ^0.15.0
+        version: 0.15.0(@ecopages/core@0.15.0)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.9.3)
       '@ecopages/scripts-injector':
         specifier: ^0.1.5
         version: 0.1.5(typescript@5.9.3)
@@ -251,8 +249,8 @@ importers:
         specifier: 'catalog:'
         version: 5.1.1(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(playwright@1.65.2)(vite@8.4.4(@types/node@24.13.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.1)
       ecopages:
-        specifier: ^0.13.1
-        version: 0.13.1(@ecopages/dev-toolbar@0.13.1)(typescript@5.9.3)
+        specifier: ^0.15.0
+        version: 0.15.0(@ecopages/dev-toolbar@0.15.0)(typescript@5.9.3)
       libphonenumber-js:
         specifier: ^1.13.12
         version: 1.13.14
@@ -961,45 +959,45 @@ packages:
   '@date-fns/tz@1.5.0':
     resolution: {integrity: sha512-lwYN/vDPeNRULcepoE/LO2Pgx+7/RV+S9ARfbc9lr2DtGkOD7pAiruHvbR1RX3Qyf6ja47EWJDMsNK5vK08DJg==}
 
-  '@ecopages/browser-router@0.13.1':
-    resolution: {integrity: sha512-hN4ySrYR2NrCZeZ3Iba3L0UO8k4fWOF/OKPZLUK+OZx1M+Kr/Z34/KzOmMtBLFYci0319KFpUmyoH71qHIxIyA==}
+  '@ecopages/browser-router@0.15.0':
+    resolution: {integrity: sha512-qQgjaxms6YkNYc/9dJU3mQk0hyE2+nJjeWsJAf0qsElE9mSOswryV/VC/+65MbyAnY5ae5mwTsUMWWSgF3AwHw==}
     engines: {node: ^24.22.0 || >=26.0.0}
     peerDependencies:
-      '@ecopages/core': 0.13.1
+      '@ecopages/core': 0.15.0
 
-  '@ecopages/content-processor@0.13.1':
-    resolution: {integrity: sha512-KAA0lmo2JhfwAIqEIn2dMriJNlWExX5Gk5soOqMotoqpf7Ct/lhRIG0hVjK10Clk6xf+mED9ufgy8fHZFAer0A==}
+  '@ecopages/content-processor@0.15.0':
+    resolution: {integrity: sha512-YauKtH4kDd0Y/1MS/oXLlsO58e8i8YOtTyO/nbCZ8ZAoTBPykrCZ/W7i2aVSrOeyx6RjA5Tl8r8eBJ+RJYc+jQ==}
     engines: {node: ^24.22.0 || >=26.0.0}
     peerDependencies:
-      '@ecopages/core': 0.13.1
+      '@ecopages/core': 0.15.0
 
-  '@ecopages/core@0.13.1':
-    resolution: {integrity: sha512-I9MW8wn5b/FQSrH+pS6o/1sk9HE1sNgweM38opslqO9G5gaBzZ7jgzK6NzArHaU+NtuIcdTA7eCyDuvaU+Fg7g==}
+  '@ecopages/core@0.15.0':
+    resolution: {integrity: sha512-GHkrc3xTR8qYSDiGAM+S/bCh4re6YsnwoHdv6bK07oMhN4l/HqPuSkA/6qkXUwJyZsA+aa2+X7pE0iHyFQXg5g==}
     engines: {node: ^24.22.0 || >=26.0.0}
     peerDependencies:
-      '@ecopages/dev-toolbar': 0.13.1
+      '@ecopages/dev-toolbar': 0.15.0
     peerDependenciesMeta:
       '@ecopages/dev-toolbar':
         optional: true
 
-  '@ecopages/dev-toolbar@0.13.1':
-    resolution: {integrity: sha512-yezZn/SdtXR7abAHW0JA7Fim4sQiCRpTe3pZxmKWiBVoKYA1ywn0vyVqrbM4l0m1hP5sBfx5TW3hhi616s5G5g==}
+  '@ecopages/dev-toolbar@0.15.0':
+    resolution: {integrity: sha512-SPq4VFaAhqMYzSYo9WitZtNdj6+zQm0vuWwL5qdkxKAj9bWNHiWy8NZ5mUwTsD1xsqIV3jXZx5q1Go1L2sX2tg==}
     engines: {node: ^24.22.0 || >=26.0.0}
     peerDependencies:
-      '@ecopages/core': 0.13.1
+      '@ecopages/core': 0.15.0
 
-  '@ecopages/docs-kit@0.13.1':
-    resolution: {integrity: sha512-hi7bpbOSBpcJbTJoxlp1BkyzgxdElUg6xN3mCynp8wH8v8ve4G1OFzC8HUhOs9fQ6H3BrAVf7raJzoxh5nqyWw==}
+  '@ecopages/docs-kit@0.15.0':
+    resolution: {integrity: sha512-7+AnyXhakBC1MRExd+G6BWakMS/nRHT4wcCRh9tmwEtOEafRjsa9CSS6J6Ax4fMC8FeSPKaHzd7sfVX9pB/XTQ==}
     engines: {node: ^24.22.0 || >=26.0.0}
     peerDependencies:
-      '@ecopages/browser-router': 0.13.1
-      '@ecopages/content-processor': 0.13.1
-      '@ecopages/core': 0.13.1
-      '@ecopages/ecopages-jsx': 0.13.1
-      '@ecopages/jsx': ^0.15.2
-      '@ecopages/mdx': 0.13.1
-      '@ecopages/radiant': ^0.15.2
-      '@ecopages/radiant-ui': ^0.8.7
+      '@ecopages/browser-router': 0.15.0
+      '@ecopages/content-processor': 0.15.0
+      '@ecopages/core': 0.15.0
+      '@ecopages/ecopages-jsx': 0.15.0
+      '@ecopages/jsx': ^0.16.0
+      '@ecopages/mdx': 0.15.0
+      '@ecopages/radiant': ^0.16.0
+      '@ecopages/radiant-ui': ^0.9.0
     peerDependenciesMeta:
       '@ecopages/browser-router':
         optional: true
@@ -1008,16 +1006,16 @@ packages:
       '@ecopages/radiant-ui':
         optional: true
 
-  '@ecopages/ecopages-jsx@0.13.1':
-    resolution: {integrity: sha512-UG5RqeCjhpOmcrVbrkQXRjE1/3MpNVY0GkbslcKSlFx9zrWPmxrRdnV5WpnAhFYlprtpmsMxMWrGuD6QiTFsjg==}
+  '@ecopages/ecopages-jsx@0.15.0':
+    resolution: {integrity: sha512-KgsY0FlK7godENR4Bk0vGuSDkrG5hlUFCNyvZX75SBTZ2DHRMhIcuRcZGzyTmdoMES5wrSMB92TWR8qgtW9LCw==}
     engines: {node: ^24.22.0 || >=26.0.0}
     peerDependencies:
-      '@ecopages/core': 0.13.1
-      '@ecopages/jsx': ^0.15.2
-      '@ecopages/radiant': ^0.15.0
+      '@ecopages/core': 0.15.0
+      '@ecopages/jsx': ^0.16.0
+      '@ecopages/radiant': ^0.16.0
 
-  '@ecopages/file-system@0.13.1':
-    resolution: {integrity: sha512-ZjZmuW4Lh/YQ+PVn26DN0vhTFhXJVm56esrM0fBfLfHhWdY745LKVq7XiPKZO4b3gxsvNWuuJnyq2SaZ1qVpvA==}
+  '@ecopages/file-system@0.15.0':
+    resolution: {integrity: sha512-l9kP/rtR/j41T7i4zpz2F+t1eH+DxvO3tmdqlH9FfvfK2WLPHkyljhT7FqAC366qPWjqDAK9YFWX8QHH2Up5Cg==}
     engines: {node: ^24.22.0 || >=26.0.0}
 
   '@ecopages/jsx@0.16.0':
@@ -1025,11 +1023,11 @@ packages:
     peerDependencies:
       '@ecopages/signals': '>=0.16.0'
 
-  '@ecopages/lightningcss-processor@0.13.1':
-    resolution: {integrity: sha512-puJMwgX3QAaLbQcMePKd8o1F5ktMWdkOSGGdj1nY7Wlnu/l68jjk+G/eumoZoknNkGYnJY6tkXtnGpgM1+Brvg==}
+  '@ecopages/lightningcss-processor@0.15.0':
+    resolution: {integrity: sha512-gkm4N4ItZOxV17gjhxaDPhkXg8mJpjCT541hfqsupGHucgsXwM0TR5SsC0FEA8gX8lOMcNnTP7wduaEPjCO+RA==}
     engines: {node: ^24.22.0 || >=26.0.0}
     peerDependencies:
-      '@ecopages/core': 0.13.1
+      '@ecopages/core': 0.15.0
       '@tailwindcss/node': '>=4'
       '@tailwindcss/oxide': '>=4'
       tailwindcss: '>=4'
@@ -1046,11 +1044,11 @@ packages:
     peerDependencies:
       typescript: ^5.0.0
 
-  '@ecopages/mdx@0.13.1':
-    resolution: {integrity: sha512-PixvVqO2rI2ynVOrQ50T2mBl94GzR0S9zTm9GVMvpjV8ELmEvNfxBSSFTX+SzxtEQcQe6o/U76OEGo65m05hrw==}
+  '@ecopages/mdx@0.15.0':
+    resolution: {integrity: sha512-3GuqklIHgMOzBrnCGufSZPYQyZeHDecsnOn1coifmKkFU5sdichKyv0m3TXdH74NkESZhNzte2Z0f3XcP8lEOw==}
     engines: {node: ^24.22.0 || >=26.0.0}
     peerDependencies:
-      '@ecopages/core': 0.13.1
+      '@ecopages/core': 0.15.0
       '@mdx-js/mdx': ^3.1.0
 
   '@ecopages/radiant-ui@0.9.0':
@@ -1066,11 +1064,11 @@ packages:
       '@ecopages/jsx': '>=0.16.0'
       '@ecopages/signals': '>=0.16.0'
 
-  '@ecopages/react@0.13.1':
-    resolution: {integrity: sha512-GIZlz3xcZYMVRs2FbY9c8tSkiai8qm+qrsKJ0yaOpqN8FgxC99c0tdn6RNloHv5mH4zk4bk07FZmOB/xKZ7kjw==}
+  '@ecopages/react@0.15.0':
+    resolution: {integrity: sha512-vUU0hJOvxZEt785lRX7s3ngGZlvBZbcumKWd/u2dZuxsxW5zbFcPI2uTTA+tm9JCZbWg6mMjun/NdXAw0GRRaA==}
     engines: {node: ^24.22.0 || >=26.0.0}
     peerDependencies:
-      '@ecopages/core': 0.13.1
+      '@ecopages/core': 0.15.0
       '@types/react': ^19
       '@types/react-dom': ^19
       react: ^19.3.0
@@ -1134,9 +1132,6 @@ packages:
   '@emnapi/core@1.9.2':
     resolution: {integrity: sha512-UC+ZhH3XtczQYfOlu3lNEkdW/p4dsJ1r/bP7H8+rhao3TTTMO1ATq/4DdIi23XuGoFY+Cz0JmCbdVl0hz9jZcA==}
 
-  '@emnapi/core@2.0.0-beta.2':
-    resolution: {integrity: sha512-MzCVoWtcg4Pm2B3je5mMvYMvj3MmBKw+fU7vbsJc9/iT8ip6/eYIHo/Dsm/mr+wsHB6SEyJDuxB09Yy6r/8+4A==}
-
   '@emnapi/runtime@1.11.0':
     resolution: {integrity: sha512-55coeOFKHv1ywEcUXJtWU5f+Jr/W5tZDvZig8DLKSwUN1JpROQ4rk/SNOQiFWmaR/VKF4zuFyW1B8JduOSv6Pg==}
 
@@ -1146,17 +1141,11 @@ packages:
   '@emnapi/runtime@1.9.2':
     resolution: {integrity: sha512-3U4+MIWHImeyu1wnmVygh5WlgfYDtyf0k8AbLhMFxOipihf6nrWC4syIm/SwEeec0mNSafiiNnMJwbza/Is6Lw==}
 
-  '@emnapi/runtime@2.0.0-beta.2':
-    resolution: {integrity: sha512-JcrSPzPvZuNZvJqPTF9Fw25LbOJ8avzFVlaf2grmH4Cku0oGP47tRgqPZadcfj3YoZMHkFVnCYFbQM8I+i5QEw==}
-
   '@emnapi/wasi-threads@1.2.1':
     resolution: {integrity: sha512-uTII7OYF+/Mes/MrcIOYp5yOtSMLBWSIoLPpcgwipoiKbli6k322tcoFsxoIIxPDqW01SQGAgko4EzZi2BNv2w==}
 
   '@emnapi/wasi-threads@1.2.2':
     resolution: {integrity: sha512-c95qOXkHdydNKhscBTebqEC1CVAZpyqOfVfBzQ1qgzyl3gfeldUjIggDbIZgDKsHLgnsM+igH7TJ/eAasaVuMA==}
-
-  '@emnapi/wasi-threads@2.2.0':
-    resolution: {integrity: sha512-JP7OYH38Q7+pyTAe14raZHLQIK7BDKbdwji+Xi3pcd/6QkJYQH3SX4wu6EplGrGJWRepoNzedfm0G3B9Z4e9Rw==}
 
   '@esbuild/aix-ppc64@0.27.7':
     resolution: {integrity: sha512-EKX3Qwmhz1eMdEJokhALr0YiD0lhQNwDqkPYyPhiSwKrh7/4KRjQc04sZ8db+5DVVnZ1LmbNDI1uAMPEUBnQPg==}
@@ -1844,9 +1833,6 @@ packages:
 
   '@oxc-project/types@0.151.0':
     resolution: {integrity: sha512-J1yXrIlNDZVzE3ada310xeAw7nH8yCAyLPuUIsjKatFPmfn5bS1oW+cM+QsGOtVWd5nhSpbwZWx/rue+r5Z+PA==}
-
-  '@oxc-project/types@0.158.0':
-    resolution: {integrity: sha512-xZ66qA4WmLbTLlxH3mqMd8f9UKbaOzOT0ATwFf4DH/14pMgpUrtqtjyYzOQmgfl2a0iRAAMbQ9G1th/67jRzGw==}
 
   '@oxc-project/types@0.163.0':
     resolution: {integrity: sha512-qhrnX/CaAe5hmDfzReWpZifJ7hJ7hfR4ChsDF355GjyoQAJjB2wXy5aFvJqpNCu1sEevUO45REl7JgtF1X+y8w==}
@@ -2901,12 +2887,6 @@ packages:
     cpu: [arm]
     os: [android]
 
-  '@rolldown/binding-android-arm-eabi@1.3.2':
-    resolution: {integrity: sha512-kqR2xcygEx3WwDY69LsKeyf7SVmx4yzMtKZRknyaHieVJdRvvnAM97L0Gq6tUFc9T2YXcW/Ghij2+Um6He0LTw==}
-    engines: {node: ^20.19.0 || >=22.12.0}
-    cpu: [arm]
-    os: [android]
-
   '@rolldown/binding-android-arm-eabi@1.5.1':
     resolution: {integrity: sha512-ZGJ1GJMeVhFHiNbnHbct7YzanG2lBXfP1hiKVck278QOe2jQhPttXQ+euA1UbwrR9QgL057bMzJZVICpFnbXAQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -2915,12 +2895,6 @@ packages:
 
   '@rolldown/binding-android-arm64@1.2.11':
     resolution: {integrity: sha512-z6cTycz+iJ4PVkuL4HHW4DfTfoeU/2nqYYuSOrTmH7yHK5Y0LCOnA03V4ZNxavyVaU1oOqUgIg2klN/s+USGOA==}
-    engines: {node: ^20.19.0 || >=22.12.0}
-    cpu: [arm64]
-    os: [android]
-
-  '@rolldown/binding-android-arm64@1.3.2':
-    resolution: {integrity: sha512-gXM4GAAvvIZA7qUuSCQS+Zz91H2fagKa5MNppUdjzysJ8LXMWm9D/gQj4nfOKo6okquDQ5pkjsuo2SUMXNW0Rw==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [android]
@@ -2937,12 +2911,6 @@ packages:
     cpu: [arm64]
     os: [darwin]
 
-  '@rolldown/binding-darwin-arm64@1.3.2':
-    resolution: {integrity: sha512-OBs5hp3W+LwMEUmDMMMnu08ncG0t6DDgnFU+6TAucKtAfNgerYLZSr2jtREKb/JuPQ1J7bJnWIgKKkxvjuAw1g==}
-    engines: {node: ^20.19.0 || >=22.12.0}
-    cpu: [arm64]
-    os: [darwin]
-
   '@rolldown/binding-darwin-arm64@1.5.1':
     resolution: {integrity: sha512-rLXMSLD/YiQp+rvjB8lQZXILCLvt1fXTUkHF72tkCo0YaKA4zHD/L3KltDIWybiiFCixlfFeZxcC/wNnTNRzuA==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -2951,12 +2919,6 @@ packages:
 
   '@rolldown/binding-darwin-x64@1.2.11':
     resolution: {integrity: sha512-f2i2xiNWq1Z1l2++q2fuhZRdLAT3aqxD6vRNm1RAxpUoBcdqNB3C0s1Bt+K+PbEx2F5F4gQp6hqKkphCY/xF9w==}
-    engines: {node: ^20.19.0 || >=22.12.0}
-    cpu: [x64]
-    os: [darwin]
-
-  '@rolldown/binding-darwin-x64@1.3.2':
-    resolution: {integrity: sha512-X0VGYd4v/gdjfa/IP6uHuMhofPoUDYvK/byk3bC0jQ1pKKgt6RZ4B4puMqP0AHkjmIHAsxA471mM6AxZ39IaTA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [darwin]
@@ -2973,12 +2935,6 @@ packages:
     cpu: [x64]
     os: [freebsd]
 
-  '@rolldown/binding-freebsd-x64@1.3.2':
-    resolution: {integrity: sha512-mr04K4cp9J/fj9fknrX8e4QvI/V48Sp+4v64PoLwhoirIH8b8L8EBrF/0bTjV1It2IL91hoNG13GblnWLglkxA==}
-    engines: {node: ^20.19.0 || >=22.12.0}
-    cpu: [x64]
-    os: [freebsd]
-
   '@rolldown/binding-freebsd-x64@1.5.1':
     resolution: {integrity: sha512-pkyga8EVQe6g6JlPm8Qsx1UQSPKKV56b3FsZi7Gwm6ojrZYgsuxiqLsFlFmTT3yy3IqIJKgG+NHfUwocCtODxg==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -2987,12 +2943,6 @@ packages:
 
   '@rolldown/binding-linux-arm-gnueabihf@1.2.11':
     resolution: {integrity: sha512-/gnRDM+39BROzAN/k1OZjDPnDMcZxB/0EUxKjONO5yVkNEvlsoMDrxGNKgZi/ttFriS2gwlDNzB65pvNbFOXIQ==}
-    engines: {node: ^20.19.0 || >=22.12.0}
-    cpu: [arm]
-    os: [linux]
-
-  '@rolldown/binding-linux-arm-gnueabihf@1.3.2':
-    resolution: {integrity: sha512-VgWy02HU9Tiy6tU8U+kF3Fd4TQwTNdIBvs2MlgViP1ksMtAnQQTIPAj0ZsJzIQXKIOugqQSpqxQgELJ3fkuL5w==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm]
     os: [linux]
@@ -3009,12 +2959,6 @@ packages:
     cpu: [arm64]
     os: [linux]
 
-  '@rolldown/binding-linux-arm64-gnu@1.3.2':
-    resolution: {integrity: sha512-0wloJFYqV844gv6boiERbHpErxbxHbmlgnMX5VxP1Ux+DLBqGrUOn0cIpBmCZEcTITes3QUelxya4u8c9ziQvQ==}
-    engines: {node: ^20.19.0 || >=22.12.0}
-    cpu: [arm64]
-    os: [linux]
-
   '@rolldown/binding-linux-arm64-gnu@1.5.1':
     resolution: {integrity: sha512-vvm+sVfYdnlvOS4dnwQcbb073UofKXT/zKkexXfOpo1JvYfLjQZypfQoKNLCmuft1+T4uvcNvmJKVAPox2gXbQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -3023,12 +2967,6 @@ packages:
 
   '@rolldown/binding-linux-arm64-musl@1.2.11':
     resolution: {integrity: sha512-AskzJUIKRLPxkruR1wLKewGbOw+EYfU/9lOrBFj4AFrEA8hPpKFnODWNu2WLaNs0QNkEb9QIJufmVZZIL/bJlg==}
-    engines: {node: ^20.19.0 || >=22.12.0}
-    cpu: [arm64]
-    os: [linux]
-
-  '@rolldown/binding-linux-arm64-musl@1.3.2':
-    resolution: {integrity: sha512-Kys8wgFQy8H8vua0MNpC0akMBFoNO8455RHk2yycBM0iayMIAtVAL6xmV9TWAkehFgrrlImTL2fZdX5LXfYtAA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [linux]
@@ -3045,12 +2983,6 @@ packages:
     cpu: [ppc64]
     os: [linux]
 
-  '@rolldown/binding-linux-ppc64-gnu@1.3.2':
-    resolution: {integrity: sha512-L8eej7+/StRxUHHOPsOVl7Fzx/3tumuGB4hGQZKT73xRI16KZhaSJr0gi3C3WBjNRxeJRKKps2UD4lQukP+oBw==}
-    engines: {node: ^20.19.0 || >=22.12.0}
-    cpu: [ppc64]
-    os: [linux]
-
   '@rolldown/binding-linux-ppc64-gnu@1.5.1':
     resolution: {integrity: sha512-czYIoOm19bvWk25s7SANOyC7qVQsOXY53jB9qS2T78cR01JtuK4L0XITSatoc+/35HnigrKFIA/aIhzhm/TvTA==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -3059,12 +2991,6 @@ packages:
 
   '@rolldown/binding-linux-s390x-gnu@1.2.11':
     resolution: {integrity: sha512-secpEad+0vCbSfn8upFySkDskv+bGPk3THSDS9Y89yc4rb4kzqHp8Dmyd9BkQW4SnhNXBZCl/6CrO//hZahNJQ==}
-    engines: {node: ^20.19.0 || >=22.12.0}
-    cpu: [s390x]
-    os: [linux]
-
-  '@rolldown/binding-linux-s390x-gnu@1.3.2':
-    resolution: {integrity: sha512-MV5CEb/nV8neQOj7l6945q1vy62HXtWO8zPDvfySPusoUzdBoLoJ/DfXXwaYThGTXZCniF+5bCf253WTPPK7Yw==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [s390x]
     os: [linux]
@@ -3081,12 +3007,6 @@ packages:
     cpu: [x64]
     os: [linux]
 
-  '@rolldown/binding-linux-x64-gnu@1.3.2':
-    resolution: {integrity: sha512-3qssvvVvkwQookZ1/1avlKWc5orAR85vgKdzDd5noZS8nnHiI/ejOAEt0xfNYvtBBF7/DZmP8dANWkRBJVOBCA==}
-    engines: {node: ^20.19.0 || >=22.12.0}
-    cpu: [x64]
-    os: [linux]
-
   '@rolldown/binding-linux-x64-gnu@1.5.1':
     resolution: {integrity: sha512-yzBS3zezW2JNz2r7yaMNafe5A6bJ+Tno/ZaKPsNDF6Kocor7Km+Hom+OBOw00FwtwfFT7d0uIlT+7S8yT+D45Q==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -3095,12 +3015,6 @@ packages:
 
   '@rolldown/binding-linux-x64-musl@1.2.11':
     resolution: {integrity: sha512-Is78i9A8Ui4SqcxUwFJ9uMmjDn58IbVTjFWYdQestFEgeuEmHMLGNriXnVJKkwG2YiZjw8cP0zCTyDMdDGtOOg==}
-    engines: {node: ^20.19.0 || >=22.12.0}
-    cpu: [x64]
-    os: [linux]
-
-  '@rolldown/binding-linux-x64-musl@1.3.2':
-    resolution: {integrity: sha512-rJqoFTm/bCZFKKgaT4NzWn/TuJkFDToZ/rzYFnYVBL28jH1nIfg6snx2mDri30nal9H+wcYfKpoPR9jrMQgQQg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [linux]
@@ -3117,22 +3031,11 @@ packages:
     cpu: [arm64]
     os: [openharmony]
 
-  '@rolldown/binding-openharmony-arm64@1.3.2':
-    resolution: {integrity: sha512-ozdbCjHfh0N//wJNExjJlSlcDaeIKo8k1ktzkLUyESr2Gu/Qw7nBYxKe3jgtoaxda570vg10WdYosre82263hQ==}
-    engines: {node: ^20.19.0 || >=22.12.0}
-    cpu: [arm64]
-    os: [openharmony]
-
   '@rolldown/binding-openharmony-arm64@1.5.1':
     resolution: {integrity: sha512-MuRe65OibGqW1SaXKIZHnnVqMYlbXeSWZyHs5eKjCDVtY/iQGNsK8Tuz2DphcZI9XXBKccpEPQXw2tFwoPmgHQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [openharmony]
-
-  '@rolldown/binding-wasm32-wasi@1.3.2':
-    resolution: {integrity: sha512-p5VA6Vk/2cXZPVWf+dDbuE0dkhrcoAo6pISTJmzUnsSdQqNJdusyR8lZgHku095+r27zrYISNLZnJoqrcePW0A==}
-    engines: {node: ^20.19.0 || ^22.13.0 || >=23.5.0}
-    cpu: [wasm32]
 
   '@rolldown/binding-wasm32-wasi@1.5.1':
     resolution: {integrity: sha512-Uo9BtMJVVStHrMSkvo2Q2vzPt5lfpUyQe1QYP9qBQhJP2uYmJNrCY+uZjoc79qSJS3b7zDZKgXAWjS0nbqrQqg==}
@@ -3145,12 +3048,6 @@ packages:
     cpu: [arm64]
     os: [win32]
 
-  '@rolldown/binding-win32-arm64-msvc@1.3.2':
-    resolution: {integrity: sha512-XDb2U14Orf4r76SwzvJ7avePL00w4gHBmi1Ig4B/itYFEUTmYMNDHVU0dcYuBa0LgNBqyREoJOrQKxQlyYJA7A==}
-    engines: {node: ^20.19.0 || >=22.12.0}
-    cpu: [arm64]
-    os: [win32]
-
   '@rolldown/binding-win32-arm64-msvc@1.5.1':
     resolution: {integrity: sha512-69FF2FOqQQRH/HOyqBmhYrjc9bm4nJC78xT4dd+CBtulJR7Srzo1wDAzonfR3aPR9F1BMINQPI4ktAZ9genu7A==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -3159,12 +3056,6 @@ packages:
 
   '@rolldown/binding-win32-x64-msvc@1.2.11':
     resolution: {integrity: sha512-/PzKqzAJ03i19oy2ItPvyvaVjOjBCNnfaJs8yvUdGBKmiESgnrJSQ2awd81QzFbbnAmu7YO9ZnJrDCb9VSJPRA==}
-    engines: {node: ^20.19.0 || >=22.12.0}
-    cpu: [x64]
-    os: [win32]
-
-  '@rolldown/binding-win32-x64-msvc@1.3.2':
-    resolution: {integrity: sha512-lEsKzKJqIUDZVCBhS4lkZuyQUhV1oRg5UHkI72qlOAqJn7qEXcoVdTridFS7PHNWdZknBl95EAF/4P1Xv0K1eQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [win32]
@@ -3964,8 +3855,8 @@ packages:
     resolution: {integrity: sha512-IrPdXQsk2BbzvCBGBOTmmSH5SodmqZNt4ERAZDmW4CT+tL8VtvinqywuANaFu4bOMWki16nqf0e4oC0QIaDr/g==}
     engines: {node: '>=10'}
 
-  ecopages@0.13.1:
-    resolution: {integrity: sha512-xacjGs/LD1T3fDmwCkFm6N/ivEnQVlimmKUVXoBqeFeubRSMXNCRw+D7FH5YnC+KG6i75gqJPyidPV5LsfTNag==}
+  ecopages@0.15.0:
+    resolution: {integrity: sha512-eRUAofrLKu7Y1aAV5g7oQSJ8jj9wlrcixOxHTBmH3WJD3hU2LNnGY94uiCLP1b+6RBeDVD+S9cvoAQCYHVGwzg==}
     engines: {node: ^24.22.0 || >=26.0.0}
     hasBin: true
     peerDependencies:
@@ -5224,11 +5115,6 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
 
-  rolldown@1.3.2:
-    resolution: {integrity: sha512-EFHqbVkXiYZA6akmYm2bvJhNbEGdUwAResRhYwl/BO8QhB5KxsG+t3RVHJSIOy5jBEb0XCACvrIGnnl6Z8sMGA==}
-    engines: {node: ^20.19.0 || >=22.12.0}
-    hasBin: true
-
   rolldown@1.5.1:
     resolution: {integrity: sha512-KWyt0TfYKmhdnGQk1+fXT2KWrH6bwdBL3hbUk4or2hA5NO3pVaKSY4905CwzntZi1pXIp9tcKNazviqlm0JAwQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -6104,15 +5990,15 @@ snapshots:
 
   '@date-fns/tz@1.5.0': {}
 
-  '@ecopages/browser-router@0.13.1(@ecopages/core@0.13.1)':
+  '@ecopages/browser-router@0.15.0(@ecopages/core@0.15.0)':
     dependencies:
-      '@ecopages/core': 0.13.1(@ecopages/dev-toolbar@0.13.1)(typescript@5.9.3)
+      '@ecopages/core': 0.15.0(@ecopages/dev-toolbar@0.15.0)(typescript@5.9.3)
       morphdom: 2.7.8
 
-  '@ecopages/content-processor@0.13.1(@ecopages/core@0.13.1)(typescript@5.9.3)':
+  '@ecopages/content-processor@0.15.0(@ecopages/core@0.15.0)(typescript@5.9.3)':
     dependencies:
-      '@ecopages/core': 0.13.1(@ecopages/dev-toolbar@0.13.1)(typescript@5.9.3)
-      '@ecopages/file-system': 0.13.1
+      '@ecopages/core': 0.15.0(@ecopages/dev-toolbar@0.15.0)(typescript@5.9.3)
+      '@ecopages/file-system': 0.15.0
       '@ecopages/logger': 0.2.3(typescript@5.9.3)
       remark-frontmatter: 5.0.0
       unified: 11.0.5
@@ -6121,10 +6007,10 @@ snapshots:
       - supports-color
       - typescript
 
-  '@ecopages/core@0.13.1(@ecopages/dev-toolbar@0.13.1)(typescript@5.9.3)':
+  '@ecopages/core@0.15.0(@ecopages/dev-toolbar@0.15.0)(typescript@5.9.3)':
     dependencies:
       '@clack/prompts': 1.8.1
-      '@ecopages/file-system': 0.13.1
+      '@ecopages/file-system': 0.15.0
       '@ecopages/logger': 0.2.3(typescript@5.9.3)
       '@ecopages/scripts-injector': 0.1.5(typescript@5.9.3)
       '@jridgewell/remapping': 2.3.5
@@ -6133,32 +6019,32 @@ snapshots:
       magic-string: 1.4.5
       oxc-parser: 0.141.0
       oxc-resolver: 11.24.2
-      rolldown: 1.3.2
+      rolldown: 1.5.1
       ws: 8.23.0
     optionalDependencies:
-      '@ecopages/dev-toolbar': 0.13.1(@ecopages/core@0.13.1)(@ecopages/signals@0.16.0)
+      '@ecopages/dev-toolbar': 0.15.0(@ecopages/core@0.15.0)(@ecopages/signals@0.16.0)
     transitivePeerDependencies:
       - bufferutil
       - typescript
       - utf-8-validate
 
-  '@ecopages/dev-toolbar@0.13.1(@ecopages/core@0.13.1)(@ecopages/signals@0.16.0)':
+  '@ecopages/dev-toolbar@0.15.0(@ecopages/core@0.15.0)(@ecopages/signals@0.16.0)':
     dependencies:
-      '@ecopages/core': 0.13.1(@ecopages/dev-toolbar@0.13.1)(typescript@5.9.3)
+      '@ecopages/core': 0.15.0(@ecopages/dev-toolbar@0.15.0)(typescript@5.9.3)
       '@ecopages/jsx': 0.16.0(@ecopages/signals@0.16.0)
       '@ecopages/radiant': 0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0)
       axe-core: 4.13.0
     transitivePeerDependencies:
       - '@ecopages/signals'
 
-  '@ecopages/docs-kit@0.13.1(@ecopages/browser-router@0.13.1(@ecopages/core@0.13.1))(@ecopages/content-processor@0.13.1(@ecopages/core@0.13.1)(typescript@5.9.3))(@ecopages/core@0.13.1)(@ecopages/ecopages-jsx@0.13.1(@ecopages/core@0.13.1)(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/radiant@0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))(typescript@5.9.3))(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/mdx@0.13.1(@ecopages/core@0.13.1)(@mdx-js/mdx@3.1.1)(typescript@5.9.3))(@ecopages/radiant-ui@0.9.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/radiant@0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))(@ecopages/radiant@0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))':
+  '@ecopages/docs-kit@0.15.0(@ecopages/browser-router@0.15.0(@ecopages/core@0.15.0))(@ecopages/content-processor@0.15.0(@ecopages/core@0.15.0)(typescript@5.9.3))(@ecopages/core@0.15.0)(@ecopages/ecopages-jsx@0.15.0(@ecopages/core@0.15.0)(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/radiant@0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))(typescript@5.9.3))(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/mdx@0.15.0(@ecopages/core@0.15.0)(@mdx-js/mdx@3.1.1)(typescript@5.9.3))(@ecopages/radiant-ui@0.9.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/radiant@0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))(@ecopages/radiant@0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))':
     dependencies:
-      '@ecopages/content-processor': 0.13.1(@ecopages/core@0.13.1)(typescript@5.9.3)
-      '@ecopages/core': 0.13.1(@ecopages/dev-toolbar@0.13.1)(typescript@5.9.3)
-      '@ecopages/ecopages-jsx': 0.13.1(@ecopages/core@0.13.1)(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/radiant@0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))(typescript@5.9.3)
-      '@ecopages/file-system': 0.13.1
+      '@ecopages/content-processor': 0.15.0(@ecopages/core@0.15.0)(typescript@5.9.3)
+      '@ecopages/core': 0.15.0(@ecopages/dev-toolbar@0.15.0)(typescript@5.9.3)
+      '@ecopages/ecopages-jsx': 0.15.0(@ecopages/core@0.15.0)(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/radiant@0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))(typescript@5.9.3)
+      '@ecopages/file-system': 0.15.0
       '@ecopages/jsx': 0.16.0(@ecopages/signals@0.16.0)
-      '@ecopages/mdx': 0.13.1(@ecopages/core@0.13.1)(@mdx-js/mdx@3.1.1)(typescript@5.9.3)
+      '@ecopages/mdx': 0.15.0(@ecopages/core@0.15.0)(@mdx-js/mdx@3.1.1)(typescript@5.9.3)
       '@pierre/highlights': 0.5.1
       '@types/estree': 1.0.9
       '@types/hast': 3.0.5
@@ -6174,18 +6060,18 @@ snapshots:
       unified: 11.0.5
       yaml: 2.9.1
     optionalDependencies:
-      '@ecopages/browser-router': 0.13.1(@ecopages/core@0.13.1)
+      '@ecopages/browser-router': 0.15.0(@ecopages/core@0.15.0)
       '@ecopages/radiant': 0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0)
       '@ecopages/radiant-ui': 0.9.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/radiant@0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@ecopages/ecopages-jsx@0.13.1(@ecopages/core@0.13.1)(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/radiant@0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))(typescript@5.9.3)':
+  '@ecopages/ecopages-jsx@0.15.0(@ecopages/core@0.15.0)(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/radiant@0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0))(typescript@5.9.3)':
     dependencies:
-      '@ecopages/core': 0.13.1(@ecopages/dev-toolbar@0.13.1)(typescript@5.9.3)
-      '@ecopages/file-system': 0.13.1
+      '@ecopages/core': 0.15.0(@ecopages/dev-toolbar@0.15.0)(typescript@5.9.3)
+      '@ecopages/file-system': 0.15.0
       '@ecopages/jsx': 0.16.0(@ecopages/signals@0.16.0)
-      '@ecopages/mdx': 0.13.1(@ecopages/core@0.13.1)(@mdx-js/mdx@3.1.1)(typescript@5.9.3)
+      '@ecopages/mdx': 0.15.0(@ecopages/core@0.15.0)(@mdx-js/mdx@3.1.1)(typescript@5.9.3)
       '@ecopages/radiant': 0.16.0(@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0))(@ecopages/signals@0.16.0)
       '@mdx-js/mdx': 3.1.1
       vfile: 6.0.3
@@ -6193,16 +6079,16 @@ snapshots:
       - supports-color
       - typescript
 
-  '@ecopages/file-system@0.13.1': {}
+  '@ecopages/file-system@0.15.0': {}
 
   '@ecopages/jsx@0.16.0(@ecopages/signals@0.16.0)':
     dependencies:
       '@ecopages/signals': 0.16.0
 
-  '@ecopages/lightningcss-processor@0.13.1(@ecopages/core@0.13.1)(@tailwindcss/node@4.3.3)(@tailwindcss/oxide@4.3.3)(tailwindcss@4.3.3)(typescript@5.9.3)':
+  '@ecopages/lightningcss-processor@0.15.0(@ecopages/core@0.15.0)(@tailwindcss/node@4.3.3)(@tailwindcss/oxide@4.3.3)(tailwindcss@4.3.3)(typescript@5.9.3)':
     dependencies:
-      '@ecopages/core': 0.13.1(@ecopages/dev-toolbar@0.13.1)(typescript@5.9.3)
-      '@ecopages/file-system': 0.13.1
+      '@ecopages/core': 0.15.0(@ecopages/dev-toolbar@0.15.0)(typescript@5.9.3)
+      '@ecopages/file-system': 0.15.0
       '@ecopages/logger': 0.2.3(typescript@5.9.3)
       browserslist: 4.29.5
       lightningcss: 1.33.0
@@ -6217,10 +6103,10 @@ snapshots:
     dependencies:
       typescript: 5.9.3
 
-  '@ecopages/mdx@0.13.1(@ecopages/core@0.13.1)(@mdx-js/mdx@3.1.1)(typescript@5.9.3)':
+  '@ecopages/mdx@0.15.0(@ecopages/core@0.15.0)(@mdx-js/mdx@3.1.1)(typescript@5.9.3)':
     dependencies:
-      '@ecopages/core': 0.13.1(@ecopages/dev-toolbar@0.13.1)(typescript@5.9.3)
-      '@ecopages/file-system': 0.13.1
+      '@ecopages/core': 0.15.0(@ecopages/dev-toolbar@0.15.0)(typescript@5.9.3)
+      '@ecopages/file-system': 0.15.0
       '@ecopages/logger': 0.2.3(typescript@5.9.3)
       '@mdx-js/mdx': 3.1.1
       mdast-util-to-hast: 13.2.1
@@ -6244,12 +6130,12 @@ snapshots:
       '@ecopages/jsx': 0.16.0(@ecopages/signals@0.16.0)
       '@ecopages/signals': 0.16.0
 
-  '@ecopages/react@0.13.1(@ecopages/core@0.13.1)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.9.3)':
+  '@ecopages/react@0.15.0(@ecopages/core@0.15.0)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.9.3)':
     dependencies:
-      '@ecopages/core': 0.13.1(@ecopages/dev-toolbar@0.13.1)(typescript@5.9.3)
-      '@ecopages/file-system': 0.13.1
+      '@ecopages/core': 0.15.0(@ecopages/dev-toolbar@0.15.0)(typescript@5.9.3)
+      '@ecopages/file-system': 0.15.0
       '@ecopages/logger': 0.2.3(typescript@5.9.3)
-      '@ecopages/mdx': 0.13.1(@ecopages/core@0.13.1)(@mdx-js/mdx@3.1.1)(typescript@5.9.3)
+      '@ecopages/mdx': 0.15.0(@ecopages/core@0.15.0)(@mdx-js/mdx@3.1.1)(typescript@5.9.3)
       '@mdx-js/mdx': 3.1.1
       '@types/react': 19.3.0
       '@types/react-dom': 19.3.0(@types/react@19.3.0)
@@ -6258,7 +6144,7 @@ snapshots:
       react: 19.3.0
       react-dom: 19.3.0(react@19.3.0)
       react-refresh: 0.18.0
-      rolldown: 1.3.2
+      rolldown: 1.5.1
     transitivePeerDependencies:
       - supports-color
       - typescript
@@ -6332,12 +6218,6 @@ snapshots:
       tslib: 2.8.1
     optional: true
 
-  '@emnapi/core@2.0.0-beta.2':
-    dependencies:
-      '@emnapi/wasi-threads': 2.2.0
-      tslib: 2.8.1
-    optional: true
-
   '@emnapi/runtime@1.11.0':
     dependencies:
       tslib: 2.8.1
@@ -6353,22 +6233,12 @@ snapshots:
       tslib: 2.8.1
     optional: true
 
-  '@emnapi/runtime@2.0.0-beta.2':
-    dependencies:
-      tslib: 2.8.1
-    optional: true
-
   '@emnapi/wasi-threads@1.2.1':
     dependencies:
       tslib: 2.8.1
     optional: true
 
   '@emnapi/wasi-threads@1.2.2':
-    dependencies:
-      tslib: 2.8.1
-    optional: true
-
-  '@emnapi/wasi-threads@2.2.0':
     dependencies:
       tslib: 2.8.1
     optional: true
@@ -6693,13 +6563,6 @@ snapshots:
       '@tybys/wasm-util': 0.10.4
     optional: true
 
-  '@napi-rs/wasm-runtime@1.2.6(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)':
-    dependencies:
-      '@emnapi/core': 2.0.0-beta.2
-      '@emnapi/runtime': 2.0.0-beta.2
-      '@tybys/wasm-util': 0.10.4
-    optional: true
-
   '@open-draft/deferred-promise@2.2.0': {}
 
   '@open-draft/deferred-promise@3.0.0': {}
@@ -6844,8 +6707,6 @@ snapshots:
   '@oxc-project/types@0.141.0': {}
 
   '@oxc-project/types@0.151.0': {}
-
-  '@oxc-project/types@0.158.0': {}
 
   '@oxc-project/types@0.163.0': {}
 
@@ -7810,16 +7671,10 @@ snapshots:
   '@rolldown/binding-android-arm-eabi@1.2.11':
     optional: true
 
-  '@rolldown/binding-android-arm-eabi@1.3.2':
-    optional: true
-
   '@rolldown/binding-android-arm-eabi@1.5.1':
     optional: true
 
   '@rolldown/binding-android-arm64@1.2.11':
-    optional: true
-
-  '@rolldown/binding-android-arm64@1.3.2':
     optional: true
 
   '@rolldown/binding-android-arm64@1.5.1':
@@ -7828,16 +7683,10 @@ snapshots:
   '@rolldown/binding-darwin-arm64@1.2.11':
     optional: true
 
-  '@rolldown/binding-darwin-arm64@1.3.2':
-    optional: true
-
   '@rolldown/binding-darwin-arm64@1.5.1':
     optional: true
 
   '@rolldown/binding-darwin-x64@1.2.11':
-    optional: true
-
-  '@rolldown/binding-darwin-x64@1.3.2':
     optional: true
 
   '@rolldown/binding-darwin-x64@1.5.1':
@@ -7846,16 +7695,10 @@ snapshots:
   '@rolldown/binding-freebsd-x64@1.2.11':
     optional: true
 
-  '@rolldown/binding-freebsd-x64@1.3.2':
-    optional: true
-
   '@rolldown/binding-freebsd-x64@1.5.1':
     optional: true
 
   '@rolldown/binding-linux-arm-gnueabihf@1.2.11':
-    optional: true
-
-  '@rolldown/binding-linux-arm-gnueabihf@1.3.2':
     optional: true
 
   '@rolldown/binding-linux-arm-gnueabihf@1.5.1':
@@ -7864,16 +7707,10 @@ snapshots:
   '@rolldown/binding-linux-arm64-gnu@1.2.11':
     optional: true
 
-  '@rolldown/binding-linux-arm64-gnu@1.3.2':
-    optional: true
-
   '@rolldown/binding-linux-arm64-gnu@1.5.1':
     optional: true
 
   '@rolldown/binding-linux-arm64-musl@1.2.11':
-    optional: true
-
-  '@rolldown/binding-linux-arm64-musl@1.3.2':
     optional: true
 
   '@rolldown/binding-linux-arm64-musl@1.5.1':
@@ -7882,16 +7719,10 @@ snapshots:
   '@rolldown/binding-linux-ppc64-gnu@1.2.11':
     optional: true
 
-  '@rolldown/binding-linux-ppc64-gnu@1.3.2':
-    optional: true
-
   '@rolldown/binding-linux-ppc64-gnu@1.5.1':
     optional: true
 
   '@rolldown/binding-linux-s390x-gnu@1.2.11':
-    optional: true
-
-  '@rolldown/binding-linux-s390x-gnu@1.3.2':
     optional: true
 
   '@rolldown/binding-linux-s390x-gnu@1.5.1':
@@ -7900,16 +7731,10 @@ snapshots:
   '@rolldown/binding-linux-x64-gnu@1.2.11':
     optional: true
 
-  '@rolldown/binding-linux-x64-gnu@1.3.2':
-    optional: true
-
   '@rolldown/binding-linux-x64-gnu@1.5.1':
     optional: true
 
   '@rolldown/binding-linux-x64-musl@1.2.11':
-    optional: true
-
-  '@rolldown/binding-linux-x64-musl@1.3.2':
     optional: true
 
   '@rolldown/binding-linux-x64-musl@1.5.1':
@@ -7918,17 +7743,7 @@ snapshots:
   '@rolldown/binding-openharmony-arm64@1.2.11':
     optional: true
 
-  '@rolldown/binding-openharmony-arm64@1.3.2':
-    optional: true
-
   '@rolldown/binding-openharmony-arm64@1.5.1':
-    optional: true
-
-  '@rolldown/binding-wasm32-wasi@1.3.2':
-    dependencies:
-      '@emnapi/core': 2.0.0-beta.2
-      '@emnapi/runtime': 2.0.0-beta.2
-      '@napi-rs/wasm-runtime': 1.2.6(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)
     optional: true
 
   '@rolldown/binding-wasm32-wasi@1.5.1':
@@ -7939,16 +7754,10 @@ snapshots:
   '@rolldown/binding-win32-arm64-msvc@1.2.11':
     optional: true
 
-  '@rolldown/binding-win32-arm64-msvc@1.3.2':
-    optional: true
-
   '@rolldown/binding-win32-arm64-msvc@1.5.1':
     optional: true
 
   '@rolldown/binding-win32-x64-msvc@1.2.11':
-    optional: true
-
-  '@rolldown/binding-win32-x64-msvc@1.3.2':
     optional: true
 
   '@rolldown/binding-win32-x64-msvc@1.5.1':
@@ -8484,7 +8293,7 @@ snapshots:
       pathe: 2.0.3
       sirv: 3.0.2
       tinyrainbow: 3.2.0
-      vitest: 5.1.1(@types/node@24.13.6)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(vite@8.4.4(@types/node@24.13.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      vitest: 5.1.1(@types/node@24.13.6)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(msw@2.15.0(@types/node@24.13.6)(typescript@5.9.3))(vite@8.4.4(@types/node@24.13.6)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   '@vitest/utils@3.2.4':
     dependencies:
@@ -8772,11 +8581,11 @@ snapshots:
   dotenv@8.6.0:
     optional: true
 
-  ecopages@0.13.1(@ecopages/dev-toolbar@0.13.1)(typescript@5.9.3):
+  ecopages@0.15.0(@ecopages/dev-toolbar@0.15.0)(typescript@5.9.3):
     dependencies:
       '@clack/prompts': 1.8.1
-      '@ecopages/core': 0.13.1(@ecopages/dev-toolbar@0.13.1)(typescript@5.9.3)
-      '@ecopages/file-system': 0.13.1
+      '@ecopages/core': 0.15.0(@ecopages/dev-toolbar@0.15.0)(typescript@5.9.3)
+      '@ecopages/file-system': 0.15.0
       '@ecopages/logger': 0.2.3(typescript@5.9.3)
       giget: 2.0.0
       tsx: 4.23.15
@@ -10509,28 +10318,6 @@ snapshots:
       '@rolldown/binding-openharmony-arm64': 1.2.11
       '@rolldown/binding-win32-arm64-msvc': 1.2.11
       '@rolldown/binding-win32-x64-msvc': 1.2.11
-
-  rolldown@1.3.2:
-    dependencies:
-      '@oxc-project/types': 0.158.0
-      '@rolldown/pluginutils': 1.0.1
-    optionalDependencies:
-      '@rolldown/binding-android-arm-eabi': 1.3.2
-      '@rolldown/binding-android-arm64': 1.3.2
-      '@rolldown/binding-darwin-arm64': 1.3.2
-      '@rolldown/binding-darwin-x64': 1.3.2
-      '@rolldown/binding-freebsd-x64': 1.3.2
-      '@rolldown/binding-linux-arm-gnueabihf': 1.3.2
-      '@rolldown/binding-linux-arm64-gnu': 1.3.2
-      '@rolldown/binding-linux-arm64-musl': 1.3.2
-      '@rolldown/binding-linux-ppc64-gnu': 1.3.2
-      '@rolldown/binding-linux-s390x-gnu': 1.3.2
-      '@rolldown/binding-linux-x64-gnu': 1.3.2
-      '@rolldown/binding-linux-x64-musl': 1.3.2
-      '@rolldown/binding-openharmony-arm64': 1.3.2
-      '@rolldown/binding-wasm32-wasi': 1.3.2
-      '@rolldown/binding-win32-arm64-msvc': 1.3.2
-      '@rolldown/binding-win32-x64-msvc': 1.3.2
 
   rolldown@1.5.1:
     dependencies:
