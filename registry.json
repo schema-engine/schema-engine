@@ -30,9 +30,9 @@
         "label"
       ],
       "dependencies": [
-        "@schema-engine/forms",
-        "@schema-engine/forms-react",
-        "@schema-engine/layout"
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/layout@^0.10.0"
       ],
       "files": [
         {
@@ -238,9 +238,9 @@
       ],
       "dependencies": [
         "lucide-react",
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -268,12 +268,12 @@
       "description": "Schema Engine submit-button form element.",
       "registryDependencies": [
         "button",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -300,12 +300,12 @@
       "title": "Fieldset",
       "description": "Schema Engine fieldset form element.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-field-primitive"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -333,14 +333,14 @@
       "description": "Schema Engine array-elements form element.",
       "registryDependencies": [
         "button",
-        "schema-engine/schema-engine/schema-engine-form-utils",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive"
+        "schema-engine/schema-engine/schema-engine-form-utils#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
         "lucide-react",
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -367,15 +367,15 @@
       "title": "Phone input",
       "description": "Schema Engine phone-input form element.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-phone-primitive",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive"
+        "schema-engine/schema-engine/schema-engine-form-phone-primitive#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
         "react-phone-number-input",
         "libphonenumber-js",
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -407,13 +407,13 @@
       "title": "Masked input",
       "description": "Schema Engine masked-input form element for fixed-width codes such as card numbers, card expiry and postcodes.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-masked-input-primitive",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive"
+        "schema-engine/schema-engine/schema-engine-form-masked-input-primitive#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -441,12 +441,12 @@
       "description": "Schema Engine textarea form element.",
       "registryDependencies": [
         "textarea",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -474,12 +474,12 @@
       "description": "Schema Engine checkbox form element.",
       "registryDependencies": [
         "checkbox",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -507,12 +507,12 @@
       "description": "Schema Engine input-otp form element.",
       "registryDependencies": [
         "input-otp",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -539,13 +539,13 @@
       "title": "Drop zone",
       "description": "Schema Engine drop-zone form element.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-dropzone-primitive",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive"
+        "schema-engine/schema-engine/schema-engine-form-dropzone-primitive#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -574,12 +574,12 @@
       "registryDependencies": [
         "label",
         "checkbox",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -606,13 +606,13 @@
       "title": "Number",
       "description": "Schema Engine number form element.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-number-field-primitive",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive"
+        "schema-engine/schema-engine/schema-engine-form-number-field-primitive#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -640,12 +640,12 @@
       "description": "Schema Engine switch form element.",
       "registryDependencies": [
         "switch",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -673,14 +673,14 @@
       "description": "Schema Engine select form element. Supports multiple selection with chips.",
       "registryDependencies": [
         "select",
-        "schema-engine/schema-engine/schema-engine-form-multiple-select-primitive",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive"
+        "schema-engine/schema-engine/schema-engine-form-multiple-select-primitive#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
         "lucide-react",
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -709,12 +709,12 @@
       "registryDependencies": [
         "label",
         "radio-group",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -741,13 +741,13 @@
       "title": "Combobox",
       "description": "Schema Engine combobox form element. Use multiple for chips-based multi-select.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-combobox-primitive",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive"
+        "schema-engine/schema-engine/schema-engine-form-combobox-primitive#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -775,12 +775,12 @@
       "description": "Schema Engine slider form element.",
       "registryDependencies": [
         "slider",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -808,12 +808,12 @@
       "description": "Schema Engine input form element.",
       "registryDependencies": [
         "input",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -840,14 +840,14 @@
       "title": "Date",
       "description": "Schema Engine date form element.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-date-picker-primitive",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive"
+        "schema-engine/schema-engine/schema-engine-form-date-picker-primitive#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
         "date-fns",
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -874,14 +874,14 @@
       "title": "Date range",
       "description": "Schema Engine date-range form element.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-date-picker-primitive",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive"
+        "schema-engine/schema-engine/schema-engine-form-date-picker-primitive#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
         "date-fns",
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -909,40 +909,40 @@
       "description": "All Base UI Schema Engine form elements and the generated registration barrel.",
       "docs": "Import schemaFormRegistrations from @/components/schema-engine/forms/registrations and pass them to createFormEngine({ elements: [...] }).",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-utils",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive",
-        "schema-engine/schema-engine/schema-engine-form-combobox-primitive",
-        "schema-engine/schema-engine/schema-engine-form-phone-primitive",
-        "schema-engine/schema-engine/schema-engine-form-dropzone-primitive",
-        "schema-engine/schema-engine/schema-engine-form-masked-input-primitive",
-        "schema-engine/schema-engine/schema-engine-form-number-field-primitive",
-        "schema-engine/schema-engine/schema-engine-form-date-picker-primitive",
-        "schema-engine/schema-engine/schema-engine-form-multiple-select-primitive",
-        "schema-engine/schema-engine/schema-engine-form-submission-alert",
-        "schema-engine/schema-engine/schema-engine-form-submit-button",
-        "schema-engine/schema-engine/schema-engine-form-fieldset",
-        "schema-engine/schema-engine/schema-engine-form-array-elements",
-        "schema-engine/schema-engine/schema-engine-form-phone-input",
-        "schema-engine/schema-engine/schema-engine-form-masked-input",
-        "schema-engine/schema-engine/schema-engine-form-textarea",
-        "schema-engine/schema-engine/schema-engine-form-checkbox",
-        "schema-engine/schema-engine/schema-engine-form-input-otp",
-        "schema-engine/schema-engine/schema-engine-form-drop-zone",
-        "schema-engine/schema-engine/schema-engine-form-checkbox-group",
-        "schema-engine/schema-engine/schema-engine-form-number",
-        "schema-engine/schema-engine/schema-engine-form-switch",
-        "schema-engine/schema-engine/schema-engine-form-select",
-        "schema-engine/schema-engine/schema-engine-form-radio",
-        "schema-engine/schema-engine/schema-engine-form-combobox",
-        "schema-engine/schema-engine/schema-engine-form-slider",
-        "schema-engine/schema-engine/schema-engine-form-input",
-        "schema-engine/schema-engine/schema-engine-form-date",
-        "schema-engine/schema-engine/schema-engine-form-date-range"
+        "schema-engine/schema-engine/schema-engine-form-utils#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-combobox-primitive#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-phone-primitive#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-dropzone-primitive#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-masked-input-primitive#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-number-field-primitive#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-date-picker-primitive#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-multiple-select-primitive#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-submission-alert#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-submit-button#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-fieldset#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-array-elements#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-phone-input#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-masked-input#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-textarea#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-checkbox#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-input-otp#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-drop-zone#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-checkbox-group#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-number#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-switch#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-select#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-radio#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-combobox#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-slider#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-input#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-date#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-date-range#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -983,13 +983,13 @@
         "button",
         "badge",
         "separator",
-        "schema-engine/schema-engine/schema-engine-form-utils",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive"
+        "schema-engine/schema-engine/schema-engine-form-utils#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod",
         "lucide-react"
       ],
@@ -1178,9 +1178,9 @@
         "label"
       ],
       "dependencies": [
-        "@schema-engine/forms",
-        "@schema-engine/forms-react",
-        "@schema-engine/layout"
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/layout@^0.10.0"
       ],
       "files": [
         {
@@ -1389,9 +1389,9 @@
       ],
       "dependencies": [
         "lucide-react",
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1419,12 +1419,12 @@
       "description": "Schema Engine submit-button form element.",
       "registryDependencies": [
         "button",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1451,12 +1451,12 @@
       "title": "Fieldset",
       "description": "Schema Engine fieldset form element.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1484,14 +1484,14 @@
       "description": "Schema Engine array-elements form element.",
       "registryDependencies": [
         "button",
-        "schema-engine/schema-engine/schema-engine-form-utils-radix",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
+        "schema-engine/schema-engine/schema-engine-form-utils-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
         "lucide-react",
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1518,15 +1518,15 @@
       "title": "Phone input",
       "description": "Schema Engine phone-input form element.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-phone-primitive-radix",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
+        "schema-engine/schema-engine/schema-engine-form-phone-primitive-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
         "react-phone-number-input",
         "libphonenumber-js",
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1558,13 +1558,13 @@
       "title": "Masked input",
       "description": "Schema Engine masked-input form element for fixed-width codes such as card numbers, card expiry and postcodes.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-masked-input-primitive-radix",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
+        "schema-engine/schema-engine/schema-engine-form-masked-input-primitive-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1592,12 +1592,12 @@
       "description": "Schema Engine textarea form element.",
       "registryDependencies": [
         "textarea",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1625,12 +1625,12 @@
       "description": "Schema Engine checkbox form element.",
       "registryDependencies": [
         "checkbox",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1658,12 +1658,12 @@
       "description": "Schema Engine input-otp form element.",
       "registryDependencies": [
         "input-otp",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1690,13 +1690,13 @@
       "title": "Drop zone",
       "description": "Schema Engine drop-zone form element.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-dropzone-primitive-radix",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
+        "schema-engine/schema-engine/schema-engine-form-dropzone-primitive-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1725,12 +1725,12 @@
       "registryDependencies": [
         "label",
         "checkbox",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1757,13 +1757,13 @@
       "title": "Number",
       "description": "Schema Engine number form element.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-number-field-primitive-radix",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
+        "schema-engine/schema-engine/schema-engine-form-number-field-primitive-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1791,12 +1791,12 @@
       "description": "Schema Engine switch form element.",
       "registryDependencies": [
         "switch",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1824,14 +1824,14 @@
       "description": "Schema Engine select form element. Supports multiple selection with chips.",
       "registryDependencies": [
         "select",
-        "schema-engine/schema-engine/schema-engine-form-multiple-select-primitive-radix",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
+        "schema-engine/schema-engine/schema-engine-form-multiple-select-primitive-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
         "lucide-react",
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1860,12 +1860,12 @@
       "registryDependencies": [
         "label",
         "radio-group",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1892,13 +1892,13 @@
       "title": "Combobox",
       "description": "Schema Engine combobox form element. Use multiple for chips-based multi-select.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-combobox-primitive-radix",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
+        "schema-engine/schema-engine/schema-engine-form-combobox-primitive-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1925,13 +1925,13 @@
       "title": "Slider",
       "description": "Schema Engine slider form element.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
         "radix-ui",
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1959,12 +1959,12 @@
       "description": "Schema Engine input form element.",
       "registryDependencies": [
         "input",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -1991,14 +1991,14 @@
       "title": "Date",
       "description": "Schema Engine date form element.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-date-picker-primitive-radix",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
+        "schema-engine/schema-engine/schema-engine-form-date-picker-primitive-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
         "date-fns",
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2025,14 +2025,14 @@
       "title": "Date range",
       "description": "Schema Engine date-range form element.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-date-picker-primitive-radix",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
+        "schema-engine/schema-engine/schema-engine-form-date-picker-primitive-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
         "date-fns",
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2060,40 +2060,40 @@
       "description": "All Radix UI Schema Engine form elements and the generated registration barrel.",
       "docs": "Import schemaFormRegistrations from @/components/schema-engine/forms/registrations and pass them to createFormEngine({ elements: [...] }).",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-utils-radix",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix",
-        "schema-engine/schema-engine/schema-engine-form-combobox-primitive-radix",
-        "schema-engine/schema-engine/schema-engine-form-phone-primitive-radix",
-        "schema-engine/schema-engine/schema-engine-form-dropzone-primitive-radix",
-        "schema-engine/schema-engine/schema-engine-form-masked-input-primitive-radix",
-        "schema-engine/schema-engine/schema-engine-form-number-field-primitive-radix",
-        "schema-engine/schema-engine/schema-engine-form-date-picker-primitive-radix",
-        "schema-engine/schema-engine/schema-engine-form-multiple-select-primitive-radix",
-        "schema-engine/schema-engine/schema-engine-form-submission-alert-radix",
-        "schema-engine/schema-engine/schema-engine-form-submit-button-radix",
-        "schema-engine/schema-engine/schema-engine-form-fieldset-radix",
-        "schema-engine/schema-engine/schema-engine-form-array-elements-radix",
-        "schema-engine/schema-engine/schema-engine-form-phone-input-radix",
-        "schema-engine/schema-engine/schema-engine-form-masked-input-radix",
-        "schema-engine/schema-engine/schema-engine-form-textarea-radix",
-        "schema-engine/schema-engine/schema-engine-form-checkbox-radix",
-        "schema-engine/schema-engine/schema-engine-form-input-otp-radix",
-        "schema-engine/schema-engine/schema-engine-form-drop-zone-radix",
-        "schema-engine/schema-engine/schema-engine-form-checkbox-group-radix",
-        "schema-engine/schema-engine/schema-engine-form-number-radix",
-        "schema-engine/schema-engine/schema-engine-form-switch-radix",
-        "schema-engine/schema-engine/schema-engine-form-select-radix",
-        "schema-engine/schema-engine/schema-engine-form-radio-radix",
-        "schema-engine/schema-engine/schema-engine-form-combobox-radix",
-        "schema-engine/schema-engine/schema-engine-form-slider-radix",
-        "schema-engine/schema-engine/schema-engine-form-input-radix",
-        "schema-engine/schema-engine/schema-engine-form-date-radix",
-        "schema-engine/schema-engine/schema-engine-form-date-range-radix"
+        "schema-engine/schema-engine/schema-engine-form-utils-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-combobox-primitive-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-phone-primitive-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-dropzone-primitive-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-masked-input-primitive-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-number-field-primitive-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-date-picker-primitive-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-multiple-select-primitive-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-submission-alert-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-submit-button-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-fieldset-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-array-elements-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-phone-input-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-masked-input-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-textarea-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-checkbox-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-input-otp-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-drop-zone-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-checkbox-group-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-number-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-switch-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-select-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-radio-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-combobox-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-slider-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-input-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-date-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-date-range-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2134,13 +2134,13 @@
         "button",
         "badge",
         "separator",
-        "schema-engine/schema-engine/schema-engine-form-utils-radix",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix"
+        "schema-engine/schema-engine/schema-engine-form-utils-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod",
         "lucide-react"
       ],
@@ -2329,9 +2329,9 @@
         "label"
       ],
       "dependencies": [
-        "@schema-engine/forms",
-        "@schema-engine/forms-react",
-        "@schema-engine/layout"
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/layout@^0.10.0"
       ],
       "files": [
         {
@@ -2512,9 +2512,9 @@
       ],
       "dependencies": [
         "lucide-react",
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2542,12 +2542,12 @@
       "description": "Schema Engine submit-button form element.",
       "registryDependencies": [
         "button",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2574,12 +2574,12 @@
       "title": "Fieldset",
       "description": "Schema Engine fieldset form element.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2607,14 +2607,14 @@
       "description": "Schema Engine array-elements form element.",
       "registryDependencies": [
         "button",
-        "schema-engine/schema-engine/schema-engine-form-utils-aria",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"
+        "schema-engine/schema-engine/schema-engine-form-utils-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
         "lucide-react",
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2641,15 +2641,15 @@
       "title": "Phone input",
       "description": "Schema Engine phone-input form element.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-phone-primitive-aria",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"
+        "schema-engine/schema-engine/schema-engine-form-phone-primitive-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
         "react-phone-number-input",
         "libphonenumber-js",
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2681,13 +2681,13 @@
       "title": "Masked input",
       "description": "Schema Engine masked-input form element for fixed-width codes such as card numbers, card expiry and postcodes.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-masked-input-primitive-aria",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"
+        "schema-engine/schema-engine/schema-engine-form-masked-input-primitive-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2715,12 +2715,12 @@
       "description": "Schema Engine textarea form element.",
       "registryDependencies": [
         "textarea",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2748,12 +2748,12 @@
       "description": "Schema Engine checkbox form element.",
       "registryDependencies": [
         "checkbox",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2781,12 +2781,12 @@
       "description": "Schema Engine input-otp form element.",
       "registryDependencies": [
         "input-otp",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2813,13 +2813,13 @@
       "title": "Drop zone",
       "description": "Schema Engine drop-zone form element.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-dropzone-primitive-aria",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"
+        "schema-engine/schema-engine/schema-engine-form-dropzone-primitive-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2848,12 +2848,12 @@
       "registryDependencies": [
         "label",
         "checkbox",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2880,13 +2880,13 @@
       "title": "Number",
       "description": "Schema Engine number form element.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-number-field-primitive-aria",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"
+        "schema-engine/schema-engine/schema-engine-form-number-field-primitive-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2914,12 +2914,12 @@
       "description": "Schema Engine switch form element.",
       "registryDependencies": [
         "switch",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2947,14 +2947,14 @@
       "description": "Schema Engine select form element. Supports multiple selection with chips.",
       "registryDependencies": [
         "select",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
         "lucide-react",
         "react-aria-components",
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -2983,12 +2983,12 @@
       "registryDependencies": [
         "label",
         "radio-group",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -3015,14 +3015,14 @@
       "title": "Combobox",
       "description": "Schema Engine combobox form element. Use multiple for chips-based multi-select.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-combobox-primitive-aria",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"
+        "schema-engine/schema-engine/schema-engine-form-combobox-primitive-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
         "react-aria-components",
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -3050,12 +3050,12 @@
       "description": "Schema Engine slider form element.",
       "registryDependencies": [
         "slider",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -3083,12 +3083,12 @@
       "description": "Schema Engine input form element.",
       "registryDependencies": [
         "input",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -3115,14 +3115,14 @@
       "title": "Date",
       "description": "Schema Engine date form element.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-date-picker-primitive-aria",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"
+        "schema-engine/schema-engine/schema-engine-form-date-picker-primitive-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
         "date-fns",
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -3149,14 +3149,14 @@
       "title": "Date range",
       "description": "Schema Engine date-range form element.",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-date-picker-primitive-aria",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"
+        "schema-engine/schema-engine/schema-engine-form-date-picker-primitive-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
         "date-fns",
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -3184,39 +3184,39 @@
       "description": "All React Aria Schema Engine form elements and the generated registration barrel.",
       "docs": "Import schemaFormRegistrations from @/components/schema-engine/forms/registrations and pass them to createFormEngine({ elements: [...] }).",
       "registryDependencies": [
-        "schema-engine/schema-engine/schema-engine-form-utils-aria",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria",
-        "schema-engine/schema-engine/schema-engine-form-combobox-primitive-aria",
-        "schema-engine/schema-engine/schema-engine-form-phone-primitive-aria",
-        "schema-engine/schema-engine/schema-engine-form-dropzone-primitive-aria",
-        "schema-engine/schema-engine/schema-engine-form-masked-input-primitive-aria",
-        "schema-engine/schema-engine/schema-engine-form-number-field-primitive-aria",
-        "schema-engine/schema-engine/schema-engine-form-date-picker-primitive-aria",
-        "schema-engine/schema-engine/schema-engine-form-submission-alert-aria",
-        "schema-engine/schema-engine/schema-engine-form-submit-button-aria",
-        "schema-engine/schema-engine/schema-engine-form-fieldset-aria",
-        "schema-engine/schema-engine/schema-engine-form-array-elements-aria",
-        "schema-engine/schema-engine/schema-engine-form-phone-input-aria",
-        "schema-engine/schema-engine/schema-engine-form-masked-input-aria",
-        "schema-engine/schema-engine/schema-engine-form-textarea-aria",
-        "schema-engine/schema-engine/schema-engine-form-checkbox-aria",
-        "schema-engine/schema-engine/schema-engine-form-input-otp-aria",
-        "schema-engine/schema-engine/schema-engine-form-drop-zone-aria",
-        "schema-engine/schema-engine/schema-engine-form-checkbox-group-aria",
-        "schema-engine/schema-engine/schema-engine-form-number-aria",
-        "schema-engine/schema-engine/schema-engine-form-switch-aria",
-        "schema-engine/schema-engine/schema-engine-form-select-aria",
-        "schema-engine/schema-engine/schema-engine-form-radio-aria",
-        "schema-engine/schema-engine/schema-engine-form-combobox-aria",
-        "schema-engine/schema-engine/schema-engine-form-slider-aria",
-        "schema-engine/schema-engine/schema-engine-form-input-aria",
-        "schema-engine/schema-engine/schema-engine-form-date-aria",
-        "schema-engine/schema-engine/schema-engine-form-date-range-aria"
+        "schema-engine/schema-engine/schema-engine-form-utils-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-combobox-primitive-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-phone-primitive-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-dropzone-primitive-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-masked-input-primitive-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-number-field-primitive-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-date-picker-primitive-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-submission-alert-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-submit-button-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-fieldset-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-array-elements-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-phone-input-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-masked-input-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-textarea-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-checkbox-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-input-otp-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-drop-zone-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-checkbox-group-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-number-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-switch-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-select-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-radio-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-combobox-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-slider-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-input-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-date-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-date-range-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod"
       ],
       "files": [
@@ -3257,13 +3257,13 @@
         "button",
         "badge",
         "separator",
-        "schema-engine/schema-engine/schema-engine-form-utils-aria",
-        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria"
+        "schema-engine/schema-engine/schema-engine-form-utils-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@schema-engine/forms-react",
-        "@schema-engine/forms",
-        "@schema-engine/layout",
+        "@schema-engine/forms-react@^0.10.0",
+        "@schema-engine/forms@^0.10.0",
+        "@schema-engine/layout@^0.10.0",
         "zod",
         "lucide-react"
       ],

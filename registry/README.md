@@ -29,6 +29,18 @@ Known limits of the React Aria date range: `RangeCalendar` reports a range only 
 pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form-aria
 ```
 
+## One release
+
+Every item names the release it was written for. Its same-repo `registryDependencies` end in `#@schema-engine/registry@<version>`, the tag a release creates, and its `@schema-engine/forms`, `@schema-engine/forms-react` and `@schema-engine/layout` dependencies carry `^<version>`. So `shadcn add` brings the items of one release and asks for packages that match them: an app on an older package is upgraded to the release's minor, and the installed files type-check against it. The generator reads the version from the packages, and the Version Packages pull request regenerates `registry.json` with `pnpm registry:generate`, so `main` always holds the release it publishes.
+
+To stay on one release, pin the aggregate to its tag; each item it pulls in follows the same tag:
+
+```sh
+pnpm dlx shadcn@latest add 'schema-engine/schema-engine/schema-form#@schema-engine/registry@0.10.0'
+```
+
+A fix reaches an app when it runs `shadcn add` again for a newer release: shadcn asks before it overwrites a file you edited, and a `^` range in the item moves the packages.
+
 Every form element is also available as an individual item (for example `schema-engine-form-input-radix`). Default visual recipes are a separate aggregate: `schema-engine-form-recipes`, `schema-engine-form-recipes-radix`, or `schema-engine-form-recipes-aria`. Installed Schema Engine source lives under `components/schema-engine/forms`; Schema Engine-owned primitives install under `components/ui/schema-engine/components`.
 
 Shells and blocks are consumer-owned registry source and are selected through explicitly registered `view.$type` recipes.
