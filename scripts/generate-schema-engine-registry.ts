@@ -93,7 +93,13 @@ const PRIMITIVES: Record<PrimitiveName, PrimitiveSpec> = {
 		title: 'Schema Engine field',
 		description: 'Label, description, and error chrome for Schema Engine fields.',
 		registryDependencies: ['label'],
-		dependencies: ['@schema-engine/forms', '@schema-engine/forms-react', '@schema-engine/layout'],
+		dependencies: [
+			'@schema-engine/forms',
+			'@schema-engine/forms-react',
+			'@schema-engine/layout',
+			'@schema-engine/actions',
+			'@schema-engine/registry',
+		],
 	},
 	combobox: {
 		title: 'Schema Engine combobox',
@@ -233,6 +239,8 @@ const FORM_RUNTIME_DEPENDENCIES = [
 	'@schema-engine/forms-react',
 	'@schema-engine/forms',
 	'@schema-engine/layout',
+	'@schema-engine/actions',
+	'@schema-engine/registry',
 	'zod',
 ];
 
@@ -988,8 +996,52 @@ ${stylesheets.map((file) => `@import './${file}';`).join('\n')}
 `;
 }
 
+/** The workspace packages an item installs, the peers of `@schema-engine/forms` included; they release together, so one version pins them all. */
+const RELEASE_PACKAGES = [
+	'@schema-engine/forms',
+	'@schema-engine/forms-react',
+	'@schema-engine/layout',
+	'@schema-engine/actions',
+	'@schema-engine/registry',
+];
+
+/** The version of the release this checkout holds; the packages share it (the `fixed` group of `.changeset/config.json`). */
+const RELEASE_VERSION = (
+	JSON.parse(readFileSync(join(root, 'packages/forms/package.json'), 'utf8')) as { version: string }
+).version;
+
+/**
+ * The git ref of the release: the tag `changeset publish` creates for the registry package.
+ *
+ * @remarks
+ * The shadcn CLI resolves a `#ref` on each address in `registryDependencies`, so an item installed at this ref brings
+ * its siblings from the same tag. On `next` the ref names the last release until the Version Packages pull request
+ * regenerates it; `main` always holds the version it publishes.
+ */
+const RELEASE_REF = `@schema-engine/registry@${RELEASE_VERSION}`;
+
+/**
+ * Pins an item to the release: its same-repo dependencies at the release ref and its workspace packages at the release
+ * version, so an install brings files and packages of one release.
+ *
+ * @remarks
+ * shadcn installs a dependency written with a version range even when the app has the package, and skips one written
+ * without a range, so the range is what upgrades an app on an older package.
+ */
+function pinToRelease<T extends { registryDependencies: string[]; dependencies: string[] }>(item: T): T {
+	return {
+		...item,
+		registryDependencies: item.registryDependencies.map((dep) =>
+			dep.startsWith(`${GITHUB}/`) ? `${dep}#${RELEASE_REF}` : dep,
+		),
+		dependencies: item.dependencies.map((dep) =>
+			RELEASE_PACKAGES.includes(dep) ? `${dep}@^${RELEASE_VERSION}` : dep,
+		),
+	};
+}
+
 function toRegistryItem(item: CatalogItem) {
-	const { registration: _registration, ...rest } = item;
+	const { registration: _registration, ...rest } = pinToRelease(item);
 	return rest;
 }
 

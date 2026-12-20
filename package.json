@@ -46,7 +46,7 @@
 		"canary:check": "node scripts/check-canary-plan.ts",
 		"canary:version": "changeset version --snapshot canary",
 		"changeset": "changeset",
-		"version-packages": "changeset version && pnpm install --lockfile-only",
+		"version-packages": "changeset version && pnpm install --lockfile-only && pnpm registry:generate",
 		"release": "changeset publish",
 		"check:dist-types": "node scripts/check-dist-types.ts",
 		"check:dist-exports": "node scripts/check-dist-exports.ts",

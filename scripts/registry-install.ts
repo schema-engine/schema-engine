@@ -117,6 +117,10 @@ export function addTargets(options: Options): string[] {
 /**
  * Rewrites the registry dependencies of a built item from the real address to the built files, so that the install
  * of the checkout never reads the GitHub copy.
+ *
+ * @remarks
+ * The release ref of an address (`#@schema-engine/registry@<version>`) is dropped: the built file is the working tree,
+ * whatever release the ref names.
  */
 export function pointDependenciesAtFiles<T extends { registryDependencies?: string[] }>(
 	item: T,
@@ -126,7 +130,7 @@ export function pointDependenciesAtFiles<T extends { registryDependencies?: stri
 		...item,
 		registryDependencies: item.registryDependencies?.map((dependency) =>
 			dependency.startsWith(`${ADDRESS}/`)
-				? join(registryDir, `${dependency.slice(ADDRESS.length + 1)}.json`)
+				? join(registryDir, `${dependency.slice(ADDRESS.length + 1).split('#')[0]}.json`)
 				: dependency,
 		),
 	};
@@ -207,7 +211,7 @@ const NOT_INPUT_STEMS = ['submission-alert', 'submit-button', 'fieldset', 'array
 export function inputTypes(catalog: { items: { name: string; registryDependencies?: string[] }[] }): string[] {
 	const aggregate = catalog.items.find((item) => item.name === 'schema-form');
 	const stems = (aggregate?.registryDependencies ?? [])
-		.map((dependency) => /\/schema-engine-form-([a-z-]+)$/u.exec(dependency)?.[1])
+		.map((dependency) => /\/schema-engine-form-([a-z-]+)(?:#.*)?$/u.exec(dependency)?.[1])
 		.filter((stem): stem is string => stem !== undefined && !stem.endsWith('-primitive') && stem !== 'utils');
 	return stems.filter((stem) => !NOT_INPUT_STEMS.includes(stem));
 }

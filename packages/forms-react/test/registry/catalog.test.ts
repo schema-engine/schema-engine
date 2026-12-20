@@ -268,3 +268,49 @@ describe('schema-engine GitHub registry catalog', () => {
 		expect(trackedDependenciesOf(['react', './form-input', 'date-fns-tz'])).toEqual([]);
 	});
 });
+
+describe('the generated registry.json is one release', () => {
+	const repo = path.resolve(import.meta.dirname, '../../../..');
+	type Item = { name: string; registryDependencies: string[]; dependencies: string[] };
+	const items = (JSON.parse(readFileSync(path.join(repo, 'registry.json'), 'utf8')) as { items: Item[] }).items;
+	const version = (
+		JSON.parse(readFileSync(path.join(repo, 'packages/forms/package.json'), 'utf8')) as { version: string }
+	).version;
+	const formsManifest = JSON.parse(readFileSync(path.join(repo, 'packages/forms/package.json'), 'utf8')) as {
+		peerDependencies: Record<string, string>;
+	};
+	const formsPeers = Object.keys(formsManifest.peerDependencies).filter((name) => name.startsWith('@schema-engine/'));
+	const workspacePackages = [
+		'@schema-engine/forms',
+		'@schema-engine/forms-react',
+		'@schema-engine/layout',
+		...formsPeers,
+	];
+
+	test('every address of this repository carries the tag of the version the packages are at', () => {
+		const sameRepo = items.flatMap((item) =>
+			item.registryDependencies.filter((dep) => dep.startsWith(`${github}/`)),
+		);
+		expect(sameRepo.length).toBeGreaterThan(0);
+		expect(sameRepo.filter((dep) => !dep.endsWith(`#@schema-engine/registry@${version}`))).toEqual([]);
+	});
+
+	test('every item that needs a workspace package asks for the version of the release', () => {
+		const declared = items.flatMap((item) => item.dependencies.filter((dep) => dep.startsWith('@schema-engine/')));
+		expect(declared.length).toBeGreaterThan(0);
+		expect(declared.filter((dep) => !workspacePackages.some((name) => dep === `${name}@^${version}`))).toEqual([]);
+	});
+
+	test('every item that installs the forms package also pins the workspace peers it declares', () => {
+		const withForms = items.filter((item) =>
+			item.dependencies.some((dep) => dep.startsWith('@schema-engine/forms@')),
+		);
+		expect(withForms.length).toBeGreaterThan(0);
+		expect(formsPeers).not.toEqual([]);
+		for (const item of withForms) {
+			for (const peer of formsPeers) {
+				expect(item.dependencies, item.name).toContain(`${peer}@^${version}`);
+			}
+		}
+	});
+});

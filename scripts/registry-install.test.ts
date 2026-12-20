@@ -97,6 +97,19 @@ describe('pointDependenciesAtFiles', () => {
 		});
 	});
 
+	test('drops the release ref of an address, since the built file is the working tree', () => {
+		const item = {
+			name: 'x',
+			registryDependencies: [
+				'schema-engine/schema-engine/schema-engine-form-input#@schema-engine/registry@0.10.0',
+			],
+		};
+
+		expect(pointDependenciesAtFiles(item, '/work/registry').registryDependencies).toEqual([
+			'/work/registry/schema-engine-form-input.json',
+		]);
+	});
+
 	test('leaves an item with no dependencies without any', () => {
 		const item: { name: string; registryDependencies?: string[] } = { name: 'x' };
 
