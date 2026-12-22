@@ -8,7 +8,8 @@ normalized form snapshots. With raw shapes, `false` is an answer to `required` e
 normalization records an element's `falseIsUnanswered`: pass normalized steps to get it.
 
 - `validateFormValues({ steps, values, registry, debounceScope, names?, exactNames? })` returns issues
-  and failures by dotted path. Pass a debounce scope owned by the form. Omit `names` to validate
+  and failures by dotted path. Pass a debounce scope owned by the form. Each call starts with no cached
+  answer of an async rule. Omit `names` to validate
   every named field that takes part, or pass paths to include them and their descendants. With
   `exactNames`, only matching paths are validated. An empty list validates nothing. Each issue includes
   the rule's type, severity and any authored id and message. A failure is a `FormValidationFailure`

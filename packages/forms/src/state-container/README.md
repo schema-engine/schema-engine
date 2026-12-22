@@ -49,7 +49,8 @@ Defaults are cloned (the `defaults` option and `reset(values)`): defaults and li
 The snapshot shows this as flat maps by exact path: `errors`, `warnings`, `touched`, `dirty` and `validating`,
 with `values`, `rowIds`, `isValid` and, while a field with a bound default has been taken over, `owned` (the paths
 of those fields). That is all of it: the defaults are what `reset` restores, and a rule that could not run is logged
-or rejected, never kept in the snapshot.
+or rejected, never kept in the snapshot. A reset also drops the answers the async rules were given, which belong to the
+container.
 
 - **Errors are never inherited.** `errors['contacts']` is the array's own error and `errors['contacts.0.email']`
   the row's; both can be present. The error of a field is the entry for exactly its path.
