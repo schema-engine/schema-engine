@@ -181,6 +181,12 @@ describe('readTypeErrors', () => {
 		expect(readTypeErrors(2, labelError, 'aria')).toEqual({ ...clean, knownTypeErrors: 1 });
 	});
 
+	test('excuses one error for each entry', () => {
+		const output = `${labelError}\n${labelError.replace('(1,1)', '(9,7)')}`;
+
+		expect(readTypeErrors(2, output, 'aria')).toEqual({ ...clean, typeErrors: 1, knownTypeErrors: 1 });
+	});
+
 	test('counts every other error, not the lines that continue one', () => {
 		const output = [
 			labelError,

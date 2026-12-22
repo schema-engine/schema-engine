@@ -175,7 +175,7 @@ export interface KnownTypeError {
  * The type errors of shadcn's own files that do not fail a run.
  *
  * @remarks
- * An error of a file the registry installs is never allowed, whatever this list holds. An entry whose error no longer
+ * An entry allows one error, so a second one like it fails the run. An error of a file the registry installs is never allowed, whatever this list holds. An entry whose error no longer
  * occurs fails the run, so it is removed once shadcn has fixed it.
  */
 export const KNOWN_TYPE_ERRORS: readonly KnownTypeError[] = [
@@ -224,6 +224,7 @@ export function readTypeErrors(
 				candidate.file === file &&
 				candidate.code === code &&
 				candidate.message === message &&
+				!occurred.has(candidate) &&
 				!REGISTRY_FOLDERS.some((folder) => candidate.file.startsWith(folder)),
 		);
 		if (entry) {
