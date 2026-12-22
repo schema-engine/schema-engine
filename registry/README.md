@@ -39,6 +39,8 @@ To stay on one release, pin the aggregate to the tag of that release (`@schema-e
 pnpm dlx shadcn@latest add 'schema-engine/schema-engine/schema-form#@schema-engine/registry@<version>'
 ```
 
+A version is offered only while its registry passes the install check: the pull request that releases it, `next` into `main`, installs all three bases into fresh shadcn apps and is not merged while one of them fails (see [Contributing](../CONTRIBUTING.md#the-registry-install-check)).
+
 The tag is created by the publish job after the merge to `main`. If that job fails, the tag is missing and an install fails with `Could not resolve GitHub ref` until the publish is rerun.
 
 A fix reaches an app when it runs `shadcn add` again for a newer release: shadcn asks before it overwrites a file you edited, and a `^` range in the item moves the packages.

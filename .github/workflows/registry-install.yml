@@ -5,6 +5,8 @@ name: Registry install
 #
 # - A pull request that touches the registry or the packages it consumes installs the checkout: the registry is built from
 #   the working tree and the workspace packages are packed.
+# - A version is offered only while its check passes: every pull request into `main`, whatever it touches, runs the three
+#   bases through registry-install-release.yml, which calls this file.
 # - The weekly run installs what a user installs: the real address (the registry on `main`) and the packages on npm.
 #   shadcn changes without this repository, so this run is what notices it. GitHub starts a schedule, and lists
 #   `workflow_dispatch`, only from the default branch (`main`). A red scheduled run notifies only whoever last edited
@@ -16,6 +18,8 @@ name: Registry install
 #   shadcn changed.
 on:
     pull_request:
+        # registry-install-release.yml runs every pull request into `main`.
+        branches-ignore: [main]
         paths:
             - 'registry/**'
             - 'registry.json'
@@ -38,6 +42,7 @@ on:
             - '!packages/**/test/**'
             - '!packages/**/*.test.*'
             - '!packages/**/*.stories.*'
+    workflow_call:
     schedule:
         - cron: '23 5 * * 1'
     workflow_dispatch:
