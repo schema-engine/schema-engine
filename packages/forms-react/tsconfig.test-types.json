@@ -12,6 +12,12 @@
 		"test/registry/aria-choice-values.browser.test.tsx",
 		"test/registry/aria-field-description.browser.test.tsx",
 		"test/registry/aria-popovers.browser.test.tsx",
-		"test/registry/aria-read-only.browser.test.tsx"
+		"test/registry/aria-read-only.browser.test.tsx",
+		"test/registry/radix-checkbox-group.browser.test.tsx",
+		"test/registry/radix-combobox.browser.test.tsx",
+		"test/registry/radix-field-description.browser.test.tsx",
+		"test/registry/radix-multiple-select.browser.test.tsx",
+		"test/registry/radix-popovers.browser.test.tsx",
+		"test/registry/radix-slider.browser.test.tsx"
 	]
 }

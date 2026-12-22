@@ -300,8 +300,11 @@ async function checkName(
 		const label = String(behaviour.element.label);
 		const role = controlRoleOf(behaviour, adaptation);
 		await expect.poll(() => document.body.textContent, { message: 'the form shows the label' }).toContain(label);
+		/* A control may show only once its library has measured it, as a Base UI slider's thumb does. */
+		await expect
+			.poll(() => queryAllByRole(document.body, role), { message: `the form has a ${role}` })
+			.not.toEqual([]);
 		const controls = queryAllByRole(document.body, role);
-		expect(controls, `the form has a ${role}`).not.toEqual([]);
 		const named = queryAllByRole(document.body, role, { name: (name) => name.includes(label) });
 		expect(
 			controls.filter((control) => !named.includes(control)),

@@ -20,8 +20,8 @@
 			],
 			"@/components/schema-engine/forms/registrations": ["./src/lib/installed-components/registrations.ts"],
 			"@/components/schema-engine/forms/*": ["../../registry/shared/forms/*"],
-			"@/components/ui/*": ["../../packages/forms-react/.storybook/ui/*", "../../registry/ui-stubs/*"],
-			"@/lib/utils": ["../../registry/ui-stubs/lib/utils.ts"]
+			"@/components/ui/*": ["../../packages/forms-react/.storybook/ui/*"],
+			"@/lib/utils": ["../../packages/forms-react/.storybook/lib/utils.ts"]
 		},
 		"resolveJsonModule": true,
 		"skipLibCheck": true,

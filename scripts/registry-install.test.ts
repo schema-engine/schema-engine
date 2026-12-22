@@ -3,13 +3,13 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import {
 	BASES,
+	KNOWN_TYPE_ERRORS,
 	SHADCN_VERSION,
 	SMOKE_PACKAGES,
 	addTargets,
 	appDir,
 	catalogVersion,
 	PLAYWRIGHT_VERSION,
-	countTypeErrors,
 	dirProblem,
 	inputTypes,
 	itemsOf,
@@ -18,11 +18,14 @@ import {
 	parseArgs,
 	passed,
 	pointDependenciesAtFiles,
+	readTypeErrors,
 	readVitestCounts,
 	smokeOutcome,
 	summarize,
 	typesInSource,
+	type KnownTypeError,
 	type Options,
+	type TypeReport,
 } from './registry-install.ts';
 
 const root = join(import.meta.dirname, '..');
@@ -157,16 +160,6 @@ describe('overridesYaml', () => {
 });
 
 describe('reading the output of a tool', () => {
-	test('counts the errors of tsc and not the lines that continue one', () => {
-		const output = [
-			"src/a.tsx(1,1): error TS2322: Type 'x' is not assignable.",
-			"  Type 'y' is not assignable to type 'z'.",
-			"src/b.tsx(2,2): error TS7006: Parameter 'p' implicitly has an 'any' type.",
-		].join('\n');
-		expect(countTypeErrors(output)).toBe(2);
-		expect(countTypeErrors('')).toBe(0);
-	});
-
 	test('reads the counts of a Vitest run, and nothing from a run whose test file did not load', () => {
 		expect(readVitestCounts(' Test Files  1 failed (1)\n      Tests  4 failed | 15 passed (19)\n')).toEqual({
 			passed: 15,
@@ -178,12 +171,67 @@ describe('reading the output of a tool', () => {
 	});
 });
 
-describe('the verdict of a run', () => {
-	const run = { base: BASES[1]!, source: 'checkout' as const, typeErrors: 0, smokeFailed: 0, smokePassed: 19 };
+const clean: TypeReport = { typeErrors: 0, knownTypeErrors: 0, staleTypeErrors: [] };
 
-	test('passes only with no type error and no failed case', () => {
+const labelError = "src/components/ui/label.tsx(1,1): error TS6133: 'React' is declared but its value is never read.";
+const label = KNOWN_TYPE_ERRORS.find((entry) => entry.file === 'src/components/ui/label.tsx')!;
+
+describe('readTypeErrors', () => {
+	test('excuses a known error of a file shadcn installs, and no other', () => {
+		expect(readTypeErrors(2, labelError, 'aria')).toEqual({ ...clean, knownTypeErrors: 1 });
+	});
+
+	test('excuses one error for each entry', () => {
+		const output = `${labelError}\n${labelError.replace('(1,1)', '(9,7)')}`;
+
+		expect(readTypeErrors(2, output, 'aria')).toEqual({ ...clean, typeErrors: 1, knownTypeErrors: 1 });
+	});
+
+	test('counts every other error, not the lines that continue one', () => {
+		const output = [
+			labelError,
+			"src/components/schema-engine/forms/a.tsx(1,1): error TS2322: Type 'x' is not assignable.",
+			"  Type 'y' is not assignable to type 'z'.",
+			"src/components/ui/label.tsx(2,2): error TS2322: Type 'x' is not assignable.",
+			"src/components/ui/label.tsx(1,1): error TS6133: 'cn' is declared but its value is never read.",
+			"error TS5058: The specified path does not exist: 'x'.",
+		].join('\n');
+
+		expect(readTypeErrors(2, output, 'aria')).toEqual({ ...clean, typeErrors: 4, knownTypeErrors: 1 });
+	});
+
+	test('allows an error only for the base it is listed for', () => {
+		expect(readTypeErrors(2, labelError, 'radix')).toEqual({ ...clean, typeErrors: 1 });
+	});
+
+	test('never excuses a file the registry installs, even when the list names it', () => {
+		const entry: KnownTypeError = { ...label, file: 'src/components/ui/schema-engine/components/field.tsx' };
+		const output = `${entry.file}(1,1): error ${entry.code}: ${entry.message}`;
+
+		expect(readTypeErrors(2, output, 'aria', [entry])).toEqual({
+			typeErrors: 1,
+			knownTypeErrors: 0,
+			staleTypeErrors: [entry],
+		});
+	});
+
+	test('reports an allowed error that no longer occurs', () => {
+		expect(readTypeErrors(0, '', 'aria')).toEqual({ ...clean, staleTypeErrors: [label] });
+	});
+
+	test('counts a failed run that prints no error line', () => {
+		expect(readTypeErrors(1, 'spawn failed', 'radix')).toEqual({ ...clean, typeErrors: 1 });
+	});
+});
+
+describe('the verdict of a run', () => {
+	const run = { base: BASES[1]!, source: 'checkout' as const, ...clean, smokeFailed: 0, smokePassed: 19 };
+
+	test('passes only with no type error, no stale entry and no failed case', () => {
 		expect(passed(run)).toBe(true);
+		expect(passed({ ...run, knownTypeErrors: 1 })).toBe(true);
 		expect(passed({ ...run, typeErrors: 1 })).toBe(false);
+		expect(passed({ ...run, staleTypeErrors: [label] })).toBe(false);
 		expect(passed({ ...run, smokeFailed: 1 })).toBe(false);
 		expect(passed({ ...run, smokeFailed: 'did not run' })).toBe(false);
 	});
@@ -192,6 +240,12 @@ describe('the verdict of a run', () => {
 		expect(summarize(run)).toBe('[pass] radix (checkout): 0 type errors, smoke 19 passed, 0 failed');
 		expect(summarize({ ...run, typeErrors: 27, smokeFailed: 'did not run' })).toBe(
 			'[fail] radix (checkout): 27 type errors, smoke did not run (the test file failed to load)',
+		);
+		expect(summarize({ ...run, knownTypeErrors: 1 })).toBe(
+			'[pass] radix (checkout): 0 type errors (plus 1 known of shadcn), smoke 19 passed, 0 failed',
+		);
+		expect(summarize({ ...run, staleTypeErrors: [label] })).toBe(
+			'[fail] radix (checkout): 0 type errors, smoke 19 passed, 0 failed; src/components/ui/label.tsx no longer has TS6133, remove its KNOWN_TYPE_ERRORS entry',
 		);
 	});
 });
@@ -226,8 +280,8 @@ describe('smokeOutcome', () => {
 		const outcome = smokeOutcome(1, `${allPassed} Errors  1 error\n`);
 
 		expect(outcome).toEqual({ smokeFailed: 'unhandled errors', smokePassed: 19 });
-		expect(passed({ base: BASES[1]!, source: 'checkout', typeErrors: 0, ...outcome })).toBe(false);
-		expect(summarize({ base: BASES[1]!, source: 'checkout', typeErrors: 0, ...outcome })).toBe(
+		expect(passed({ base: BASES[1]!, source: 'checkout', ...clean, ...outcome })).toBe(false);
+		expect(summarize({ base: BASES[1]!, source: 'checkout', ...clean, ...outcome })).toBe(
 			'[fail] radix (checkout): 0 type errors, smoke 19 passed, but Vitest reported errors outside the cases',
 		);
 	});

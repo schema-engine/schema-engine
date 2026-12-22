@@ -20,20 +20,6 @@ import type { ComboboxFieldProps } from '@/components/schema-engine/forms/inputs
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { type Lock, lockable, LockProvider } from '../helpers/lockable';
 
-/**
- * The Radix port ships the shared combobox with its own primitive, over the app's shadcn `command`, which wraps cmdk.
- *
- * @remarks The config alias resolves the primitive to the Base UI port, whose export names the Radix one shares, and `@/components/ui/command` to a stub that does not filter, so a browser-mode `vi.mock` stands in for both, the second with shadcn's Radix `command`.
- */
-vi.mock(
-	'@/components/ui/schema-engine/components/combobox',
-	async () => await import('../../../../registry/radix/primitives/combobox'),
-);
-vi.mock('@/components/ui/command', () => import('../../../../registry/radix/ui-stubs/command'));
-
-/** The popup needs Radix's own positioning, so shadcn's Radix `popover` stands in for the Base UI shaped stub. */
-vi.mock('@/components/ui/popover', () => import('../../../../registry/radix/ui-stubs/popover'));
-
 const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 const stars = [

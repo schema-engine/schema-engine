@@ -15,7 +15,9 @@ function StarRating(props: { value: number; max: number; onChange: (value: numbe
 			aria-pressed={props.value === index + 1}
 			aria-label={`${index + 1} stars`}
 			onClick={() => props.onChange(index + 1)}
-		/>
+		>
+			{index + 1}
+		</button>
 	));
 }
 

@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { describe, expect, test, vi } from 'vitest';
 import { createFormEngine, defineInput } from '@schema-engine/forms';
 import { ArrayElementContract } from '@schema-engine/forms/default-elements';
@@ -56,6 +56,17 @@ function ControlledRange({ required = true }: { required?: boolean }) {
 }
 
 describe('React Aria popups', () => {
+	test('the phone popup fits a page narrower than it', async () => {
+		await page.viewport(300, 700);
+		render(<PhoneInput defaultCountry="DE" />);
+
+		screen.getByRole('button', { name: 'Phone number country: Germany' }).click();
+		const dialog = await screen.findByRole('dialog');
+
+		expect(dialog.offsetWidth).toBeGreaterThan(0);
+		expect(dialog.offsetWidth).toBeLessThanOrEqual(276);
+	});
+
 	test('the date picker opens a calendar named by its trigger and sets the picked day', async () => {
 		render(<ControlledDate />);
 

@@ -12,9 +12,6 @@ import { FormRenderer } from '@/components/internals/form-renderer';
 import { type Lock, lockable, LockProvider } from '../helpers/lockable';
 import { stalledBreeds } from '../helpers/stalled-breeds';
 
-/** A select's list is a portal, so the real Base UI select the Storybook project uses stands in for the stub. */
-vi.mock('@/components/ui/select', () => import('../../.storybook/ui/select'));
-
 const engine = createFormEngine({ elements: [SelectElementRegistration, SubmitButtonElementRegistration] });
 
 const options = [

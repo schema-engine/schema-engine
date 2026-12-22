@@ -45,7 +45,7 @@ const SHADCN_FILES: ReadonlyArray<readonly [source: string, target: string]> = [
 	['packages/forms-react/.storybook/ui/textarea.tsx', 'components/ui/textarea.tsx'],
 	['packages/forms-react/.storybook/ui/select.tsx', 'components/ui/select.tsx'],
 	['packages/forms-react/.storybook/ui/switch.tsx', 'components/ui/switch.tsx'],
-	['registry/ui-stubs/lib/utils.ts', 'lib/utils.ts'],
+	['packages/forms-react/.storybook/lib/utils.ts', 'lib/utils.ts'],
 ];
 
 type RegistryFile = { path: string; target?: string };
@@ -70,7 +70,7 @@ function resolveTarget(target: string): string {
  *
  * Deviations from a real install:
  * - the shadcn `input`, `label`, `button`, `textarea`, `select` and `switch` come from `packages/forms-react/.storybook/ui`, and
- *   `lib/utils.ts` from `registry/ui-stubs`, not from the shadcn registry;
+ *   `lib/utils.ts` from `packages/forms-react/.storybook/lib`, not from the shadcn registry;
  * - only the `input`, `number`, `textarea`, `select`, `switch` and `submit` fields and the `card` recipe are copied, not the whole
  *   `schema-form` aggregate and `schema-engine-form-recipes` items, so there is no generated `registrations.ts`
  *   barrel (the docs' own `installed-components` module plays that role for the copied fields);

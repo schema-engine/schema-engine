@@ -16,8 +16,7 @@
 		"**/.turbo",
 		"**/storybook-static",
 		"**/public/mockServiceWorker.js",
-		"registry/ui-stubs/**",
-		"registry/*/ui-stubs/**",
+		"registry/*/ui/**",
 		"packages/forms-react/.storybook/ui/**"
 	],
 	"rules": {

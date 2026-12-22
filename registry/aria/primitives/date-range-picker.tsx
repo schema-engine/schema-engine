@@ -220,7 +220,7 @@ function DateRangePicker({
 					<ChevronDownIcon className="ml-auto size-4 opacity-60" />
 				)}
 			</Button>
-			<Popover className="w-auto p-0" placement="bottom start">
+			<Popover className="w-auto overflow-y-auto p-0" placement="bottom start">
 				<div className="flex flex-col gap-3 p-3">
 					<div className="flex flex-wrap items-center gap-2">
 						<DateInput

@@ -1,0 +1,9 @@
+/*
+ * The stylesheet of the browser tests: the Tailwind build an app has around the shadcn components, with the classes of
+ * every port, in the layer order registry/README.md gives an app. Without it the real components have no size, so a
+ * checkbox or a switch cannot be pressed.
+ */
+@layer theme, base, schema-engine, components, utilities;
+@import '../../src/styles/global.css';
+@source '../../../../registry/aria';
+@source '../../../../registry/radix';
