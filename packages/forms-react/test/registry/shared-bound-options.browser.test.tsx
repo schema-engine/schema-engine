@@ -1,5 +1,6 @@
 import { act, render, screen, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
+import { useEffect } from 'react';
 import { userEvent } from 'vitest/browser';
 import { describe, expect, test, vi } from 'vitest';
 import * as z from 'zod/mini';
@@ -12,6 +13,7 @@ import { InputElementRegistration } from '@/components/schema-engine/forms/input
 import { RadioElementRegistration } from '@/components/schema-engine/forms/inputs/form-radio.registration';
 import { SelectElementRegistration } from '@/components/schema-engine/forms/inputs/form-select.registration';
 import { FormRenderer } from '@/components/internals/form-renderer';
+import { useFormContext } from '@/hooks';
 import { FormSelect } from '@/components/schema-engine/forms/inputs/form-select';
 import type { SelectFieldProps } from '@/components/schema-engine/forms/inputs/form-select.types';
 import { FormCombobox } from '@/components/schema-engine/forms/inputs/form-combobox';
@@ -502,5 +504,61 @@ test.each([
 		await typeAnimal('dog');
 		await listSettles();
 		expect(breed).toEqual(picked);
+	},
+);
+
+/** Changes the animal from code: an open list covers the page, so a user cannot. */
+function AnimalFromCode() {
+	const { setValue } = useFormContext();
+	useEffect(() => {
+		const change = () => setValue('animal', 'cat');
+		window.addEventListener('test:cat', change);
+		return () => window.removeEventListener('test:cat', change);
+	}, [setValue]);
+	return null;
+}
+
+test.each([
+	['select', undefined, 'lab', 'siamese'],
+	['select', undefined, undefined, 'siamese'],
+	['select', true, ['lab'], ['siamese']],
+	['combobox', undefined, 'lab', 'siamese'],
+	['combobox', true, ['lab'], ['siamese']],
+] as const)(
+	'a list that changes while the registry %s (several: %s) shows it, holding %s, stays open and takes a pick',
+	async ($type, multiple, initial, picked) => {
+		let breed: unknown = initial;
+		render(
+			<FormRenderer
+				engine={engine}
+				config={boundForm($type, 'breeds-of', multiple)}
+				defaultValues={{ animal: 'dog', breed: initial }}
+				onChange={(data) => {
+					breed = data.breed;
+				}}
+				onSubmit={vi.fn()}
+			>
+				<AnimalFromCode />
+			</FormRenderer>,
+		);
+		const trigger = screen.getByRole('combobox', { name: 'Breed' });
+		await userEvent.click(trigger);
+		await screen.findByRole('option', { name: 'Labrador' });
+		if ($type === 'select') {
+			await expect.poll(() => screen.getByRole('listbox').contains(document.activeElement)).toBe(true);
+			await listSettles();
+		}
+		await userEvent.keyboard('{ArrowDown}');
+
+		act(() => void window.dispatchEvent(new Event('test:cat')));
+		const siamese = await screen.findByRole('option', { name: 'Siamese' });
+		await listSettles();
+
+		expect(trigger).toHaveAttribute('aria-expanded', 'true');
+		expect(document.activeElement).not.toBe(document.body);
+		expect(breed).toEqual(initial);
+
+		await userEvent.click(siamese);
+		await expect.poll(() => breed).toEqual(picked);
 	},
 );
