@@ -161,6 +161,23 @@
       ]
     },
     {
+      "name": "schema-engine-form-slider-primitive",
+      "type": "registry:ui",
+      "title": "Schema Engine slider",
+      "description": "Base UI slider primitive whose thumb takes what describes it, used by FormSlider.",
+      "registryDependencies": [],
+      "dependencies": [
+        "@base-ui/react"
+      ],
+      "files": [
+        {
+          "path": "registry/base-ui/primitives/slider.tsx",
+          "type": "registry:ui",
+          "target": "@ui/schema-engine/components/slider.tsx"
+        }
+      ]
+    },
+    {
       "name": "schema-engine-form-date-picker-primitive",
       "type": "registry:ui",
       "title": "Schema Engine date picker",
@@ -808,10 +825,10 @@
       "title": "Slider",
       "description": "Schema Engine slider form element.",
       "registryDependencies": [
+        "schema-engine/schema-engine/schema-engine-form-slider-primitive#@schema-engine/registry@0.10.0",
         "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "@base-ui/react",
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
@@ -958,6 +975,7 @@
         "schema-engine/schema-engine/schema-engine-form-dropzone-primitive#@schema-engine/registry@0.10.0",
         "schema-engine/schema-engine/schema-engine-form-masked-input-primitive#@schema-engine/registry@0.10.0",
         "schema-engine/schema-engine/schema-engine-form-number-field-primitive#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-slider-primitive#@schema-engine/registry@0.10.0",
         "schema-engine/schema-engine/schema-engine-form-date-picker-primitive#@schema-engine/registry@0.10.0",
         "schema-engine/schema-engine/schema-engine-form-multiple-select-primitive#@schema-engine/registry@0.10.0",
         "schema-engine/schema-engine/schema-engine-form-submission-alert#@schema-engine/registry@0.10.0",
@@ -1354,6 +1372,23 @@
           "path": "registry/radix/primitives/number-field.tsx",
           "type": "registry:ui",
           "target": "@ui/schema-engine/components/number-field.tsx"
+        }
+      ]
+    },
+    {
+      "name": "schema-engine-form-slider-primitive-radix",
+      "type": "registry:ui",
+      "title": "Schema Engine slider",
+      "description": "Radix slider primitive whose thumb takes what describes it, used by FormSlider.",
+      "registryDependencies": [],
+      "dependencies": [
+        "radix-ui"
+      ],
+      "files": [
+        {
+          "path": "registry/radix/primitives/slider.tsx",
+          "type": "registry:ui",
+          "target": "@ui/schema-engine/components/slider.tsx"
         }
       ]
     },
@@ -2005,10 +2040,10 @@
       "title": "Slider",
       "description": "Schema Engine slider form element.",
       "registryDependencies": [
+        "schema-engine/schema-engine/schema-engine-form-slider-primitive-radix#@schema-engine/registry@0.10.0",
         "schema-engine/schema-engine/schema-engine-form-field-primitive-radix#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
-        "radix-ui",
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
@@ -2018,7 +2053,7 @@
       ],
       "files": [
         {
-          "path": "registry/radix/overlays/forms/inputs/form-slider.tsx",
+          "path": "registry/shared/forms/inputs/form-slider.tsx",
           "type": "registry:component",
           "target": "@components/schema-engine/forms/inputs/form-slider.tsx"
         },
@@ -2155,6 +2190,7 @@
         "schema-engine/schema-engine/schema-engine-form-dropzone-primitive-radix#@schema-engine/registry@0.10.0",
         "schema-engine/schema-engine/schema-engine-form-masked-input-primitive-radix#@schema-engine/registry@0.10.0",
         "schema-engine/schema-engine/schema-engine-form-number-field-primitive-radix#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-slider-primitive-radix#@schema-engine/registry@0.10.0",
         "schema-engine/schema-engine/schema-engine-form-date-picker-primitive-radix#@schema-engine/registry@0.10.0",
         "schema-engine/schema-engine/schema-engine-form-multiple-select-primitive-radix#@schema-engine/registry@0.10.0",
         "schema-engine/schema-engine/schema-engine-form-submission-alert-radix#@schema-engine/registry@0.10.0",

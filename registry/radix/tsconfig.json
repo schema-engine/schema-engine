@@ -18,7 +18,6 @@
 		}
 	},
 	"include": [
-		"./overlays/**/*.tsx",
 		"./type-tests/**/*.tsx",
 		"./primitives/**/*.tsx",
 		"../shared/forms/**/*.ts",
@@ -27,7 +26,6 @@
 		"../shared/primitives/**/*.tsx"
 	],
 	"exclude": [
-		"../shared/forms/inputs/form-slider.tsx",
 		"../shared/forms/registrations.ts",
 		"../shared/forms/**/index.ts",
 		"../shared/forms/**/*.registration.ts",

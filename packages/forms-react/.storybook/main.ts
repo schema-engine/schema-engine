@@ -57,6 +57,10 @@ const config: StorybookConfig = {
 						replacement: resolve(__dirname, '../../../registry/base-ui/primitives/multiple-select.tsx'),
 					},
 					{
+						find: '@/components/ui/schema-engine/components/slider',
+						replacement: resolve(__dirname, '../../../registry/base-ui/primitives/slider.tsx'),
+					},
+					{
 						find: '@/components/ui/schema-engine/components',
 						replacement: resolve(__dirname, '../../../registry/shared/primitives'),
 					},
