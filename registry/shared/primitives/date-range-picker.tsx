@@ -92,6 +92,15 @@ function useCompactLayout(): boolean {
 }
 
 /**
+ * The popup of the range picker: as wide as its content, within the room the page has.
+ *
+ * @remarks
+ * The rows of inputs and presets wrap, but only inside a width: unbounded, the popup takes them on one line and runs
+ * past a narrow page. Base UI and Radix each say the room left in a variable of their own.
+ */
+const POPUP_CLASSES = 'w-auto max-w-[var(--available-width,var(--radix-popover-content-available-width))] p-0';
+
+/**
  * Range picker whose popover edits a draft before committing it.
  *
  * @remarks
@@ -195,7 +204,7 @@ function DateRangePicker({
 					<ChevronDownIcon className="ml-auto size-4 opacity-60" />
 				)}
 			</PopoverButton>
-			<PopoverContent aria-labelledby={triggerId} className="w-auto p-0" align="start">
+			<PopoverContent aria-labelledby={triggerId} className={POPUP_CLASSES} align="start">
 				<div className="flex flex-col gap-3 p-3">
 					<div className="flex flex-wrap items-center gap-2">
 						<DateInput
