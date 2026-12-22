@@ -1,43 +1,56 @@
 'use client';
 
 import { Slider as SliderPrimitive } from 'radix-ui';
-import { useCallback, useEffect, useRef, useState, type ComponentProps, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useRef, type ComponentProps, type Ref, type RefObject } from 'react';
 import { cn } from '@/lib/utils';
 
 /**
- * Focuses the thumb once it has been placed, and hands it to `ref` too.
+ * The element of the thumb, which gives the focus to `target` when `wantsFocus` was said before the thumb was shown.
  *
  * @remarks
- * A Radix slider takes `autoFocus` only on a root that cannot take focus. It waits for the first frame, because the
- * thumb is hidden until Radix has placed it, after the effects of the mount.
+ * A Radix slider takes `autoFocus` only on a root that cannot take focus, and hides the thumb (`display: none`) until it
+ * knows which value the thumb holds, after the effects of the mount. `aria-valuenow` is that value.
+ *
+ * The wish is dropped when the user has moved the focus elsewhere while the thumb was hidden.
  */
-function useThumbRef(ref: Ref<HTMLSpanElement> | undefined, autoFocus: boolean | undefined) {
-	const thumb = useRef<HTMLSpanElement>(null);
-	const [focusOnMount] = useState(autoFocus);
+function ThumbElement({
+	target,
+	wantsFocus,
+	...props
+}: ComponentProps<'span'> & { target: RefObject<HTMLElement | null>; wantsFocus: boolean }) {
+	const shown = props['aria-valuenow'] !== undefined;
+	const askedFrom = useRef<Element | null>(null);
+	const focused = useRef(false);
 	useEffect(() => {
-		if (!focusOnMount) return;
-		const frame = requestAnimationFrame(() => thumb.current?.focus());
-		return () => cancelAnimationFrame(frame);
-	}, [focusOnMount]);
-	return useCallback(
-		(element: HTMLSpanElement | null) => {
-			thumb.current = element;
-			return typeof ref === 'function' ? ref(element) : undefined;
-		},
-		[ref],
-	);
+		const element = target.current;
+		if (!element || !wantsFocus || focused.current) return;
+		const { activeElement, body } = element.ownerDocument;
+		if (!shown) {
+			askedFrom.current = activeElement;
+			return;
+		}
+		focused.current = true;
+		if (!askedFrom.current || activeElement === askedFrom.current || activeElement === body) element.focus();
+	}, [shown, target, wantsFocus]);
+
+	return <span {...props} />;
 }
 
-type SliderProps = Omit<
-	ComponentProps<typeof SliderPrimitive.Root>,
-	'value' | 'defaultValue' | 'onValueChange' | 'onChange' | 'ref'
-> & {
+type SliderProps = Omit<ComponentProps<'div'>, 'defaultValue' | 'dir' | 'onChange' | 'ref'> & {
 	/** The text of the field's label, for a library that names a thumb from a string. */
 	label: string;
 	value: number;
 	onChange: (value: number) => void;
+	min?: number;
+	max?: number;
+	step?: number;
+	orientation?: 'horizontal' | 'vertical';
+	disabled?: boolean;
+	name?: string;
+	/** Focuses the thumb once it is shown; it may turn on while the thumb is still hidden. */
+	autoFocus?: boolean;
 	/** The thumb's focus target, the element a screen reader lands on. */
-	ref?: Ref<HTMLSpanElement>;
+	ref?: Ref<HTMLElement>;
 };
 
 /**
@@ -61,7 +74,8 @@ function Slider({
 	'aria-readonly': readOnly,
 	...props
 }: SliderProps) {
-	const thumbRef = useThumbRef(ref, autoFocus);
+	const thumb = useRef<HTMLSpanElement>(null);
+	useImperativeHandle(ref, () => thumb.current!, []);
 
 	return (
 		<SliderPrimitive.Root
@@ -84,14 +98,17 @@ function Slider({
 				/>
 			</SliderPrimitive.Track>
 			<SliderPrimitive.Thumb
-				ref={thumbRef}
+				asChild
+				ref={thumb}
 				data-slot="slider-thumb"
 				aria-labelledby={labelledBy}
 				aria-describedby={describedBy}
 				aria-invalid={invalid}
 				aria-readonly={readOnly}
 				className="block size-4 shrink-0 rounded-full border border-primary bg-white shadow-sm ring-ring/50 transition-[color,box-shadow] hover:ring-4 focus-visible:ring-4 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50"
-			/>
+			>
+				<ThumbElement target={thumb} wantsFocus={Boolean(autoFocus)} />
+			</SliderPrimitive.Thumb>
 		</SliderPrimitive.Root>
 	);
 }

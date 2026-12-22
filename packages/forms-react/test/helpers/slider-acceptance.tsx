@@ -1,10 +1,12 @@
 import { cleanup, render, screen } from '@testing-library/react';
+import { createRef, useLayoutEffect, type ReactNode } from 'react';
 import { userEvent } from 'vitest/browser';
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { useFormContext } from '@/hooks';
 import { createFormEngine } from '@schema-engine/forms';
 import { SliderElementRegistration } from '@/components/schema-engine/forms/inputs/form-slider.registration';
 import { SubmitButtonElementRegistration } from '@/components/schema-engine/forms/actions/submit-button.registration';
+import { Slider } from '@/components/ui/schema-engine/components/slider';
 import { FormRenderer } from '@/components/internals/form-renderer';
 
 const engine = createFormEngine({ elements: [SliderElementRegistration, SubmitButtonElementRegistration] });
@@ -19,7 +21,19 @@ function FocusVolume() {
 	);
 }
 
-function renderSlider(element: Record<string, unknown> = {}, onSubmit = vi.fn()) {
+/** Moves focus to the slider before the browser has painted the form, as a page that opens on an answer to edit does. */
+function FocusVolumeAtOnce() {
+	const { setFocus } = useFormContext();
+	useLayoutEffect(() => setFocus('volume'), [setFocus]);
+	return null;
+}
+
+function renderSlider(
+	element: Record<string, unknown> = {},
+	onSubmit = vi.fn(),
+	children: ReactNode = <FocusVolume />,
+	volume = 30,
+) {
 	const config = engine.validateForm({
 		id: 'levels',
 		steps: [
@@ -34,8 +48,8 @@ function renderSlider(element: Record<string, unknown> = {}, onSubmit = vi.fn())
 		],
 	});
 	render(
-		<FormRenderer engine={engine} config={config} defaultValues={{ volume: 30 }} onSubmit={onSubmit}>
-			<FocusVolume />
+		<FormRenderer engine={engine} config={config} defaultValues={{ volume }} onSubmit={onSubmit}>
+			{children}
 		</FormRenderer>,
 	);
 	return onSubmit;
@@ -124,6 +138,72 @@ export function describeSlider(port: string, { saysReadOnly }: { saysReadOnly: b
 			renderSlider({ autoFocus: true });
 
 			await expect.poll(() => document.activeElement).toBe(await screen.findByRole('slider'));
+		});
+
+		test('takes the autoFocus as soon as its thumb is shown, without waiting for a frame', async () => {
+			const frames = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(0);
+			onTestFinished(() => frames.mockRestore());
+
+			renderSlider({ autoFocus: true });
+
+			await expect.poll(() => document.activeElement).toBe(await screen.findByRole('slider'));
+		});
+
+		test('takes the focus the app asks for in the commit that shows the field', async () => {
+			renderSlider({}, vi.fn(), <FocusVolumeAtOnce />);
+
+			await expect.poll(() => document.activeElement).toBe(await screen.findByRole('slider'));
+		});
+
+		test('hands its thumb to an object ref and to a callback ref, and takes it back', async () => {
+			const object = createRef<HTMLElement>();
+			const callback = vi.fn();
+			const { unmount } = render(
+				<>
+					<Slider label="Left" aria-label="Left" value={1} onChange={() => {}} ref={object} />
+					<Slider label="Right" aria-label="Right" value={1} onChange={() => {}} ref={callback} />
+				</>,
+			);
+			const [left, right] = await screen.findAllByRole('slider');
+
+			expect(object.current).toBe(left);
+			expect(callback.mock.calls).toEqual([[right]]);
+			unmount();
+			expect(object.current).toBeNull();
+			expect(callback).toHaveBeenLastCalledWith(null);
+		});
+
+		test.each([
+			[-10, 0],
+			[0, 10],
+		])('takes no value outside a range of %i to %i', async (min, max) => {
+			const onSubmit = renderSlider({ min, max }, vi.fn(), undefined, 0);
+
+			(await screen.findByRole('slider')).focus();
+			await userEvent.keyboard(max === 0 ? '{ArrowRight}' : '{ArrowLeft}');
+			await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+			await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+			expect(onSubmit.mock.calls[0]?.[0]).toEqual({ volume: 0 });
+		});
+
+		test.each([
+			['horizontal', 0],
+			['horizontal', 100],
+			['vertical', 0],
+			['vertical', 100],
+		] as const)('keeps its %s thumb within the slider at %i', async (orientation, value) => {
+			renderSlider({ orientation }, vi.fn(), undefined, value);
+			await screen.findByRole('slider');
+			const box = document.querySelector('[data-slot="slider"]')!.getBoundingClientRect();
+			const { left, right, top, bottom } = thumb().getBoundingClientRect();
+
+			expect(orientation === 'horizontal' ? left : top).toBeGreaterThanOrEqual(
+				(orientation === 'horizontal' ? box.left : box.top) - 0.5,
+			);
+			expect(orientation === 'horizontal' ? right : bottom).toBeLessThanOrEqual(
+				(orientation === 'horizontal' ? box.right : box.bottom) + 0.5,
+			);
 		});
 
 		test('draws a ring around the thumb the keyboard has focused', async () => {

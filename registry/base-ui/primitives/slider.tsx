@@ -2,34 +2,42 @@
 
 import { Field } from '@base-ui/react/field';
 import { Slider as SliderPrimitive } from '@base-ui/react/slider';
-import { useCallback, useEffect, useRef, useState, type ComponentProps, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useRef, type ComponentProps, type Ref, type RefObject } from 'react';
 import { cn } from '@/lib/utils';
 
 /**
- * Focuses the thumb once it has been placed, and hands it to `ref` too.
+ * The element of the thumb, which gives the focus to `target` when `wantsFocus` was said before the thumb was shown.
  *
  * @remarks
- * A Base UI slider takes `autoFocus` only on a root that cannot take focus. It waits for the first frame, because the
- * thumb is hidden until Base UI has placed it, after the effects of the mount.
+ * A Base UI slider takes `autoFocus` only on a root that cannot take focus, and hides the thumb (`visibility: hidden`)
+ * until it has measured the track, after the effects of the mount. The style it renders the thumb with says so.
+ *
+ * The wish is dropped when the user has moved the focus elsewhere while the thumb was hidden.
  */
-function useThumbRef(ref: Ref<HTMLInputElement> | undefined, autoFocus: boolean | undefined) {
-	const thumb = useRef<HTMLInputElement>(null);
-	const [focusOnMount] = useState(autoFocus);
+function ThumbElement({
+	target,
+	wantsFocus,
+	...props
+}: ComponentProps<'div'> & { target: RefObject<HTMLElement | null>; wantsFocus: boolean }) {
+	const shown = props.style?.visibility !== 'hidden';
+	const askedFrom = useRef<Element | null>(null);
+	const focused = useRef(false);
 	useEffect(() => {
-		if (!focusOnMount) return;
-		const frame = requestAnimationFrame(() => thumb.current?.focus());
-		return () => cancelAnimationFrame(frame);
-	}, [focusOnMount]);
-	return useCallback(
-		(element: HTMLInputElement | null) => {
-			thumb.current = element;
-			return typeof ref === 'function' ? ref(element) : undefined;
-		},
-		[ref],
-	);
+		const element = target.current;
+		if (!element || !wantsFocus || focused.current) return;
+		const { activeElement, body } = element.ownerDocument;
+		if (!shown) {
+			askedFrom.current = activeElement;
+			return;
+		}
+		focused.current = true;
+		if (!askedFrom.current || activeElement === askedFrom.current || activeElement === body) element.focus();
+	}, [shown, target, wantsFocus]);
+
+	return <div {...props} />;
 }
 
-type SliderProps = Omit<ComponentProps<'div'>, 'defaultValue' | 'onChange' | 'ref'> & {
+type SliderProps = Omit<ComponentProps<'div'>, 'defaultValue' | 'dir' | 'onChange' | 'ref'> & {
 	/** The text of the field's label, for a library that names a thumb from a string. */
 	label: string;
 	value: number;
@@ -40,8 +48,10 @@ type SliderProps = Omit<ComponentProps<'div'>, 'defaultValue' | 'onChange' | 're
 	orientation?: 'horizontal' | 'vertical';
 	disabled?: boolean;
 	name?: string;
+	/** Focuses the thumb once it is shown; it may turn on while the thumb is still hidden. */
+	autoFocus?: boolean;
 	/** The thumb's focus target, the element a screen reader lands on. */
-	ref?: Ref<HTMLInputElement>;
+	ref?: Ref<HTMLElement>;
 };
 
 /**
@@ -69,7 +79,8 @@ function Slider({
 	'aria-readonly': _readOnly,
 	...props
 }: SliderProps) {
-	const thumbRef = useThumbRef(ref, autoFocus);
+	const input = useRef<HTMLInputElement>(null);
+	useImperativeHandle(ref, () => input.current!, []);
 
 	return (
 		<Field.Root invalid={Boolean(invalid)} className={cn('flex-1', className)}>
@@ -92,7 +103,8 @@ function Slider({
 						/>
 					</SliderPrimitive.Track>
 					<SliderPrimitive.Thumb
-						inputRef={thumbRef}
+						render={<ThumbElement target={input} wantsFocus={Boolean(autoFocus)} />}
+						inputRef={input}
 						data-slot="slider-thumb"
 						aria-describedby={describedBy}
 						className="relative block size-3 shrink-0 rounded-full border border-ring bg-white ring-ring/50 transition-[color,box-shadow] select-none after:absolute after:-inset-2 hover:ring-3 has-focus-visible:ring-3 active:ring-3"
