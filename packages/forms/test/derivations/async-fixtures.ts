@@ -146,6 +146,7 @@ export function storeOf(
 		origins: [],
 		onChange,
 		read: () => current,
+		readServer: () => current,
 		unverified: new Set(),
 	});
 	return {

@@ -286,6 +286,17 @@ export interface FormRuntime {
 	 */
 	getDerived: (id: string) => DerivedResult | undefined;
 	/**
+	 * The result of the derivation `id` as it was before the form was mounted, over the container's server snapshot.
+	 *
+	 * @remarks
+	 * What the server rendered, however long after mount it is read, so it is the server snapshot of `getDerived` for a
+	 * renderer that hydrates part of a form late: give it as React's `getServerSnapshot`. A synchronous derivation is
+	 * answered over the start values and an asynchronous one is `idle` with reason `unmounted`. It starts no request.
+	 *
+	 * Optional so that a runtime written by hand need not have it; `createFormRuntime` always gives it.
+	 */
+	getServerDerived?: (id: string) => DerivedResult | undefined;
+	/**
 	 * Asks again for the derivation `id` when its result is an `error`, keeping every value of the form: what a "Try again"
 	 * control calls.
 	 *

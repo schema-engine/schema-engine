@@ -259,6 +259,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 					fetch: engine.fetch,
 					origins: engine.getDerivationOrigins?.() ?? [],
 					read: () => container.getSnapshot(),
+					readServer: () => container.getServerSnapshot(),
 					onChange: () => publish(),
 					unverified: getUnverifiedDerivations(config),
 					configs: getDerivationConfigs(config),
@@ -273,6 +274,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * another function could show a list the checks do not judge by.
 	 */
 	const getDerived = derivedResults?.get ?? (() => undefined);
+	const getServerDerived = derivedResults?.getServer ?? (() => undefined);
 	const retryDerived = derivedResults?.retry ?? (() => undefined);
 	let operation: Operation | undefined;
 	const { container, internals } = createRuntimeContainer(
@@ -1241,6 +1243,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			};
 		},
 		getDerived,
+		getServerDerived,
 		retryDerived,
 		getSnapshot,
 		getServerSnapshot: () => serverSnapshot,

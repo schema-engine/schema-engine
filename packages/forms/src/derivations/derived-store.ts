@@ -50,6 +50,8 @@ export interface DerivedStoreOptions {
 	/** The origins, beside the page's own, that the `fetch` a derivation receives may reach. */
 	readonly origins: readonly string[];
 	readonly read: () => DerivedStoreSource;
+	/** What the form held before it was mounted, the container's server snapshot, which {@link DerivedStore.getServer} reads. */
+	readonly readServer: () => DerivedStoreSource;
 	/** Called when a derivation that runs over time settles with an answer that is still wanted, so a subscriber can read it. */
 	readonly onChange: () => void;
 	/** The ids whose inputs `validateForm` could not compare with the fields they read, which the store warns about when one is invalid. */
@@ -67,6 +69,8 @@ export interface DerivedStoreOptions {
 export interface DerivedStore {
 	/** The result of the derivation `id`, or `undefined` when the form lists none. */
 	readonly get: (id: string) => DerivedResult | undefined;
+	/** See `FormRuntime.getServerDerived`. */
+	readonly getServer: (id: string) => DerivedResult | undefined;
 	/** See `FormRuntime.retryDerived`. */
 	readonly retry: (id: string) => void;
 	/** Forgets what was held and aborts what runs when the form was reset since the store last looked, so a reset needs no reader to take effect. */
@@ -176,6 +180,8 @@ interface Pass {
 	readonly visiting: Set<string>;
 	/** A pass that only reads: it holds nothing, releases nothing, logs nothing and starts nothing, so it tells what the inputs are now. */
 	readonly dry: boolean;
+	/** A dry pass over the form as it was before mount: it reads nothing the store has held, cached or answered since. */
+	readonly beforeMount?: boolean;
 	/** Whether something that takes part reads `id`, so a run of it is worth asking for. */
 	readonly wanted: (id: string) => boolean;
 }
@@ -573,6 +579,8 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		const drop = (): void => {
 			if (!current.dry) release(entry.id);
 		};
+		const keepLast = (result: DerivedResult): DerivedResult =>
+			current.beforeMount ? result : withLastValue(entry.id, result);
 		if (!registration) {
 			const result: DerivedResult = {
 				status: 'error',
@@ -628,16 +636,16 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		if (stop === 'error') {
 			const failed = upstreamIds.filter((_, index) => upstream[index]?.status === 'error');
 			return blocked(
-				withLastValue(entry.id, {
+				keepLast({
 					status: 'error',
 					value: undefined,
 					issues: failed.map((id) => derivationIssue('upstreamFailed', derivation, { upstream: id })),
 				}),
 			);
 		}
-		if (stop === 'pending') return blocked(withLastValue(entry.id, { status: 'pending', value: undefined }));
+		if (stop === 'pending') return blocked(keepLast({ status: 'pending', value: undefined }));
 		if (pathIssues.length > 0) {
-			const result = withLastValue(entry.id, { status: 'error', value: undefined, issues: pathIssues });
+			const result = keepLast({ status: 'error', value: undefined, issues: pathIssues });
 			report(result);
 			return blocked(result);
 		}
@@ -657,7 +665,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			return blocked(hidden ? HIDDEN : ABSENT);
 		}
 
-		const before = held.get(entry.id);
+		const before = current.beforeMount ? undefined : held.get(entry.id);
 		if (before?.inputs && sameContent(before.inputs, inputs)) return before;
 		const prepared = prepareInputs(registration, derivation, inputs);
 		if (!prepared.ready) {
@@ -667,8 +675,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		}
 		if (registration.async !== true) {
 			const thrown: unknown[] = [];
-			const result = withLastValue(
-				entry.id,
+			const result = keepLast(
 				callDerive(entry, registration, { inputs, parsed: prepared.inputs }, new AbortController(), thrown),
 			);
 			drop();
@@ -677,17 +684,17 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			return { inputs, result };
 		}
 		const key = inputsKey(inputs);
-		const kept = key === undefined ? undefined : cache.read(entry.id, key);
+		const kept = key === undefined || current.beforeMount ? undefined : cache.read(entry.id, key);
 		if (kept) {
 			drop();
 			if (!current.dry) lastValues.set(entry.id, kept.value);
 			return { inputs, result: { status: 'ready', value: kept.value } };
 		}
-		if (!mounted) {
+		if (!mounted || current.beforeMount) {
 			drop();
 			return { inputs, result: UNMOUNTED };
 		}
-		if (current.dry) return { inputs, result: withLastValue(entry.id, { status: 'pending', value: undefined }) };
+		if (current.dry) return { inputs, result: keepLast({ status: 'pending', value: undefined }) };
 		if (!current.wanted(entry.id)) {
 			return blocked(HIDDEN);
 		}
@@ -727,6 +734,25 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		current.results.set(id, result);
 		return result;
 	}
+
+	let serverPass: Pass | undefined;
+	const getServer = (id: string): DerivedResult | undefined => {
+		if (!serverPass) {
+			const { values, participation } = options.readServer();
+			const { fields } = participation;
+			const wanted = (): boolean => false;
+			serverPass = {
+				values,
+				fields,
+				results: new Map(),
+				visiting: new Set(),
+				dry: true,
+				beforeMount: true,
+				wanted,
+			};
+		}
+		return resolve(id, serverPass);
+	};
 
 	const sync = (): void => {
 		const { generation } = options.read();
@@ -860,6 +886,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 
 	return {
 		get,
+		getServer,
 		retry,
 		valueSchema,
 		bindDefaults(container, start) {

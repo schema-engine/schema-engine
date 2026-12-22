@@ -14,5 +14,6 @@ import { useFormStateContext } from './context.js';
 export function useDerived(id: string): DerivedResult | undefined {
 	const { runtime } = useFormStateContext();
 	const read = () => runtime.getDerived(id);
-	return useSyncExternalStore(runtime.subscribe, read, read);
+	const readServer = () => (runtime.getServerDerived ?? runtime.getDerived)(id);
+	return useSyncExternalStore(runtime.subscribe, read, readServer);
 }

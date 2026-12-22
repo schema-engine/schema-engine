@@ -22,6 +22,7 @@ runtime.container; // the form state
 runtime.getSnapshot(); // { submission: { status, failures, submitCount }, current, navigating, steps }; `FormWizard` is its `current`, `steps`, `navigating` and `next`/`back`/`goTo`
 runtime.getServerSnapshot();
 runtime.getDerived('years-left'); // the held result of a derivation (idle, pending, ready or error), computed when read; `context.form.getDerived` in an action answers the same, and `retryDerived(id)` asks a failed one again; an asynchronous one (`async: true`) is `idle` with reason `unmounted` until `mount()` and tells `subscribe` listeners when it settles
+runtime.getServerDerived('years-left'); // the result before mount, over the server snapshot: a renderer's `getServerSnapshot`
 runtime.subscribe(listener);
 
 await runtime.next(); // NavigationOutcome

@@ -72,7 +72,8 @@ function BoundElement({ config, disabled, overlay, Component }: BoundElementProp
 		[runtime],
 	);
 	const getSnapshot = () => resolveBoundProps(engine, config, runtime.getDerived);
-	const props = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+	const getServerSnapshot = () => resolveBoundProps(engine, config, runtime.getServerDerived ?? runtime.getDerived);
+	const props = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 	return <Component {...applyFieldOverlay({ ...props, disabled }, overlay)} />;
 }
 
