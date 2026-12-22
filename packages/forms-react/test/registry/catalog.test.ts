@@ -179,12 +179,18 @@ describe('schema-engine GitHub registry catalog', () => {
 		expect(item?.files.map((file) => file.path)).toContain(source);
 	});
 
-	test('the Radix slider is the port override, over Radix itself and not the app slider', () => {
-		const slider = catalog.find((entry) => entry.name === 'schema-engine-form-slider-radix');
+	test.each([
+		['', 'base-ui', '@base-ui/react'],
+		['-radix', 'radix', 'radix-ui'],
+	])('the slider%s is the shared field over the port primitive, not the app slider', (suffix, port, library) => {
+		const slider = catalog.find((entry) => entry.name === `schema-engine-form-slider${suffix}`);
+		const primitive = catalog.find((entry) => entry.name === `schema-engine-form-slider-primitive${suffix}`);
 
-		expect(slider?.files[0]?.path).toBe('registry/radix/overlays/forms/inputs/form-slider.tsx');
-		expect(slider?.dependencies).toContain('radix-ui');
+		expect(slider?.files[0]?.path).toBe('registry/shared/forms/inputs/form-slider.tsx');
 		expect(slider?.registryDependencies).not.toContain('slider');
+		expect(primitive?.files[0]?.path).toBe(`registry/${port}/primitives/slider.tsx`);
+		expect(primitive?.dependencies).toContain(library);
+		expect(primitive?.registryDependencies).not.toContain('slider');
 	});
 
 	test('form wrappers live in registry/shared/forms unless a port overrides them', () => {
