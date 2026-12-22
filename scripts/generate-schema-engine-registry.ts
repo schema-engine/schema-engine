@@ -691,6 +691,8 @@ const TRACKED_NPM_DEPENDENCIES = [
 	'@schema-engine/forms-react',
 	'@schema-engine/forms',
 	'@schema-engine/layout',
+	'@schema-engine/actions',
+	'@schema-engine/registry',
 	'zod',
 	'clsx',
 	'tailwind-merge',

@@ -94,7 +94,7 @@ describe('pointDependenciesAtFiles', () => {
 			registryDependencies: ['schema-engine/schema-engine/schema-engine-form-input', 'button'],
 		};
 
-		expect(pointDependenciesAtFiles(item, '/work/registry')).toEqual({
+		expect(pointDependenciesAtFiles(item, '/work/registry', {})).toEqual({
 			name: 'x',
 			registryDependencies: ['/work/registry/schema-engine-form-input.json', 'button'],
 		});
@@ -108,15 +108,37 @@ describe('pointDependenciesAtFiles', () => {
 			],
 		};
 
-		expect(pointDependenciesAtFiles(item, '/work/registry').registryDependencies).toEqual([
+		expect(pointDependenciesAtFiles(item, '/work/registry', {}).registryDependencies).toEqual([
 			'/work/registry/schema-engine-form-input.json',
 		]);
 	});
 
-	test('leaves an item with no dependencies without any', () => {
-		const item: { name: string; registryDependencies?: string[] } = { name: 'x' };
+	test('asks for the packed package whatever version the item names, and leaves the packages of others alone', () => {
+		const item = {
+			name: 'x',
+			dependencies: [
+				'@schema-engine/forms@^0.11.0',
+				'@schema-engine/layout',
+				'@base-ui/react',
+				'input-otp@^1.4.0',
+				'constructor',
+			],
+		};
+		const tarballs = { '@schema-engine/forms': '/work/forms.tgz', '@schema-engine/layout': '/work/layout.tgz' };
 
-		expect(pointDependenciesAtFiles(item, '/work/registry')).toEqual({
+		expect(pointDependenciesAtFiles(item, '/work/registry', tarballs).dependencies).toEqual([
+			'@schema-engine/forms@file:/work/forms.tgz',
+			'@schema-engine/layout@file:/work/layout.tgz',
+			'@base-ui/react',
+			'input-otp@^1.4.0',
+			'constructor',
+		]);
+	});
+
+	test('leaves an item with no dependencies without any', () => {
+		const item: { name: string; registryDependencies?: string[]; dependencies?: string[] } = { name: 'x' };
+
+		expect(pointDependenciesAtFiles(item, '/work/registry', {})).toEqual({
 			name: 'x',
 			registryDependencies: undefined,
 		});

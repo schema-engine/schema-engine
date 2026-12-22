@@ -123,7 +123,7 @@ function buildCheckout(options: Options): Record<string, string> {
 	shadcn(['build', '-o', registryDir], root);
 	for (const file of readdirSync(registryDir).filter((entry) => entry !== 'registry.json')) {
 		const path = join(registryDir, file);
-		writeFileSync(path, JSON.stringify(pointDependenciesAtFiles(readJson(path), registryDir)));
+		writeFileSync(path, JSON.stringify(pointDependenciesAtFiles(readJson(path), registryDir, tarballs)));
 	}
 	return tarballs;
 }
@@ -133,7 +133,9 @@ function buildCheckout(options: Options): Record<string, string> {
  *
  * @remarks
  * The overrides cover the packages one packed package depends on, and the direct dependencies cover the peers (pnpm 10
- * does not override a peer, and resolves it from the app's own dependencies), so neither alone leaves one copy.
+ * does not override a peer, and resolves it from the app's own dependencies), so neither alone leaves one copy. The app
+ * then has every package whatever an item lists, so an item that forgets one passes here and fails `registry:check`,
+ * which compares the imports of its files with its dependencies.
  */
 function usePackedPackages(app: string, tarballs: Record<string, string>): void {
 	appendFileSync(join(app, 'pnpm-workspace.yaml'), overridesYaml(tarballs));

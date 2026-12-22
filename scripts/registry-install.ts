@@ -115,16 +115,19 @@ export function addTargets(options: Options): string[] {
 }
 
 /**
- * Rewrites the registry dependencies of a built item from the real address to the built files, so that the install
- * of the checkout never reads the GitHub copy.
+ * Rewrites the dependencies of a built item to what this run built: the registry items to the built files, and the
+ * `@schema-engine/*` packages to the packed ones, so that the install of the checkout never reads GitHub's or npm's copy.
  *
  * @remarks
  * The release ref of an address (`#@schema-engine/registry@<version>`) is dropped: the built file is the working tree,
- * whatever release the ref names.
+ * whatever release the ref names. The range of a package is replaced for the same reason: the version it asks for is
+ * not on npm until the release this check guards, and pnpm 10 looks a range up before it applies an override. So the
+ * install does not prove the ranges; `registry:check` does, since it compares them with the versions of the packages.
  */
-export function pointDependenciesAtFiles<T extends { registryDependencies?: string[] }>(
+export function pointDependenciesAtFiles<T extends { registryDependencies?: string[]; dependencies?: string[] }>(
 	item: T,
 	registryDir: string,
+	tarballs: Readonly<Record<string, string>>,
 ): T {
 	return {
 		...item,
@@ -133,6 +136,10 @@ export function pointDependenciesAtFiles<T extends { registryDependencies?: stri
 				? join(registryDir, `${dependency.slice(ADDRESS.length + 1).split('#')[0]}.json`)
 				: dependency,
 		),
+		dependencies: item.dependencies?.map((dependency) => {
+			const name = dependency.replace(/(?<=.)@.*$/u, '');
+			return Object.hasOwn(tarballs, name) ? `${name}@file:${tarballs[name]}` : dependency;
+		}),
 	};
 }
 

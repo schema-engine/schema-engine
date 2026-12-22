@@ -265,6 +265,8 @@ describe('schema-engine GitHub registry catalog', () => {
 	});
 
 	test.each([
+		['@schema-engine/actions', '@schema-engine/actions'],
+		['@schema-engine/registry', '@schema-engine/registry'],
 		['date-fns', 'date-fns'],
 		['react-day-picker', 'react-day-picker'],
 		['libphonenumber-js/min', 'libphonenumber-js'],
