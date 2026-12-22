@@ -13,7 +13,7 @@ The generated root `registry.json` lists all three ports and resolves each sourc
 pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form
 ```
 
-This port needs `@base-ui/react` 1.8 or later: the combobox does not type-check against an older one. Use 1.10 or later if a slider can first render in a hidden part of the page, such as a closed tab: before 1.10, its thumb stays hidden once the slider is shown, until its value changes.
+This port supports `@base-ui/react` 1.8 or later: the combobox does not type-check against an older one. The catalog names no version, so `shadcn add` never changes the one an app has. We recommend 1.10 or later, above all if a slider can first render in a hidden part of the page, such as a closed tab: before 1.10, its thumb stays hidden once the slider is shown, until its value changes.
 
 ## Radix UI
 
