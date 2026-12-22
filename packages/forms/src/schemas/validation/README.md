@@ -65,7 +65,7 @@ container keeps one until a reset, `runValidationPlan` makes one for its run, so
 empty, and `createValidationContext()` makes one unless given one. `validateFormValues` also keeps its debounced answers
 apart from those of other calls given the same scope (`debounceApart`); contexts built by hand on one scope share them.
 
-A check also has a signal, `context.signal`, which aborts when a newer recorded check of the same field replaces it, when
-the form resets and when the runtime unmounts; `createValidationContext({ signal })` sets it, and `createSchema` binds
+A check also has a signal, `context.signal`, which aborts when a newer recorded check of the same field replaces it while
+it is still running, when the form resets and when the runtime unmounts; `createValidationContext({ signal })` sets it, and `createSchema` binds
 `context.fetch` to it. A debounced call is given a signal of its own that aborts only when every call waiting for its
 work has aborted, so a replaced check never ends a request that another check of the same value still waits for.

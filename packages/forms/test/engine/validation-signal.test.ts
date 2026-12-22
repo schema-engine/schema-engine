@@ -74,6 +74,23 @@ describe('a check that is overtaken', () => {
 		stop();
 	});
 
+	test('is not one that has finished: a newer check of the field leaves its signal as it was', async () => {
+		const { probe, runtime, stop } = setup();
+		runtime.container.setValue('handle', 'first');
+		const older = runtime.container.validate(['handle']);
+		await expect.poll(() => probe.calls.length).toBe(1);
+		probe.answerAll({ valid: true });
+		await older;
+
+		// The field was validated, so writing it starts the newer check.
+		runtime.container.setValue('handle', 'second');
+		await expect.poll(() => probe.calls.length).toBe(2);
+
+		expect(probe.calls[0].signal?.aborted).toBe(false);
+		probe.answerAll({ valid: true });
+		stop();
+	});
+
 	test('by a reset ends its request', async () => {
 		const { probe, runtime, stop } = setup();
 		runtime.container.setValue('handle', 'first');

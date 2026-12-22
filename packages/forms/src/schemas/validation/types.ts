@@ -481,8 +481,8 @@ export interface ValidationContext {
 	 */
 	readonly falseIsUnanswered?: boolean;
 	/**
-	 * Aborts when the check this context belongs to is overtaken: a newer check of the same field replaced it, the form was
-	 * reset or the runtime unmounted.
+	 * Aborts when the check this context belongs to is overtaken: a newer check of the same field replaced it while it was
+	 * running, the form was reset or the runtime unmounted.
 	 *
 	 * @remarks
 	 * Absent for a scope built by hand, and for a check nothing can overtake. {@link ValidationContext.fetch} is already

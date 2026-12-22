@@ -9,11 +9,11 @@ import { loggableError, logger } from '../lib/logger.js';
 import type { DependencyIndex } from '../schemas/validation/dependencies.js';
 import type { AsyncAnswerCache } from '../schemas/validation/types.js';
 import type { ValidationRegistry } from '../schemas/validation/validation-registry.js';
-import { arrayIn, type State } from './container-state.js';
+import { arrayIn, type Finding, type State } from './container-state.js';
 import { anchorOf, resolveAnchor } from './row-ids.js';
 import { freshnessOf } from './run-freshness.js';
 import { createRunTracker, type RunTracker, type ValidationRun } from './stale-results.js';
-import { entries, markAt, selfAt, setSelfAt } from './state-tree.js';
+import { entries, markAt, selfAt, setSelfAt, setSelfEach } from './state-tree.js';
 import type { SubmissionRecord } from './submission.js';
 import type { BoundValueSchemas, FormValidateResult } from './types.js';
 import { findingsOf, reuseFinding } from './validation-findings.js';
@@ -100,7 +100,8 @@ function unlessAborted<T>(work: Promise<T>, signal: AbortSignal | undefined): Pr
  * @remarks
  * `recorded` is aborted by a reset or an unmount, and `silent`, of a check that records nothing, only by an unmount;
  * the checks that start afterwards get a new one. Each field also has the signal of its latest recorded check, so that a
- * newer check of it ends what the older one is still waiting for.
+ * newer check of it ends what the older one is still waiting for. A check that ends lets its signals go: aborting one
+ * that nothing waits for costs an error object per field on every submit.
  */
 function createCheckSignals() {
 	let recorded = new AbortController();
@@ -120,16 +121,24 @@ function createCheckSignals() {
 	return {
 		abort,
 		rootOf: (record: boolean): AbortSignal => (record ? recorded : silent).signal,
-		/** Takes `paths` over from the checks that have them, and gives the signal of this check for each. */
-		claim(paths: readonly string[]): ReadonlyMap<string, AbortSignal> {
-			const own = new Map<string, AbortSignal>();
+		/** Takes `paths` over from the checks in flight that have them, for one check. */
+		claim(paths: readonly string[]) {
+			const own = new Map<string, AbortController>();
 			for (const path of paths) {
 				fieldChecks.get(path)?.abort();
 				const controller = new AbortController();
 				fieldChecks.set(path, controller);
-				own.set(path, controller.signal);
+				own.set(path, controller);
 			}
-			return own;
+			return {
+				signalOf: (path: string): AbortSignal | undefined => own.get(path)?.signal,
+				/** Lets go of the signals no newer check has taken over, once nothing of this check waits. */
+				release(): void {
+					for (const [path, controller] of own) {
+						if (fieldChecks.get(path) === controller) fieldChecks.delete(path);
+					}
+				},
+			};
 		},
 	};
 }
@@ -185,22 +194,22 @@ function startRecorded(
 		mode.exact === true,
 		mode.signal,
 	);
-	const marked = (validating: State['validating'], path: string, mark: true | undefined) =>
-		setSelfAt(validating, path, mark, arrayIn(form.state().values));
-	form.commit({
-		validating: planned.reduce((tree, path) => marked(tree, path, true), form.state().validating),
-	});
+	const marked = (paths: readonly string[], mark: true | undefined) =>
+		setSelfEach(
+			form.state().validating,
+			paths.map((path) => [path, mark] as const),
+			arrayIn(form.state().values),
+		);
+	form.commit({ validating: marked(planned, true) });
 	return {
 		run,
 		finish(extra: Parameters<ValidatedForm['commit']>[0] = {}): void {
 			const resolveNow = (anchor: Parameters<typeof resolveAnchor>[0]) => resolveAnchor(anchor, form.state().ids);
-			let { validating } = form.state();
-			for (const path of planned) {
+			const released = planned.flatMap((path) => {
 				const current = resolveNow(anchorOf(start.ids, path));
-				if (current !== undefined && !tracker.superseded(run, current, resolveNow)) {
-					validating = marked(validating, current, undefined);
-				}
-			}
+				return current !== undefined && !tracker.superseded(run, current, resolveNow) ? [current] : [];
+			});
+			const validating = marked(released, undefined);
 			tracker.finish(run);
 			form.commit({ ...extra, validating });
 		},
@@ -296,7 +305,7 @@ export function createValidator(form: ValidatedForm): Validator {
 					bound: lists.judged,
 					signal: checkSignal,
 					signalFor: (path) => {
-						const field = own?.get(path);
+						const field = own?.signalOf(path);
 						return field ? () => AbortSignal.any([checkSignal(), field]) : checkSignal;
 					},
 				}),
@@ -305,6 +314,8 @@ export function createValidator(form: ValidatedForm): Validator {
 		} catch (error) {
 			recorded?.finish();
 			throw error;
+		} finally {
+			own?.release();
 		}
 		if (!outcome || mode.signal?.aborted || root.reason === UNMOUNTED) {
 			recorded?.finish();
@@ -368,19 +379,19 @@ export function createValidator(form: ValidatedForm): Validator {
 			});
 		}
 
-		let { validation, validated, failed } = form.state();
-		const isArrayNow = arrayIn(form.state().values);
+		const before = form.state().validation;
+		const findings: Array<[string, Finding | undefined]> = [];
+		const checked: Array<[string, true]> = [];
 		for (const { path, current } of decided) {
 			if (current === undefined || isPathExcluded(form.state().excluded, current)) continue;
 			if (unchecked.has(path) || notRead.has(path) || freshness.stale(path, current)) continue;
-			validation = setSelfAt(
-				validation,
-				current,
-				reuseFinding(selfAt(validation, current), found[path]),
-				isArrayNow,
-			);
-			if (plannedSet.has(path)) validated = setSelfAt(validated, current, true, isArrayNow);
+			findings.push([current, reuseFinding(selfAt(before, current), found[path])]);
+			if (plannedSet.has(path)) checked.push([current, true]);
 		}
+		const isArrayNow = arrayIn(form.state().values);
+		const validation = setSelfEach(before, findings, isArrayNow);
+		const validated = setSelfEach(form.state().validated, checked, isArrayNow);
+		let { failed } = form.state();
 		if (mode.markFailed) {
 			failed = names
 				? names.reduce((tree, name) => {

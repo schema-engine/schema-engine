@@ -29,22 +29,27 @@ import { createValidationContext } from './utils.js';
  * `context` with `fetch`, ended with the context's `signal` when it has one.
  *
  * @remarks
- * The context's own properties are copied as they are defined, so a `signal` that is made when first read stays
- * unmade, and `fetch` is bound only when a handler reads it: a rule that reads neither never joins any signals.
+ * A `signal` that is made when first read stays unmade, and `fetch` is bound only when a handler reads it: a rule that
+ * reads neither never joins any signals. The members are listed, not copied by their descriptors, which costs several
+ * times as much and runs for every rule of every field a check covers.
  */
 function withBoundFetch(context: ValidationScope, fetch: FormFetch, dependsOn: readonly string[]): ValidationContext {
 	let bound: FormFetch | undefined;
-	return Object.defineProperties(
-		{},
-		{
-			...Object.getOwnPropertyDescriptors(context),
-			fetch: {
-				enumerable: true,
-				get: () => (bound ??= context.signal ? fetchUntil(fetch, context.signal) : fetch),
-			},
-			dependsOn: { enumerable: true, value: dependsOn },
+	return {
+		values: context.values,
+		fieldPath: context.fieldPath,
+		resolve: context.resolve,
+		debounceScope: context.debounceScope,
+		answerCache: context.answerCache,
+		falseIsUnanswered: context.falseIsUnanswered,
+		get signal() {
+			return context.signal;
 		},
-	) as ValidationContext;
+		get fetch() {
+			return (bound ??= context.signal ? fetchUntil(fetch, context.signal) : fetch);
+		},
+		dependsOn,
+	} satisfies Record<keyof ValidationContext, unknown>;
 }
 
 /** @remarks Rule-specific handlers are checked where a registration is defined, then stored together by rule type. */

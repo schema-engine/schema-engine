@@ -5,7 +5,7 @@ import { arrayIn, readAt, type Dependency, type ServerEntry, type State } from '
 import { issue, sameIssues, type Issues } from './issues.js';
 import { anchorOf, resolveAnchor } from './row-ids.js';
 import { assertFieldPath, assertRowsExist, internalPath } from './row-paths.js';
-import { fromEntries, selfAt, stable, type Tree } from './state-tree.js';
+import { selfAt, setSelfEach, stable, type Tree } from './state-tree.js';
 import { submittedTree, toFormPath, type SubmissionRecord } from './submission.js';
 import { FORM_ROOT, type FormStateErrorInput, type FormStateErrorsInput, type FormStateIssue } from './types.js';
 import type { NullMap } from './value-tree.js';
@@ -118,5 +118,5 @@ export function serverTree(
 				: { issues: kept, dependencies },
 		]);
 	}
-	return stable(known, fromEntries(applied, arrayIn(state.values)));
+	return stable(known, setSelfEach(undefined, applied, arrayIn(state.values)));
 }
