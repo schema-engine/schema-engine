@@ -19,7 +19,7 @@ import { FormCheckboxGroup } from '../../../../registry/aria/overlays/forms/inpu
 import { FormCombobox } from '../../../../registry/aria/overlays/forms/inputs/form-combobox';
 import { FormRadio } from '../../../../registry/aria/overlays/forms/inputs/form-radio';
 import { FormSelect } from '../../../../registry/aria/overlays/forms/inputs/form-select';
-import { FormSlider } from '../../../../registry/aria/overlays/forms/inputs/form-slider';
+import { FormSlider } from '@/components/schema-engine/forms/inputs/form-slider';
 import { FormSwitch } from '../../../../registry/aria/overlays/forms/inputs/form-switch';
 import type { ComboboxFieldProps } from '@/components/schema-engine/forms/inputs/form-combobox.types';
 import type { SelectFieldProps } from '@/components/schema-engine/forms/inputs/form-select.types';

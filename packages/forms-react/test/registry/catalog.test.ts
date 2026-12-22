@@ -182,6 +182,7 @@ describe('schema-engine GitHub registry catalog', () => {
 	test.each([
 		['', 'base-ui', '@base-ui/react'],
 		['-radix', 'radix', 'radix-ui'],
+		['-aria', 'aria', 'react-aria-components'],
 	])('the slider%s is the shared field over the port primitive, not the app slider', (suffix, port, library) => {
 		const slider = catalog.find((entry) => entry.name === `schema-engine-form-slider${suffix}`);
 		const primitive = catalog.find((entry) => entry.name === `schema-engine-form-slider-primitive${suffix}`);

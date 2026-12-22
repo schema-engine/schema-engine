@@ -2,10 +2,36 @@
 
 import { Field } from '@base-ui/react/field';
 import { Slider as SliderPrimitive } from '@base-ui/react/slider';
-import type { ComponentProps, Ref } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type Ref } from 'react';
 import { cn } from '@/lib/utils';
 
+/**
+ * Focuses the thumb once it has been placed, and hands it to `ref` too.
+ *
+ * @remarks
+ * A Base UI slider takes `autoFocus` only on a root that cannot take focus. It waits for the first frame, because the
+ * thumb is hidden until Base UI has placed it, after the effects of the mount.
+ */
+function useThumbRef(ref: Ref<HTMLInputElement> | undefined, autoFocus: boolean | undefined) {
+	const thumb = useRef<HTMLInputElement>(null);
+	const [focusOnMount] = useState(autoFocus);
+	useEffect(() => {
+		if (!focusOnMount) return;
+		const frame = requestAnimationFrame(() => thumb.current?.focus());
+		return () => cancelAnimationFrame(frame);
+	}, [focusOnMount]);
+	return useCallback(
+		(element: HTMLInputElement | null) => {
+			thumb.current = element;
+			return typeof ref === 'function' ? ref(element) : undefined;
+		},
+		[ref],
+	);
+}
+
 type SliderProps = Omit<ComponentProps<'div'>, 'defaultValue' | 'onChange' | 'ref'> & {
+	/** The text of the field's label, for a library that names a thumb from a string. */
+	label: string;
 	value: number;
 	onChange: (value: number) => void;
 	min?: number;
@@ -32,6 +58,8 @@ type SliderProps = Omit<ComponentProps<'div'>, 'defaultValue' | 'onChange' | 're
  * and the slider's root is a `group`, a role that takes none.
  */
 function Slider({
+	label: _label,
+	autoFocus,
 	value,
 	onChange,
 	ref,
@@ -41,6 +69,8 @@ function Slider({
 	'aria-readonly': _readOnly,
 	...props
 }: SliderProps) {
+	const thumbRef = useThumbRef(ref, autoFocus);
+
 	return (
 		<Field.Root invalid={Boolean(invalid)} className={cn('flex-1', className)}>
 			<SliderPrimitive.Root
@@ -62,7 +92,7 @@ function Slider({
 						/>
 					</SliderPrimitive.Track>
 					<SliderPrimitive.Thumb
-						inputRef={ref}
+						inputRef={thumbRef}
 						data-slot="slider-thumb"
 						aria-describedby={describedBy}
 						className="relative block size-3 shrink-0 rounded-full border border-ring bg-white ring-ring/50 transition-[color,box-shadow] select-none after:absolute after:-inset-2 hover:ring-3 has-focus-visible:ring-3 active:ring-3"

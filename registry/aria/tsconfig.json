@@ -38,7 +38,6 @@
 		"../shared/forms/inputs/form-combobox.tsx",
 		"../shared/forms/inputs/form-radio.tsx",
 		"../shared/forms/inputs/form-select.tsx",
-		"../shared/forms/inputs/form-slider.tsx",
 		"../shared/forms/inputs/form-switch.tsx",
 		"../shared/forms/registrations.ts",
 		"../shared/forms/**/index.ts",

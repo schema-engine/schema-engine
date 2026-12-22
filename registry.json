@@ -2584,6 +2584,23 @@
       ]
     },
     {
+      "name": "schema-engine-form-slider-primitive-aria",
+      "type": "registry:ui",
+      "title": "Schema Engine slider",
+      "description": "React Aria slider primitive whose thumb takes what describes it, used by FormSlider.",
+      "registryDependencies": [],
+      "dependencies": [
+        "react-aria-components"
+      ],
+      "files": [
+        {
+          "path": "registry/aria/primitives/slider.tsx",
+          "type": "registry:ui",
+          "target": "@ui/schema-engine/components/slider.tsx"
+        }
+      ]
+    },
+    {
       "name": "schema-engine-form-date-picker-primitive-aria",
       "type": "registry:ui",
       "title": "Schema Engine date picker",
@@ -3211,7 +3228,7 @@
       "title": "Slider",
       "description": "Schema Engine slider form element.",
       "registryDependencies": [
-        "slider",
+        "schema-engine/schema-engine/schema-engine-form-slider-primitive-aria#@schema-engine/registry@0.10.0",
         "schema-engine/schema-engine/schema-engine-form-field-primitive-aria#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
@@ -3224,7 +3241,7 @@
       ],
       "files": [
         {
-          "path": "registry/aria/overlays/forms/inputs/form-slider.tsx",
+          "path": "registry/shared/forms/inputs/form-slider.tsx",
           "type": "registry:component",
           "target": "@components/schema-engine/forms/inputs/form-slider.tsx"
         },
@@ -3361,6 +3378,7 @@
         "schema-engine/schema-engine/schema-engine-form-dropzone-primitive-aria#@schema-engine/registry@0.10.0",
         "schema-engine/schema-engine/schema-engine-form-masked-input-primitive-aria#@schema-engine/registry@0.10.0",
         "schema-engine/schema-engine/schema-engine-form-number-field-primitive-aria#@schema-engine/registry@0.10.0",
+        "schema-engine/schema-engine/schema-engine-form-slider-primitive-aria#@schema-engine/registry@0.10.0",
         "schema-engine/schema-engine/schema-engine-form-date-picker-primitive-aria#@schema-engine/registry@0.10.0",
         "schema-engine/schema-engine/schema-engine-form-submission-alert-aria#@schema-engine/registry@0.10.0",
         "schema-engine/schema-engine/schema-engine-form-submit-button-aria#@schema-engine/registry@0.10.0",

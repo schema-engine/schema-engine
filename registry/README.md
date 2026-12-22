@@ -4,7 +4,7 @@ The registry ships three component-base ports. Pick the aggregate that matches y
 
 Registry field and recipe components are plain React TSX; consumers compile them with their app `jsx` settings (typically `react-jsx`). Shared registry imports resolve `@schema-engine/forms-react` through its package exports, keeping providers and hooks on the same runtime instance.
 
-Form elements and view recipes live in `registry/shared/forms`. Each base only owns Schema Engine primitives and the wrappers it has to override: seven React Aria overlays. The Base UI and Radix sliders are a `slider` primitive per port that renders its library's own parts instead of your `ui/slider`, since shadcn's passes nothing to the thumb a screen reader lands on: style them in the copied `components/ui/schema-engine/components/slider.tsx`, where your changes to `ui/slider` do not reach. A select of several options is one wrapper over a `multiple-select` primitive in the Base UI and Radix ports, since only Base UI's `ui/select` takes several values itself; the React Aria overlay uses React Aria's own multiple selection.
+Form elements and view recipes live in `registry/shared/forms`. Each base only owns Schema Engine primitives and the wrappers it has to override: six React Aria overlays. The sliders are a `slider` primitive per port that renders its library's own parts instead of your `ui/slider`, since shadcn's passes nothing to the thumb a screen reader lands on: style them in the copied `components/ui/schema-engine/components/slider.tsx`, where your changes to `ui/slider` do not reach. A select of several options is one wrapper over a `multiple-select` primitive in the Base UI and Radix ports, since only Base UI's `ui/select` takes several values itself; the React Aria overlay uses React Aria's own multiple selection.
 The generated root `registry.json` lists all three ports and resolves each source path from the repository root. Shared implementations remain in `registry/shared`; the catalog selects a base-specific override where one exists. This keeps every source path inside the registry root for the shadcn CLI.
 
 ## Base UI (default)
@@ -23,7 +23,7 @@ pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form-radix
 
 This port is written against shadcn's React Aria components: `isDisabled` and `onPress` on a button, a `PopoverTrigger` (a `DialogTrigger`) around the trigger and the `Popover`, and a calendar and range calendar of `@internationalized/date` values. It adds `@internationalized/date` and `react-aria-components` to your dependencies. shadcn's own `label` item imports `React` without using it, which fails a project that sets `noUnusedLocals` (the Vite template does) until you remove that import.
 
-Known limits of the React Aria date range: `RangeCalendar` reports a range only when both ends are picked, so Apply keeps the last complete range while a first click waits for its second. With 10 to 12 Nov set, a click on the 20th and Apply gives 10 to 12 Nov back (Base UI and Radix commit the 20th alone), and on an empty field one click leaves Apply disabled, so a one-day range takes two clicks. An optional date and an optional range have a Clear button in the popover, since React Aria's calendars never report an empty value. A React Aria `Button` drops `aria-invalid`, so the date, range and drop zone triggers mark themselves with `data-invalid`. The slider takes no `autoFocus`: shadcn's `Slider` renders its thumbs itself.
+Known limits of the React Aria date range: `RangeCalendar` reports a range only when both ends are picked, so Apply keeps the last complete range while a first click waits for its second. With 10 to 12 Nov set, a click on the 20th and Apply gives 10 to 12 Nov back (Base UI and Radix commit the 20th alone), and on an empty field one click leaves Apply disabled, so a one-day range takes two clicks. An optional date and an optional range have a Clear button in the popover, since React Aria's calendars never report an empty value. A React Aria `Button` drops `aria-invalid`, so the date, range and drop zone triggers mark themselves with `data-invalid`.
 
 ```sh
 pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form-aria
@@ -86,11 +86,11 @@ used. Wrappers and primitives each have their own pair of directories.
 | Wrappers   | `registry/shared/forms`      | `registry/<base>/overlays/forms` |
 | Primitives | `registry/shared/primitives` | `registry/<base>/primitives`     |
 
-| Base       | Overrides                                                                                                                   | Aggregate item      |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| Base UI    | combobox, multiple select, number field, slider                                                                             | `schema-form`       |
-| Radix UI   | combobox, multiple select, number field, slider, popover button                                                             | `schema-form-radix` |
-| React Aria | combobox, number field, phone input, drop zone, date and date range pickers, array elements, wizard blocks + 7 RAC overlays | `schema-form-aria`  |
+| Base       | Overrides                                                                                                                           | Aggregate item      |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Base UI    | combobox, multiple select, number field, slider                                                                                     | `schema-form`       |
+| Radix UI   | combobox, multiple select, number field, slider, popover button                                                                     | `schema-form-radix` |
+| React Aria | combobox, number field, slider, phone input, drop zone, date and date range pickers, array elements, wizard blocks + 6 RAC overlays | `schema-form-aria`  |
 
 An override must genuinely differ from the shared file it shadows. `pnpm run registry:check` fails on any override that
 is byte-identical to its shared original, so a base cannot accumulate copies that silently drift.

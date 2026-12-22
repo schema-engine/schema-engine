@@ -1,13 +1,39 @@
 'use client';
 
 import { Slider as SliderPrimitive } from 'radix-ui';
-import type { ComponentProps, Ref } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type Ref } from 'react';
 import { cn } from '@/lib/utils';
+
+/**
+ * Focuses the thumb once it has been placed, and hands it to `ref` too.
+ *
+ * @remarks
+ * A Radix slider takes `autoFocus` only on a root that cannot take focus. It waits for the first frame, because the
+ * thumb is hidden until Radix has placed it, after the effects of the mount.
+ */
+function useThumbRef(ref: Ref<HTMLSpanElement> | undefined, autoFocus: boolean | undefined) {
+	const thumb = useRef<HTMLSpanElement>(null);
+	const [focusOnMount] = useState(autoFocus);
+	useEffect(() => {
+		if (!focusOnMount) return;
+		const frame = requestAnimationFrame(() => thumb.current?.focus());
+		return () => cancelAnimationFrame(frame);
+	}, [focusOnMount]);
+	return useCallback(
+		(element: HTMLSpanElement | null) => {
+			thumb.current = element;
+			return typeof ref === 'function' ? ref(element) : undefined;
+		},
+		[ref],
+	);
+}
 
 type SliderProps = Omit<
 	ComponentProps<typeof SliderPrimitive.Root>,
 	'value' | 'defaultValue' | 'onValueChange' | 'onChange' | 'ref'
 > & {
+	/** The text of the field's label, for a library that names a thumb from a string. */
+	label: string;
 	value: number;
 	onChange: (value: number) => void;
 	/** The thumb's focus target, the element a screen reader lands on. */
@@ -23,6 +49,8 @@ type SliderProps = Omit<
  * are those of shadcn's `slider`; change them here to match your theme.
  */
 function Slider({
+	label: _label,
+	autoFocus,
 	value,
 	onChange,
 	ref,
@@ -33,6 +61,8 @@ function Slider({
 	'aria-readonly': readOnly,
 	...props
 }: SliderProps) {
+	const thumbRef = useThumbRef(ref, autoFocus);
+
 	return (
 		<SliderPrimitive.Root
 			data-slot="slider"
@@ -54,7 +84,7 @@ function Slider({
 				/>
 			</SliderPrimitive.Track>
 			<SliderPrimitive.Thumb
-				ref={ref}
+				ref={thumbRef}
 				data-slot="slider-thumb"
 				aria-labelledby={labelledBy}
 				aria-describedby={describedBy}

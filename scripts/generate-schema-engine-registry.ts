@@ -139,7 +139,6 @@ const PRIMITIVES: Record<PrimitiveName, PrimitiveSpec> = {
 		description: 'Slider primitive whose thumb takes what describes it, used by FormSlider.',
 		registryDependencies: [],
 		dependencies: [],
-		bases: ['base-ui', 'radix'],
 	},
 	'date-picker': {
 		title: 'Schema Engine date picker',
@@ -230,6 +229,10 @@ const BASES: Base[] = [
 				description:
 					'React Aria calendar popover primitives for single dates and date ranges used by FormDate and FormDateRange.',
 			},
+			slider: {
+				dependencies: ['react-aria-components'],
+				description: 'React Aria slider primitive whose thumb takes what describes it, used by FormSlider.',
+			},
 			'drop-zone': {
 				dependencies: ['react-aria-components', 'lucide-react'],
 				description: 'Schema Engine dropzone primitive built on React Aria DropZone.',
@@ -241,7 +244,6 @@ const BASES: Base[] = [
 		},
 		elementRegistryDependencies: {
 			'inputs/form-select': ['select', PRIMITIVE_ITEM.field],
-			'inputs/form-slider': ['slider', PRIMITIVE_ITEM.field],
 		},
 		omitPrimitiveFiles: ['popover-button.tsx'],
 	},
