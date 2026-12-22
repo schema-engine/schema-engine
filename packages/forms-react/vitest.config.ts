@@ -103,6 +103,7 @@ const optimizedDeps = [
 	'@base-ui/react/button',
 	'@base-ui/react/checkbox',
 	'@base-ui/react/dialog',
+	'@base-ui/react/field',
 	'@base-ui/react/input',
 	'@base-ui/react/merge-props',
 	'@base-ui/react/number-field',

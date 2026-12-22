@@ -138,6 +138,8 @@ pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form schema-engine
 
 The shadcn registry has one aggregate per component base: `schema-form` for Base UI, `schema-form-radix` for Radix UI and `schema-form-aria` for React Aria, with matching `schema-engine-form-recipes-radix` and `-aria` recipe items. Install one base per app. The React Aria port is written against shadcn's React Aria components (`isDisabled` and `onPress` on a button, a `PopoverTrigger` around the trigger and the popover, a calendar of calendar dates). The [shadcn registry README](https://github.com/schema-engine/schema-engine/blob/main/registry/README.md) lists every item.
 
+The Base UI port supports `@base-ui/react` 1.8 or later. The command does not change a version your app already has, so upgrade an older one yourself. We recommend 1.10 or later: before it, a slider that first renders in a hidden part of the page, such as a closed tab, stays without a thumb until its value changes.
+
 ### What you own
 
 The command copies source files into your project, and they are yours to read, edit and delete. `components/schema-engine/forms/` holds the form elements, the generated `registrations.ts` barrel, and `recipes/` with the shells, blocks, their CSS files and the generated `recipes/registrations.ts` barrel. `components/ui/schema-engine/components/` holds the primitives the elements share, such as the field wrapper and `controls.css`. The copied files use your own `ui` components (`Button`, `Input`, `Label`), and a later `shadcn add` overwrites a file only after it asks.

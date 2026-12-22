@@ -1,4 +1,3 @@
-import { StrictMode } from 'react';
 import { render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { expect, test } from 'vitest';
@@ -20,12 +19,9 @@ function SliderInPage({ hidden }: { hidden: boolean }) {
 
 /**
  * Mounts a slider whose thumb stays hidden until `show` is called, several frames later.
- *
- * @remarks `StrictMode` is needed: without its second run of the effects, Base UI 1.8 never shows the thumb of a slider
- * that mounted in a hidden part of the page.
  */
 async function renderHidden() {
-	const { rerender } = render(<SliderInPage hidden />, { wrapper: StrictMode });
+	const { rerender } = render(<SliderInPage hidden />);
 	for (let frame = 0; frame < 3; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
 	expect(document.activeElement).toBe(document.body);
 	return { show: () => rerender(<SliderInPage hidden={false} />) };
