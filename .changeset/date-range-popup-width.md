@@ -2,4 +2,4 @@
 '@schema-engine/forms-react': patch
 ---
 
-The date range popup of the Base UI and Radix ports now stays within a narrow or short page and scrolls inside when it must; before, parts of it could not be reached. Copy the date picker primitive again to get the fix.
+The date range popup now stays within a narrow or short page and scrolls inside when it must, and so does the phone input's list of countries on a short one; before, parts of them could not be reached. Copy the date picker and phone input primitives again to get the fix.

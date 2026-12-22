@@ -15,17 +15,28 @@ function outsideThePage(popup: HTMLElement): string[] {
 		.map((element) => element.getAttribute('aria-label') ?? element.textContent ?? element.tagName);
 }
 
-/**
- * Every control of the popup the user cannot bring into the window, by scrolling the popup or the page.
- */
-function outOfReach(popup: HTMLElement): string[] {
-	return [...popup.querySelectorAll<HTMLElement>('button, input')]
-		.filter((control) => {
-			control.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-			const { top, bottom, left, right } = control.getBoundingClientRect();
-			return top < -1 || bottom > window.innerHeight + 1 || left < -1 || right > window.innerWidth + 1;
-		})
-		.map((control) => control.getAttribute('aria-label') ?? control.textContent ?? control.tagName);
+/** Whether a press in the middle of `control` lands on it, or on the part of the popup that holds it while it is disabled. */
+function isInSight(popup: HTMLElement, control: HTMLElement): boolean {
+	const { left, top, width, height } = control.getBoundingClientRect();
+	const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+	return !!hit && popup.contains(hit) && (control.contains(hit) || hit.contains(control));
+}
+
+/** Every control of the popup the user cannot bring into sight by turning the wheel over it, from its top to its end, but those React Aria shows a screen reader only. */
+async function outOfReach(popup: HTMLElement): Promise<string[]> {
+	const controls = [...popup.querySelectorAll<HTMLElement>('button, input')].filter(
+		(control) => control.offsetWidth > 1,
+	);
+	const missing = new Set(controls);
+	const look = () => missing.forEach((control) => isInSight(popup, control) && missing.delete(control));
+	await userEvent.wheel(popup, { delta: { y: -1000 } });
+	for (let turn = 0; turn < 8 && missing.size > 0; turn++) {
+		look();
+		await userEvent.wheel(popup, { delta: { y: 60 } });
+		await new Promise((resolve) => setTimeout(resolve, 50));
+	}
+	look();
+	return [...missing].map((control) => control.getAttribute('aria-label') ?? control.textContent ?? control.tagName);
 }
 
 /** A screen too short for the whole popup of a range, as a phone held sideways is. */
@@ -101,7 +112,7 @@ export function describeDateRangePopup(port: string): void {
 						return top >= 0 && bottom <= window.innerHeight;
 					})
 					.toBe(true);
-				expect(outOfReach(popup)).toEqual([]);
+				expect(await outOfReach(popup)).toEqual([]);
 			},
 		);
 
