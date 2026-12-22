@@ -31,9 +31,13 @@ import { createLayoutTheme } from '@/lib/layout-theme';
  * and `hidden` moved out of the item rule: its `display` chain, resets and gates are gone, and six range queries, one
  * per slot, set `display: none` on the items whose class hides them there. Each is emitted in every theme: the layer is
  * what lets a host rule win, and a stylesheet cannot know which documents set `hidden`.
+ *
+ * The two rules for a grid's plain children then added 159 raw bytes and took the gzipped size to 1803: each also
+ * selects the children of a `se-grid-contents` host, which has no box, so the grid lays those children out itself.
+ * Without the second selector a plain element inside such a host takes one track.
  */
-const RAW_BUDGET_BYTES = 12_302;
-const GZIP_BUDGET_BYTES = 1_800;
+const RAW_BUDGET_BYTES = 12_461;
+const GZIP_BUDGET_BYTES = 1_820;
 
 describe('the default theme stylesheet size', () => {
 	const css = createLayoutTheme().css;

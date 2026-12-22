@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'vitest';
-import { createLayoutTheme, gridElement, type GridElement } from '@/index';
+import { createLayoutTheme, GRID_CONTENTS_CLASS, gridElement, type GridElement } from '@/index';
 
 const frames: HTMLIFrameElement[] = [];
 
@@ -75,5 +75,49 @@ describe('the helper in a plain DOM host', () => {
 		const { inner, cells } = await render(360, 1400);
 		expect(getComputedStyle(inner).gridTemplateColumns.split(' ')).toHaveLength(1);
 		expect(cells[1]!.getBoundingClientRect().top).toBeGreaterThan(cells[0]!.getBoundingClientRect().top);
+	});
+});
+
+describe('a box-less host', () => {
+	const theme = createLayoutTheme();
+	const mounted: HTMLElement[] = [];
+
+	afterEach(() => {
+		for (const element of mounted.splice(0)) element.remove();
+	});
+
+	/** Mounts a plain child of a host that has no box, in a 12-track grid or in a subgrid of one. */
+	function mountHosted(subgrid: boolean) {
+		const container = document.createElement('div');
+		container.style.width = '1200px';
+		const style = document.createElement('style');
+		style.textContent = theme.css;
+		const grid = make(
+			document,
+			'div',
+			gridElement(theme, 'grid', { grid: { gap: 'none' }, elements: [{ grid: { width: 'half' } }] }),
+		);
+		const parent = subgrid ? make(document, 'div', gridElement(theme, 'grid', { subgrid: true })) : grid;
+		if (subgrid) grid.append(parent);
+		const host = document.createElement('div');
+		host.className = GRID_CONTENTS_CLASS;
+		host.style.display = 'contents';
+		const child = document.createElement('div');
+		child.style.height = '20px';
+		host.append(child);
+		parent.append(host);
+		container.append(style, grid);
+		document.body.append(container);
+		mounted.push(container);
+		return { grid, child };
+	}
+
+	test.each([
+		['a 12-track grid', false],
+		['a subgrid', true],
+	])('lets its plain child span the full row of %s', (_case, subgrid) => {
+		const { grid, child } = mountHosted(subgrid);
+		expect(getComputedStyle(grid).gridTemplateColumns.split(' ')).toHaveLength(12);
+		expect(child.getBoundingClientRect().width).toBe(grid.getBoundingClientRect().width);
 	});
 });

@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, test } from 'vitest';
-import { GRID_CLASS, GRID_CONTAINER_CLASS, GRID_ITEM_CLASS, GRID_SUBGRID_CLASS, createLayoutTheme } from '@/index';
+import {
+	GRID_CLASS,
+	GRID_CONTAINER_CLASS,
+	GRID_CONTENTS_CLASS,
+	GRID_ITEM_CLASS,
+	GRID_SUBGRID_CLASS,
+	createLayoutTheme,
+} from '@/index';
 import { findSubgridChainBreaks } from '@/testing';
 
 const theme = createLayoutTheme({});
@@ -46,6 +53,17 @@ describe('findSubgridChainBreaks', () => {
 			</div>`);
 		expect(findSubgridChainBreaks(host)).toEqual([]);
 		expect(innerTracks(host), 'the browser passes the four tracks down').toBe(4);
+	});
+
+	test('takes a box-less host in the chain for no break', () => {
+		const host = mount(`
+			<div ${grid}>
+				<div ${item(theme.id)}>
+					<div class="${GRID_CONTENTS_CLASS}" style="display:contents">${inner}</div>
+				</div>
+			</div>`);
+		expect(findSubgridChainBreaks(host)).toEqual([]);
+		expect(innerTracks(host)).toBe(4);
 	});
 
 	test('passes a container-mode grid whose query wrapper sits above the grid, not in the chain', () => {
