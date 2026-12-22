@@ -151,6 +151,12 @@ export interface BuilderActionBaseContext {
 		 */
 		getDerived: (id: string) => DerivedResult | undefined;
 		/**
+		 * Asks again for the derivation `id` when its result is an `error`: the runtime's `retryDerived`.
+		 *
+		 * @remarks Optional so a context built by hand (a test of an action) need not set it; the runtime always sets it.
+		 */
+		retryDerived?: (id: string) => void;
+		/**
 		 * Validates the whole form, recording and showing its errors, and says how that ended.
 		 *
 		 * @remarks `'overtaken'` is no verdict: an edit or a reset outran the check, so ask again and do not treat it as invalid.

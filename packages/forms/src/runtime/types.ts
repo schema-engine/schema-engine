@@ -285,6 +285,21 @@ export interface FormRuntime {
 	 * elements that read it take part nowhere (see {@link DerivedResult}).
 	 */
 	getDerived: (id: string) => DerivedResult | undefined;
+	/**
+	 * Asks again for the derivation `id` when its result is an `error`, keeping every value of the form: what a "Try again"
+	 * control calls.
+	 *
+	 * @remarks
+	 * The error is dropped and the derivation is asked for the inputs it has now, without waiting out its `debounce`, so it
+	 * is `pending`, with its last answer in `value`, and `subscribe` listeners are told. One that failed because a
+	 * derivation it reads failed asks for that one again, and follows its answer. It does nothing for a result that is not
+	 * an `error`, for a derivation nothing has read and for an id the form lists none by. A synchronous `derive` is pure,
+	 * so it fails as before, and so does a `path` that names nothing in a `ready` answer. A derivation that only hidden
+	 * elements read is asked when one of them shows. `submit` and `validate` retry nothing by themselves.
+	 *
+	 * Optional so that a runtime written by hand need not have it; `createFormRuntime` always gives it.
+	 */
+	retryDerived?: (id: string) => void;
 	getSnapshot: () => FormRuntimeSnapshot;
 	getServerSnapshot: () => FormRuntimeSnapshot;
 	subscribe: (listener: () => void) => () => void;

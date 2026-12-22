@@ -273,6 +273,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * another function could show a list the checks do not judge by.
 	 */
 	const getDerived = derivedResults?.get ?? (() => undefined);
+	const retryDerived = derivedResults?.retry ?? (() => undefined);
 	let operation: Operation | undefined;
 	const { container, internals } = createRuntimeContainer(
 		{
@@ -554,6 +555,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		setValue: (name, value) => container.setValue(name, value),
 		getValue: (name) => container.getValue(name),
 		getDerived,
+		retryDerived,
 		validate: () => {
 			host.sync?.();
 			return container.validate();
@@ -1239,6 +1241,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			};
 		},
 		getDerived,
+		retryDerived,
 		getSnapshot,
 		getServerSnapshot: () => serverSnapshot,
 		subscribe(listener) {

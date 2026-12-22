@@ -67,6 +67,8 @@ export interface DerivedStoreOptions {
 export interface DerivedStore {
 	/** The result of the derivation `id`, or `undefined` when the form lists none. */
 	readonly get: (id: string) => DerivedResult | undefined;
+	/** See `FormRuntime.retryDerived`. */
+	readonly retry: (id: string) => void;
 	/** Forgets what was held and aborts what runs when the form was reset since the store last looked, so a reset needs no reader to take effect. */
 	sync(): void;
 	/**
@@ -522,17 +524,21 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		);
 	}
 
+	/** Ends the wait for quiet of a lane, and starts the inputs that waited for it. */
+	const endWait = (lane: Lane): void => {
+		clearTimeout(lane.timer);
+		lane.timer = undefined;
+		lane.burstStart = undefined;
+		pump(lane);
+	};
+
 	/** Starts the wait for quiet, which each change of the inputs restarts and `maxWait` caps from the first change. */
 	const wait = (lane: Lane, debounce: Debounce): void => {
 		const now = Date.now();
 		lane.burstStart ??= now;
 		const delay = debounceDelay(debounce, lane.burstStart, now);
 		clearTimeout(lane.timer);
-		lane.timer = setTimeout(() => {
-			lane.timer = undefined;
-			lane.burstStart = undefined;
-			pump(lane);
-		}, delay);
+		lane.timer = setTimeout(() => endWait(lane), delay);
 	};
 
 	/** Asks for an answer for `wanted`, which is `pending` until it arrives. */
@@ -740,6 +746,32 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		return resolve(id, pass);
 	};
 
+	/**
+	 * Drops the error held for `id`, after the errors held for the derivations it reads, and asks again; `false` when it
+	 * holds none.
+	 *
+	 * @remarks
+	 * What it reads goes first, so a derivation that only failed with one of them finds it `pending` rather than failed.
+	 * The wait of a `debounce` is for typing, so a retry ends it at once.
+	 */
+	const forgetFailure = (id: string): boolean => {
+		if (held.get(id)?.result.status !== 'error') return false;
+		for (const source of Object.values(entries.get(id)!.inputs)) {
+			if (isDerivedReference(source)) forgetFailure(source.$from);
+		}
+		held.delete(id);
+		pass = undefined;
+		get(id);
+		const lane = lanes.get(id);
+		if (lane?.timer !== undefined) endWait(lane);
+		return true;
+	};
+
+	const retry = (id: string): void => {
+		sync();
+		if (forgetFailure(id)) options.onChange();
+	};
+
 	const props = (element: object): Readonly<Record<string, unknown>> | undefined => {
 		const registration = options.elements?.registry.get(String((element as { $type?: unknown }).$type));
 		return registration?.bindable?.length
@@ -828,6 +860,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 
 	return {
 		get,
+		retry,
 		valueSchema,
 		bindDefaults(container, start) {
 			if (!options.elements) return;

@@ -122,7 +122,7 @@ The engine reads each derivation lazily, so a request starts when something read
 - **A change ends the run it overtook at once.** The run is aborted when the inputs change, not at the next read, and an answer is kept only if its inputs are still the current ones. Nothing new starts until something reads the result. A derivation that is read only by another one is not asked while that one cannot run (an input of its own is empty). The readers of a result are the derivations and the bound elements of the form: a run whose readers are all hidden is aborted and none starts while they are (see [Bind a prop to a result](#bind-a-prop-to-a-result)), and a run that nobody in the form reads, which `getDerived`, an action or the debugger may, is aborted only when its own inputs change.
 - **`debounce` waits for quiet.** `debounce: 300` on the entry, or `{ wait, maxWait }` as for [actions](/docs/forms/actions), restarts a wait at each change of the inputs and asks only when it ends. It delays an asynchronous derivation only; a synchronous one answers at once.
 - **A `derive` that ignores `signal` holds its lane.** The engine drops its answer when it is aborted, but cannot stop it, so the next run waits for it to settle. Pass `signal` on, as above, unless `derive` only awaits `fetch`, which rejects as soon as `signal` aborts.
-- **Answers are cached for the session.** The answer for the inputs a derivation was asked is kept, up to 32 per derivation. Going back to inputs it already answered is `ready` at once with no request. `reset` clears the cache, and a change of the form's config makes a new runtime, which starts with an empty one. Only `ready` answers are kept: an `error` is asked again. Inputs that have no exact written form (a `File`, a `Map`, a `Date`, a class instance, `NaN`) are never cached, since two different ones could share a key. A synchronous derivation is not cached, since its result is kept while its inputs stay the same.
+- **Answers are cached for the session.** The answer for the inputs a derivation was asked is kept, up to 32 per derivation. Going back to inputs it already answered is `ready` at once with no request. `reset` clears the cache, and a change of the form's config makes a new runtime, which starts with an empty one. Only `ready` answers are kept. A failed derivation is not asked again by itself: only when its inputs change or when you [retry it](#try-again). Inputs that have no exact written form (a `File`, a `Map`, a `Date`, a class instance, `NaN`) are never cached, since two different ones could share a key. A synchronous derivation is not cached, since its result is kept while its inputs stay the same.
 - **`derive` is not called before the form is mounted.** Before it is (server markup, the first render) an asynchronous derivation is `idle` with `reason: 'unmounted'`, and `derive` is not called, so nothing is requested on a server. Mounting runs it, and `debounce` delays its call until the wait ends. The engine calls `derive` once per run.
 
 ### The origins a derivation may reach
@@ -519,9 +519,90 @@ runtime.container.setValue('age', 45);
 export const years = runtime.getDerived('years-left');
 ```
 
+## Try again
+
+A request can fail for a moment, and nothing asks it again while the inputs stay the same: not a render, not `validate` and not `submit`. `runtime.retryDerived(id)` does, for a result that is an `error`. It drops the error and asks for the inputs of now without waiting out `debounce`, so the result is `pending`, with the last answer in `value`, and every value of the form stays. A derivation that failed because one it reads failed asks for that one again. For any other result, and for an id the form does not list, it does nothing. A derivation that only hidden elements read is asked when one of them shows.
+
+`retryDerived` is optional on the `FormRuntime` type and on `context.form`, so a runtime or a context written by hand need not have it; the runtime the engine gives you always does, hence the `?.` below.
+
+In React, read the result with `useDerived`, take the runtime from `useFormRuntime`, and give the component to `FormRenderer` as a child. The paragraph takes the focus before the button goes, so a keyboard user keeps their place:
+
+```tsx title="retry-derived.react.tsx"
+import { useDerived, useFormRuntime } from '@schema-engine/forms-react/hooks';
+
+export function RetryDerived({ id }: { id: string }) {
+	const status = useDerived(id)?.status;
+	const runtime = useFormRuntime();
+	return (
+		<p tabIndex={-1}>
+			<output>{status === 'error' ? 'This could not be loaded.' : status === 'pending' ? 'Loading.' : ''}</output>
+			{status === 'error' && (
+				<button
+					type="button"
+					onClick={(event) => {
+						event.currentTarget.parentElement?.focus();
+						runtime.retryDerived?.(id);
+					}}
+				>
+					Try again
+				</button>
+			)}
+		</p>
+	);
+}
+```
+
+In Radiant, an element of your own reaches the runtime with [`FormController`](/docs/forms-radiant/form-controls#read-the-form-from-your-own-element):
+
+```tsx title="retry-projection.tsx"
+import { FormController } from '@schema-engine/forms-radiant';
+
+class RetryProjection extends HTMLElement {
+	readonly form = new FormController(this);
+	private stop?: () => void;
+
+	connectedCallback() {
+		const message = document.createElement('output');
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.textContent = 'Try again';
+		button.hidden = true;
+		this.tabIndex = -1;
+		this.replaceChildren(message, button);
+
+		let unsubscribe: (() => void) | undefined;
+		const unwatch = this.form.watchRuntime((runtime) => {
+			unsubscribe?.();
+			const paint = () => {
+				const status = runtime?.getDerived('projection')?.status;
+				message.textContent =
+					status === 'error' ? 'This could not be loaded.' : status === 'pending' ? 'Loading.' : '';
+				button.hidden = status !== 'error';
+			};
+			button.onclick = () => {
+				this.focus();
+				runtime?.retryDerived?.('projection');
+			};
+			unsubscribe = runtime?.subscribe(paint);
+			paint();
+		});
+		this.stop = () => {
+			unsubscribe?.();
+			unwatch();
+		};
+	}
+
+	disconnectedCallback() {
+		this.stop?.();
+	}
+}
+
+customElements.define('retry-projection', RetryProjection);
+```
+
 ## Read it in an action
 
-An action reads a result with `context.form.getDerived(id)`, which answers what the runtime does for the values the form holds when the action runs. A context built by hand for a test supplies it too (`getDerived: () => undefined` when the action reads none). Check `status` before using `value`.
+An action reads a result with `context.form.getDerived(id)`, which answers what the runtime does for the values the form holds when the action runs. A context built by hand for a test supplies it too (`getDerived: () => undefined` when the action reads none). Check `status` before using `value`. An action asks a failed derivation again with `context.form.retryDerived?.(id)` (see [Try again](#try-again)).
 
 ```ts title="read-quote.ts"
 import * as z from 'zod/mini';
