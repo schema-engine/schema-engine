@@ -74,7 +74,7 @@ const cases: Case[] = [
 			await userEvent.click(await screen.findByRole('option', { name: 'One star' }));
 			await userEvent.click(await screen.findByRole('option', { name: 'Two stars' }));
 			await userEvent.keyboard('{Escape}');
-			/* The popover keeps the page inert while it leaves, so a press before it has gone reaches nothing. */
+			/* The popover lies over the submit button until its exit animation has ended, so a press before that can end on it. */
 			await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
 		},
 		submits: { ratings: [1, 2] },
