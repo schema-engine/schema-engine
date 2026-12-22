@@ -274,12 +274,12 @@ export function createValidator(form: ValidatedForm): Validator {
 		const { ids } = state();
 		const index = form.dependencyIndex();
 		const claimed = signals.claim(planned);
-		const run = tracker.start(
+		const started = tracker.start(
 			names?.map((name) => anchorOf(ids, name)),
 			mode.exact === true,
 			mode.signal,
 		);
-		const superseded = (current: string): boolean => tracker.superseded(run, current, resolveNow);
+		const superseded = (current: string): boolean => tracker.superseded(started, current, resolveNow);
 		const marked = (paths: readonly string[], mark: true | undefined) =>
 			setSelfEach(
 				state().validating,
@@ -291,14 +291,14 @@ export function createValidator(form: ValidatedForm): Validator {
 			index,
 			claimed,
 			superseded,
-			outdated: () => tracker.outdated(run),
+			outdated: () => tracker.outdated(started),
 			finish(found: Parameters<ValidatedForm['commit']>[0] = {}): void {
 				const released = planned.flatMap((path) => {
 					const current = now(path);
 					return current !== undefined && !superseded(current) ? [current] : [];
 				});
 				signals.release(claimed);
-				tracker.finish(run);
+				tracker.finish(started);
 				commit({ ...found, validating: marked(released, undefined) });
 			},
 		};

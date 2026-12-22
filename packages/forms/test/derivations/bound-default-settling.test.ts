@@ -39,6 +39,18 @@ const start = (entry: Record<string, unknown> = {}, elements: unknown[] = [age, 
 const validatingPaths = (form: ReturnType<typeof start>) =>
 	Object.keys(form.runtime.container.getSnapshot().validating);
 
+/** Runs `work` this many microtasks after the answer 25 is in, to fall between the end of a wait and what follows it. */
+const afterAnswer = (form: ReturnType<typeof start>, microtasks: number, work: () => void) => {
+	let done = false;
+	form.runtime.container.subscribe(() => {
+		if (done || form.value('years') !== 25) return;
+		done = true;
+		let after = Promise.resolve();
+		for (let count = 0; count < microtasks; count += 1) after = after.then(() => undefined);
+		void after.then(work);
+	});
+};
+
 describe('a check of a field a pending derivation writes', () => {
 	test('submit waits for the answer and captures it', async () => {
 		const form = start();
@@ -49,18 +61,6 @@ describe('a check of a field a pending derivation writes', () => {
 		expect(await submitting).toBe('submitted');
 		expect(form.onSubmit).toHaveBeenCalledWith({ age: 40, years: 25 }, expect.anything());
 	});
-
-	/** Runs `work` this many microtasks after the answer 25 is in, to fall between the end of a wait and what follows it. */
-	const afterAnswer = (form: ReturnType<typeof start>, microtasks: number, work: () => void) => {
-		let done = false;
-		form.runtime.container.subscribe(() => {
-			if (done || form.value('years') !== 25) return;
-			done = true;
-			let after = Promise.resolve();
-			for (let count = 0; count < microtasks; count += 1) after = after.then(() => undefined);
-			void after.then(work);
-		});
-	};
 
 	test('a change of what a default is derived from, however soon after the answer, is never submitted with the old default', async () => {
 		for (let microtasks = 0; microtasks < 12; microtasks += 1) {
