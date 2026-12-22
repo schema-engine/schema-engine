@@ -27,6 +27,8 @@
 :where(.se-sidebar-shell__progress) {
 	flex-shrink: 0;
 	align-self: stretch;
+	/* The gap is outside the 18rem, as in the Radiant sidebar, also where a CSS reset sets border-box. */
+	box-sizing: content-box;
 	width: 18rem;
 	padding-right: var(--se-space, 2rem);
 }

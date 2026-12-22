@@ -3,7 +3,7 @@ import { findFieldControl } from '@ecopages/radiant-ui/form';
 import { jsx } from '@ecopages/jsx/jsx-runtime';
 import * as z from 'zod/mini';
 import { defineInput, type ConstraintLogic, createFormEngine } from '@schema-engine/forms';
-import type { ConstraintElement } from '@/components/internals/constraint-element';
+import type { ElementHost } from '@/components/internals/element-host';
 import { createRoot } from '@ecopages/jsx/client';
 import { FormController } from '@/adapters/radiant/controller';
 import { containerOf, fieldOf, hasFieldOf, isFieldDisabled } from './mount-field';
@@ -47,7 +47,7 @@ test('authored disabled survives live constraints', async () => {
 		await expect.poll(() => form.container).toBeTruthy();
 		const field = fieldOf(host, 'ref');
 		containerOf(form.host).setValue('mode', 'manual');
-		await expect.poll(() => host.querySelector('se-constraint')?.hasAttribute('hidden')).toBe(true);
+		await expect.poll(() => host.querySelector('se-element')?.hasAttribute('hidden')).toBe(true);
 		expect(isFieldDisabled(field)).toBe(true);
 	} finally {
 		root.unmount();
@@ -92,7 +92,7 @@ async function mountFieldSet(fieldSet: Record<string, unknown>) {
 	return {
 		form,
 		field,
-		wrapper: host.querySelector<HTMLElement>('[data-se-constraint-field="address"]')!,
+		wrapper: host.querySelector<HTMLElement>('[data-se-element-path="address"]')!,
 	};
 }
 
@@ -193,7 +193,7 @@ test('a row field of an authored disabled array stays disabled after live constr
 
 		containerOf(form.host).setValue('contacts.0.phone', 'hide');
 
-		await expect.poll(() => email()!.closest<HTMLElement>('[data-se-constraint-field]')!.hidden).toBe(true);
+		await expect.poll(() => email()!.closest<HTMLElement>('[data-se-element-path]')!.hidden).toBe(true);
 		expect(isFieldDisabled(email()!)).toBe(true);
 	} finally {
 		root.unmount();
@@ -413,7 +413,7 @@ const rowForm = [
 
 test('changing the fieldPath of a connected host resolves its siblings in the new row', async () => {
 	const { host } = await mountForm(rowForm, { rows: [{ kind: 'hide' }, { kind: 'show' }] });
-	const wrapper = () => host.querySelector<ConstraintElement>('[data-se-constraint-field="rows.0.tag"]')!;
+	const wrapper = () => host.querySelector<ElementHost>('[data-se-element-path="rows.0.tag"]')!;
 	const first = wrapper();
 	await expect.poll(() => first.hidden).toBe(true);
 
@@ -464,7 +464,7 @@ test('a require released after a failed check clears its error', async () => {
 
 test('array rows evaluate their constraints independently, including a row added later', async () => {
 	const { form, host } = await mountForm(rowForm, { rows: [{ kind: 'hide' }, { kind: 'show' }] });
-	const hidden = () => [...host.querySelectorAll<HTMLElement>('se-constraint')].map((wrapper) => wrapper.hidden);
+	const hidden = () => [...host.querySelectorAll<HTMLElement>('se-element')].map((wrapper) => wrapper.hidden);
 	await expect.poll(hidden).toEqual([true, false]);
 
 	containerOf(form.host).setValue('rows.0.kind', 'show');
@@ -564,7 +564,7 @@ test('a control that connects after its field takes the disable the form holds f
 	const form = new FormController(host.querySelector('rui-form')!);
 	try {
 		await expect.poll(() => form.container).toBeTruthy();
-		const column = host.querySelector('[data-se-constraint-field="late"] se-field [data-ref="field"]')!;
+		const column = host.querySelector('[data-se-element-path="late"] se-field [data-ref="field"]')!;
 		const control = document.createElement('se-masked-input') as SeMaskedInput;
 		control.setAttribute('name', 'late');
 		column.append(control);
@@ -689,15 +689,14 @@ test('a control that loses its name is released from the requirement of its old 
 	expect(control.getAttribute('aria-required')).not.toBe('true');
 });
 
-test('a server-hidden wrapper stays hidden through hydration until values say otherwise', async () => {
-	const hiddenStates: { target: Node; hidden: boolean }[] = [];
+test('a host the first render hides is never shown while the form binds, until values say otherwise', async () => {
+	/** How often the host went from shown to hidden: once, when it is rendered. */
+	let hides = 0;
 	const observer = new MutationObserver((records) => {
-		for (const { target } of records) {
-			if (target.nodeName === 'SE-CONSTRAINT')
-				hiddenStates.push({ target, hidden: (target as HTMLElement).hidden });
-		}
+		hides += records.filter(({ target, oldValue }) => target.nodeName === 'SE-ELEMENT' && oldValue === null).length;
 	});
-	observer.observe(document.body, { attributes: true, subtree: true, attributeFilter: ['hidden'] });
+	observer.observe(document.body, { subtree: true, attributeFilter: ['hidden'], attributeOldValue: true });
+	onTestFinished(() => observer.disconnect());
 	const { form, host } = await mountForm(
 		[
 			{ $type: 'input', id: 'mode', name: 'mode' },
@@ -705,27 +704,21 @@ test('a server-hidden wrapper stays hidden through hydration until values say ot
 		],
 		{ mode: 'hide' },
 	);
-	try {
-		const wrapper = host.querySelector<ConstraintElement>('se-constraint')!;
-		await new Promise((resolve) => setTimeout(resolve, 100));
-		expect(wrapper.hidden).toBe(true);
-		expect(hiddenStates.filter(({ target }) => target === wrapper).map(({ hidden }) => hidden)).not.toContain(
-			false,
-		);
+	const wrapper = host.querySelector<ElementHost>('se-element')!;
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	expect(wrapper.hidden).toBe(true);
+	expect(hides).toBeLessThanOrEqual(1);
 
-		containerOf(form.host).setValue('mode', 'show');
-		await expect.poll(() => wrapper.hidden).toBe(false);
-	} finally {
-		observer.disconnect();
-	}
+	containerOf(form.host).setValue('mode', 'show');
+	await expect.poll(() => wrapper.hidden).toBe(false);
 });
 
 test('a server-rendered hidden wrapper keeps its snapshot while no instance publishes values', async () => {
 	const host = document.createElement('div');
-	host.innerHTML = `<se-constraint hidden data-se-constraint-field="ref" data-se-constraints='${JSON.stringify(hideWhen('mode', 'hide'))}'></se-constraint>`;
+	host.innerHTML = `<se-element hidden data-se-element-path="ref" data-se-constraints='${JSON.stringify(hideWhen('mode', 'hide'))}'></se-element>`;
 	document.body.append(host);
 	try {
-		const wrapper = host.querySelector<ConstraintElement>('se-constraint')!;
+		const wrapper = host.querySelector<ElementHost>('se-element')!;
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		expect(wrapper.hidden).toBe(true);
 	} finally {
@@ -772,7 +765,7 @@ test('an unnamed constrained element in an array row resolves its siblings in th
 	root.render(
 		FormRenderer({ config, engine: noteEngine, defaultValues: { rows: [{ kind: 'hide' }, { kind: 'show' }] } }),
 	);
-	const hidden = () => [...host.querySelectorAll<HTMLElement>('se-constraint')].map((wrapper) => wrapper.hidden);
+	const hidden = () => [...host.querySelectorAll<HTMLElement>('se-element')].map((wrapper) => wrapper.hidden);
 	const form = new FormController(host.querySelector('rui-form')!);
 	try {
 		await expect.poll(() => hidden().length).toBe(2);

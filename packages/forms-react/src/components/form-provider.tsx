@@ -8,7 +8,7 @@ import {
 	type FormRuntime,
 	type FormValues,
 } from '@schema-engine/forms';
-import { focusStep } from '../lib/focus-step.js';
+import { focusStep } from '@schema-engine/forms/browser';
 import { getObjectIdentity } from '../lib/object-identity.js';
 import { FormStateContext, type FormStateContextValue } from '../hooks/form-state/context.js';
 import { createFieldRegistry, type FieldRegistry } from '../hooks/form-state/field-registry.js';

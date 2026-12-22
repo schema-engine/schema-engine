@@ -36,25 +36,25 @@ function node<T>(self: T | undefined, children: Children<T> | undefined): Node<T
 	return children === undefined ? { self } : self === undefined ? { children } : { self, children };
 }
 
-function withChild<T>(
+/** A copy of the children of `parent` with each `[segment, child]` of `changes` in place, `undefined` removing one. */
+function withChildren<T>(
 	parent: Node<T> | undefined,
-	segment: string,
-	child: Node<T> | undefined,
+	changes: ReadonlyArray<readonly [string, Node<T> | undefined]>,
 	isArray: boolean,
-): Node<T> | undefined {
+): Children<T> | undefined {
 	const children = parent?.children;
 	if (Array.isArray(children) || (!children && isArray)) {
-		const rows = (children ?? []) as readonly (Node<T> | undefined)[];
-		const index = Number(segment);
-		const next = Array.from({ length: Math.max(rows.length, index + 1) }, (_, i) => rows[i]);
-		next[index] = child;
-		return node(parent?.self, trimmed(next));
+		const rows = [...((children ?? []) as readonly (Node<T> | undefined)[])];
+		for (const [segment, child] of changes) rows[Number(segment)] = child;
+		return trimmed(Array.from(rows));
 	}
 	const next = createMap<Node<T>>();
 	for (const [key, value] of Object.entries((children ?? {}) as Record<string, Node<T>>)) next[key] = value;
-	if (child === undefined) delete next[segment];
-	else next[segment] = child;
-	return node(parent?.self, Object.keys(next).length === 0 ? undefined : next);
+	for (const [segment, child] of changes) {
+		if (child === undefined) delete next[segment];
+		else next[segment] = child;
+	}
+	return Object.keys(next).length === 0 ? undefined : next;
 }
 
 function trimmed<T>(rows: readonly (Node<T> | undefined)[]): Children<T> | undefined {
@@ -63,22 +63,55 @@ function trimmed<T>(rows: readonly (Node<T> | undefined)[]): Children<T> | undef
 	return length === 0 ? undefined : rows.length === length ? rows : rows.slice(0, length);
 }
 
-/** Rewrites the node at `path`, copying only the nodes along the path; nothing is created for `undefined`. */
+/** What a node becomes. */
+type NodeChange<T> = (current: Node<T> | undefined) => Node<T> | undefined;
+
+/** The changes of one node and of the nodes below it. */
+interface Changes<T> {
+	change?: NodeChange<T>;
+	readonly below: Map<string, Changes<T>>;
+}
+
+function changed<T>(
+	current: Node<T> | undefined,
+	{ change, below }: Changes<T>,
+	prefix: string,
+	isArrayAt: IsArrayAt,
+): Node<T> | undefined {
+	const children: Array<[string, Node<T> | undefined]> = [];
+	for (const [segment, changes] of below) {
+		const existing = childAt(current, segment);
+		const child = changed(existing, changes, join(prefix, segment), isArrayAt);
+		if (!Object.is(child, existing)) children.push([segment, child]);
+	}
+	const next =
+		children.length === 0 ? current : node(current?.self, withChildren(current, children, isArrayAt(prefix)));
+	return change ? change(next) : next;
+}
+
+/**
+ * Rewrites the node at each path of `changes`, a node after those below it; nothing is created for `undefined`.
+ *
+ * @param isArrayAt - The kind of children a new node gets; left out by a change that creates none.
+ *
+ * @remarks One pass over all of them copies each node along the paths once, however many paths share it.
+ */
 function update<T>(
 	tree: Tree<T>,
-	path: string,
-	isArrayAt: IsArrayAt,
-	change: (current: Node<T> | undefined) => Node<T> | undefined,
+	changes: Iterable<readonly [string, NodeChange<T>]>,
+	isArrayAt: IsArrayAt = () => false,
 ): Tree<T> {
-	const segments = segmentsOf(path);
-	const write = (current: Node<T> | undefined, depth: number, prefix: string): Node<T> | undefined => {
-		if (depth === segments.length) return change(current);
-		const existing = childAt(current, segments[depth]);
-		const child = write(existing, depth + 1, join(prefix, segments[depth]));
-		if (Object.is(child, existing)) return current;
-		return withChild(current, segments[depth], child, isArrayAt(prefix));
-	};
-	return write(tree, 0, '');
+	const root: Changes<T> = { below: new Map() };
+	for (const [path, change] of changes) {
+		let at = root;
+		for (const segment of segmentsOf(path)) {
+			let next = at.below.get(segment);
+			if (!next) at.below.set(segment, (next = { below: new Map() }));
+			at = next;
+		}
+		at.change = change;
+	}
+	return changed(tree, root, '', isArrayAt);
 }
 
 /** The node at `path`. */
@@ -103,9 +136,29 @@ export function coveredAt<T>(tree: Tree<T>, path: string): boolean {
 	return false;
 }
 
+/**
+ * Sets the state of exactly each path of `states`; `undefined` clears it.
+ *
+ * @remarks A check marks every field of a form, and writing its paths one by one would copy the node that holds them once per field.
+ */
+export function setSelfEach<T>(
+	tree: Tree<T>,
+	states: ReadonlyArray<readonly [string, T | undefined]>,
+	isArrayAt: IsArrayAt,
+): Tree<T> {
+	return update(
+		tree,
+		states.map(([path, self]) => [
+			path,
+			(current) => (Object.is(self, current?.self) ? current : node(self, current?.children)),
+		]),
+		isArrayAt,
+	);
+}
+
 /** Sets the state of exactly `path`; `undefined` clears it. */
 export function setSelfAt<T>(tree: Tree<T>, path: string, self: T | undefined, isArrayAt: IsArrayAt): Tree<T> {
-	return update(tree, path, isArrayAt, (current) => node(self, current?.children));
+	return setSelfEach(tree, [[path, self]], isArrayAt);
 }
 
 /** Marks `path` unless it is already covered. */
@@ -115,22 +168,12 @@ export function markAt(tree: Tree<true>, path: string, isArrayAt: IsArrayAt): Tr
 
 /** Clears the state of `path` and of everything below it. */
 export function clearAt<T>(tree: Tree<T>, path: string): Tree<T> {
-	return update(
-		tree,
-		path,
-		() => false,
-		() => undefined,
-	);
+	return update(tree, [[path, () => undefined]]);
 }
 
 /** Clears the state of exactly `path`, keeping what is below it. */
 export function clearSelfAt<T>(tree: Tree<T>, path: string): Tree<T> {
-	return update(
-		tree,
-		path,
-		() => false,
-		(current) => node(undefined, current?.children),
-	);
+	return update(tree, [[path, (current) => node(undefined, current?.children)]]);
 }
 
 /** Clears the state of the paths around `path`, the form included, keeping `path` and what is below it. */
@@ -148,16 +191,16 @@ export function clearAround<T>(tree: Tree<T>, path: string): Tree<T> {
  * @remarks This is the splice of a row operation, applied to one tree.
  */
 export function reorderAt<T>(tree: Tree<T>, path: string, order: ReadonlyArray<number | undefined>): Tree<T> {
-	return update(
-		tree,
-		path,
-		() => false,
-		(current) => {
-			const rows = current?.children;
-			if (!Array.isArray(rows)) return current;
-			return node(current?.self, trimmed(order.map((from) => (from === undefined ? undefined : rows[from]))));
-		},
-	);
+	return update(tree, [
+		[
+			path,
+			(current) => {
+				const rows = current?.children;
+				if (!Array.isArray(rows)) return current;
+				return node(current?.self, trimmed(order.map((from) => (from === undefined ? undefined : rows[from]))));
+			},
+		],
+	]);
 }
 
 function conform<T>(current: Node<T>, value: unknown): Node<T> | undefined {
@@ -190,12 +233,7 @@ function conform<T>(current: Node<T>, value: unknown): Node<T> | undefined {
  * state; the state of `path` itself and of fields an object does not currently hold is kept.
  */
 export function conformAt<T>(tree: Tree<T>, path: string, value: unknown): Tree<T> {
-	return update(
-		tree,
-		path,
-		() => false,
-		(current) => (current ? conform(current, value) : current),
-	);
+	return update(tree, [[path, (current) => current && conform(current, value)]]);
 }
 
 /** Every mark of the tree by dotted path; the form's own is at `''`. */
@@ -211,11 +249,6 @@ export function entries<T>(tree: Tree<T>, path = '', out: [string, T][] = []): [
 		}
 	}
 	return out;
-}
-
-/** A tree from marks by dotted path. */
-export function fromEntries<T>(marks: ReadonlyArray<readonly [string, T]>, isArrayAt: IsArrayAt): Tree<T> {
-	return marks.reduce<Tree<T>>((tree, [path, self]) => setSelfAt(tree, path, self, isArrayAt), undefined);
 }
 
 /** The previous tree when `next` holds the same state, else `next` with every unchanged branch shared. */
@@ -244,3 +277,7 @@ export function stable<T>(previous: Tree<T>, next: Tree<T>): Tree<T> {
 	}
 	return Object.is(previous.self, next.self) && children === before ? previous : node(next.self, children);
 }
+
+/** Whether `path`, something above it or something below it is marked. */
+export const hasMarkAround = (tree: Tree<true>, path: string): boolean =>
+	coveredAt(tree, path) || nodeAt(tree, path) !== undefined;

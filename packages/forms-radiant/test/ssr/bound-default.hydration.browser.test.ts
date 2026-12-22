@@ -3,13 +3,13 @@ import { expect, inject, onTestFinished, test } from 'vitest';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormInstanceElement } from '@/components/form-instance.script';
 import { FormStepElement } from '@/components/form-step';
-import { ConstraintElement } from '@/components/internals/constraint-element';
+import { ElementHost } from '@/components/internals/element-host';
 import { FormRendererElement } from '@/components/internals/form-renderer.script';
 import { FormFieldElement } from '@/elements/form-field';
 import { createBoundDefaultEngine } from './bound-default-hydration';
 
 /** The host modules the package root imports for their effect, as a client that binds the engine of a server-rendered form has them. */
-const hosts = [FormRendererElement, FormInstanceElement, FormStepElement, ConstraintElement, FormFieldElement];
+const hosts = [FormRendererElement, FormInstanceElement, FormStepElement, ElementHost, FormFieldElement];
 
 /** The server's markup with the client's engine, after `before` has run over it, as a visitor acts before the hosts upgrade. */
 function hydrate(before: (app: HTMLElement) => void = () => {}) {

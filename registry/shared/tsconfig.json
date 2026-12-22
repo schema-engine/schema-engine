@@ -12,9 +12,8 @@
 			"@/*": ["../../packages/forms-react/src/*"],
 			"@/components/ui/schema-engine/components/*": ["./primitives/*", "../base-ui/primitives/*"],
 			"@/components/schema-engine/forms/*": ["./forms/*"],
-			"@/components/ui/calendar": ["../../packages/forms-react/.storybook/ui/calendar.tsx"],
-			"@/components/ui/*": ["./ui-stubs/*", "../ui-stubs/*"],
-			"@/lib/utils": ["../ui-stubs/lib/utils.ts"]
+			"@/components/ui/*": ["../../packages/forms-react/.storybook/ui/*"],
+			"@/lib/utils": ["../../packages/forms-react/.storybook/lib/utils.ts"]
 		}
 	},
 	"include": ["./forms/**/*.ts", "./forms/**/*.tsx", "./primitives/**/*.tsx", "./primitives/**/*.ts"]

@@ -3,7 +3,7 @@ import { expect, inject, onTestFinished, test, vi } from 'vitest';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormInstanceElement } from '@/components/form-instance.script';
 import { FormStepElement } from '@/components/form-step';
-import { ConstraintElement } from '@/components/internals/constraint-element';
+import { ElementHost } from '@/components/internals/element-host';
 import { FormRendererElement } from '@/components/internals/form-renderer.script';
 import { FormFieldElement } from '@/elements/form-field';
 import { createFormEngine } from '@schema-engine/forms';
@@ -30,7 +30,7 @@ vi.mock('@/elements/inputs/form-combobox', async (importOriginal) => {
 	return importOriginal();
 });
 
-const hosts = [FormRendererElement, FormInstanceElement, FormStepElement, ConstraintElement, FormFieldElement];
+const hosts = [FormRendererElement, FormInstanceElement, FormStepElement, ElementHost, FormFieldElement];
 
 test('a combobox the server rendered keeps its markup while the chunk is on its way and upgrades when it arrives', async () => {
 	expect(hosts.every((host) => customElements.getName(host) !== null)).toBe(true);

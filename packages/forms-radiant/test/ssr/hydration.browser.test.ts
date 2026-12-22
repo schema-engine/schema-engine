@@ -189,14 +189,14 @@ test.each([
 	expect(container.getSnapshot().errors[name]?.type).toBe(type);
 });
 
-test('a hydrated constraint host keeps its server node and follows the form values', async () => {
+test('a hydrated element host keeps its server node and follows the form values', async () => {
 	const { root } = mount();
-	const wrapper = root.querySelector<HTMLElement>('se-constraint[data-se-constraint-field="vat"]')!;
+	const wrapper = root.querySelector<HTMLElement>('se-element[data-se-element-path="vat"]')!;
 	const field = fieldOf(wrapper, 'vat');
 	expect(wrapper.hidden).toBe(true);
 	await expect.poll(() => new FormController(field).container).toBeTruthy();
 	expect(wrapper.hidden).toBe(true);
-	expect(root.querySelector('se-constraint[data-se-constraint-field="vat"]')).toBe(wrapper);
+	expect(root.querySelector('se-element[data-se-element-path="vat"]')).toBe(wrapper);
 
 	readContainer(field).setValue('contact', 'show');
 	await expect.poll(() => wrapper.hidden).toBe(false);

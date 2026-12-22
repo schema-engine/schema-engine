@@ -41,7 +41,7 @@ test('a step the values skip still has its fields in the markup, so the step is 
 test('a field of that step with a constraint of its own is rendered hidden, not left out', () => {
 	const html = renderToString(jsx(FormInstance, { config, engine }));
 
-	expect(html).toMatch(/<se-constraint[^>]*data-se-constraint-field="details"[^>]*hidden/);
+	expect(html).toMatch(/<se-element[^>]*data-se-element-path="details"[^>]*hidden/);
 	expect(html).toContain('name="details"');
 });
 

@@ -1,5 +1,5 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { describe, expect, expectTypeOf, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { isStandardSchema, safeParseStandardSchema, standardSchema } from '../src';
 
@@ -85,5 +85,51 @@ describe('safeParseStandardSchema', () => {
 		} as const;
 
 		expect(() => safeParseStandardSchema(asyncSchema, 1)).toThrow('Async Standard Schema validation');
+	});
+
+	describe('with a check that has no synchronous answer', () => {
+		const unhandled = vi.fn<(reason: unknown) => void>();
+		const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+		beforeEach(() => {
+			unhandled.mockClear();
+			process.on('unhandledRejection', unhandled);
+		});
+		afterEach(() => void process.off('unhandledRejection', unhandled));
+
+		it('starts a Zod check once, throws, and handles its rejection', async () => {
+			const check = vi.fn(async () => {
+				throw new Error('down');
+			});
+			const schema = z.object({ name: z.string().check(z.refine(check)) });
+
+			expect(() => safeParseStandardSchema(schema, { name: 'ada' })).toThrow('Async Standard Schema validation');
+			await settled();
+
+			expect(check).toHaveBeenCalledOnce();
+			expect(unhandled).not.toHaveBeenCalled();
+		});
+
+		it('handles the rejection of a schema of another library', async () => {
+			const schema = standardSchema<string>((() => Promise.reject(new Error('down'))) as never);
+
+			expect(() => safeParseStandardSchema(schema, 'ada')).toThrow('Async Standard Schema validation');
+			await settled();
+
+			expect(unhandled).not.toHaveBeenCalled();
+		});
+
+		it('throws what a synchronous Zod check throws, and leaves nothing behind', async () => {
+			const schema = z.string().check(
+				z.refine(() => {
+					throw new TypeError('broken check');
+				}),
+			);
+
+			expect(() => safeParseStandardSchema(schema, 'ada')).toThrow('broken check');
+			await settled();
+
+			expect(unhandled).not.toHaveBeenCalled();
+		});
 	});
 });

@@ -18,10 +18,21 @@ type MultipleSelectProps = {
 /**
  * A select of several options over your `ui/select`: the trigger goes in it as in a `Select`.
  *
- * @remarks It is Base UI's own multiple select, which marks the chosen options in a multiselectable list and keeps the list open over picks.
+ * @remarks
+ * It is Base UI's own multiple select, which marks the chosen options in a multiselectable list and keeps the list open
+ * over picks. When the list changes, Base UI also drops the keys it no longer holds, with the reason `none`, which no
+ * pick has: what the form holds is the caller's to change, so that write is not passed on.
  */
-function MultipleSelect(props: MultipleSelectProps) {
-	return <Select multiple {...props} />;
+function MultipleSelect({ onValueChange, ...props }: MultipleSelectProps) {
+	return (
+		<Select
+			multiple
+			{...props}
+			onValueChange={(value: string[], { reason }) => {
+				if (reason !== 'none') onValueChange(value);
+			}}
+		/>
+	);
 }
 
 /**

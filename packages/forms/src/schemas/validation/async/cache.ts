@@ -1,4 +1,4 @@
-import { unbound, type FormFetch } from '../../../lib/form-fetch.js';
+import type { AsyncAnswerCache } from '../types.js';
 
 /** What makes two `async` rule requests the same request. */
 export interface AsyncValidationRequest {
@@ -25,67 +25,40 @@ const sortedKeys = (record: Readonly<Record<string, unknown>> = {}) =>
 export const asyncRequestKey = ({ method, url, headers, payload }: AsyncValidationRequest) =>
 	JSON.stringify([method, url, sortedKeys(headers), sortedKeys(payload)]);
 
+const DEFAULT_TTL = 5 * 60 * 1000;
+const MAX_ENTRIES = 1000;
+
 /**
- * In-memory cache of the answers an `async` rule's endpoint gave, by request key.
+ * The answer under `key` (for a request, {@link asyncRequestKey}) if it is younger than both `ttl` and the entry's own
+ * TTL, else `undefined`.
  *
  * @remarks
- * It holds the answer, not a verdict: each rule reads it by its own `expectedResponse`, `message` and `cacheTTL`,
- * so a rule whose request was already answered reuses that answer and never another rule's verdict. An entry's
- * own TTL, that of the rule that wrote it, caps how long any rule can read it.
+ * The cache holds the answer, not a verdict: each rule reads it by its own `expectedResponse`, `message` and `cacheTTL`,
+ * so a rule whose request was already answered reuses that answer and never another rule's verdict. An entry's own TTL,
+ * that of the rule that wrote it, caps how long any rule can read it. An answer is fresh while its age is below the TTL,
+ * so a TTL of `0` reads nothing.
  */
-class AsyncValidationCache {
-	private readonly cache = new Map<string, CacheEntry>();
-	private readonly defaultTTL = 5 * 60 * 1000;
-	private readonly maxSize = 1000;
-
-	/**
-	 * The answer under `key` (for a request, {@link asyncRequestKey}) if it is younger than both `ttl` and the entry's own TTL, else `undefined`.
-	 *
-	 * @remarks An answer is fresh while its age is below the TTL, so a TTL of `0` reads nothing.
-	 */
-	get(key: string, ttl?: number): unknown {
-		const entry = this.cache.get(key);
-		if (!entry) return undefined;
-		const age = Date.now() - entry.timestamp;
-		if (age >= entry.ttl) {
-			this.cache.delete(key);
-			return undefined;
-		}
-		return age >= (ttl ?? this.defaultTTL) ? undefined : entry.answer;
+export function readAnswer(cache: AsyncAnswerCache, key: string, ttl: number = DEFAULT_TTL): unknown {
+	const entry = cache.get(key) as CacheEntry | undefined;
+	if (!entry) return undefined;
+	const age = Date.now() - entry.timestamp;
+	if (age >= entry.ttl) {
+		cache.delete(key);
+		return undefined;
 	}
-
-	set(key: string, answer: unknown, ttl?: number): void {
-		const now = Date.now();
-		for (const [key, entry] of this.cache) {
-			if (now - entry.timestamp >= entry.ttl) this.cache.delete(key);
-		}
-		this.cache.delete(key);
-		this.cache.set(key, { answer, timestamp: now, ttl: ttl ?? this.defaultTTL });
-		if (this.cache.size > this.maxSize) {
-			const [oldest] = this.cache.keys();
-			this.cache.delete(oldest);
-		}
-	}
+	return age >= ttl ? undefined : entry.answer;
 }
 
-const cachesByFetch = new WeakMap<FormFetch, AsyncValidationCache>();
-
-/**
- * The answer cache of the rules whose requests go through `fetch`.
- * Expired entries are evicted lazily on get/set.
- *
- * @remarks
- * Keyed by the request function, so an answer is served only to a rule whose `fetch` produced it: an engine whose
- * `fetch` refuses or allowlists never reads what another engine's `fetch` answered. Engines given the same `fetch`, or
- * none (the global one), share a cache, as they share the function; a CSRF policy wraps the `fetch` per engine, so each
- * such engine has its own.
- */
-export function asyncValidationCacheFor(fetch: FormFetch): AsyncValidationCache {
-	const base = unbound(fetch);
-	let cache = cachesByFetch.get(base);
-	if (!cache) {
-		cache = new AsyncValidationCache();
-		cachesByFetch.set(base, cache);
+/** Keeps `answer` under `key`, dropping the expired entries and, past {@link MAX_ENTRIES}, the oldest. */
+export function writeAnswer(cache: AsyncAnswerCache, key: string, answer: unknown, ttl: number = DEFAULT_TTL): void {
+	const now = Date.now();
+	for (const [other, entry] of cache as Map<string, CacheEntry>) {
+		if (now - entry.timestamp >= entry.ttl) cache.delete(other);
 	}
-	return cache;
+	cache.delete(key);
+	cache.set(key, { answer, timestamp: now, ttl } satisfies CacheEntry);
+	if (cache.size > MAX_ENTRIES) {
+		const [oldest] = cache.keys();
+		cache.delete(oldest);
+	}
 }

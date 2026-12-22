@@ -218,7 +218,14 @@ export interface CreateFormRuntimeOptions<TAction extends FormActionConfig = For
 	host: FormRuntimeHost;
 	/** Called with the values that passed validation and matched the form's value schemas, after the submit actions and before the success trigger. */
 	onSubmit?: (data: TValues, helpers: FormSubmitHelpers) => void | Promise<void>;
-	/** Called when the values change, never for an error, a touch or a validation result. */
+	/**
+	 * Called when the values change, never for an error, a touch or a validation result.
+	 *
+	 * @remarks
+	 * What it throws is logged, as for a `subscribe` listener, and stops nothing. It is called synchronously and what it
+	 * returns is not read, so an async function handles its own rejections, unlike `onSubmit`, `onAction` and
+	 * `onActionResults`, which the runtime awaits.
+	 */
 	onChange?: (data: FormValues) => void;
 	/** Called with each submit action that succeeded, and the values that passed. Typed by the engine's actions. */
 	onAction?: (action: TAction, data: TValues) => void | Promise<void>;
@@ -281,8 +288,39 @@ export interface FormRuntime {
 	 * elements that read it take part nowhere (see {@link DerivedResult}).
 	 */
 	getDerived: (id: string) => DerivedResult | undefined;
+	/**
+	 * The result of the derivation `id` as it was before the form was mounted, over the container's server snapshot.
+	 *
+	 * @remarks
+	 * What the server rendered, however long after mount it is read, so it is the server snapshot of `getDerived` for a
+	 * renderer that hydrates part of a form late: give it as React's `getServerSnapshot`. A synchronous derivation is
+	 * answered over the start values and an asynchronous one is `idle` with reason `unmounted`. It starts no request.
+	 *
+	 * Optional so that a runtime written by hand need not have it; `createFormRuntime` always gives it.
+	 */
+	getServerDerived?: (id: string) => DerivedResult | undefined;
+	/**
+	 * Asks again for the derivation `id` when its result is an `error`, keeping every value of the form: what a "Try again"
+	 * control calls.
+	 *
+	 * @remarks
+	 * The error is dropped and the derivation is asked for the inputs it has now, without waiting out its `debounce`, so it
+	 * is `pending`, with its last answer in `value`, and `subscribe` listeners are told. One that failed because a
+	 * derivation it reads failed asks for that one again, and follows its answer. It does nothing for a result that is not
+	 * an `error` with the values of now, and for an id the form lists none by. A synchronous `derive` is pure,
+	 * so it fails as before, and so does a `path` that names nothing in a `ready` answer. A derivation that only hidden
+	 * elements read is asked when one of them shows. `submit` and `validate` retry nothing by themselves.
+	 *
+	 * Optional so that a runtime written by hand need not have it; `createFormRuntime` always gives it.
+	 */
+	retryDerived?: (id: string) => void;
 	getSnapshot: () => FormRuntimeSnapshot;
 	getServerSnapshot: () => FormRuntimeSnapshot;
+	/**
+	 * Calls `listener` after each change of the snapshot and of a derived result; returns the function that stops.
+	 *
+	 * @remarks A listener that throws is logged and stops nothing. It is not awaited, as `onChange` is not.
+	 */
 	subscribe: (listener: () => void) => () => void;
 	/** Validates the current step and moves to the next active one. */
 	next: () => Promise<NavigationOutcome>;

@@ -57,6 +57,19 @@ function whenAllAbort(signals: readonly (AbortSignal | undefined)[]): { signal?:
 	};
 }
 
+let callers = 0;
+
+/**
+ * `scope` for one caller whose results are its own: its calls still replace the pending ones of others under the same
+ * key, but never share an outcome with them, so a call replaced by another caller's resolves `skipped`.
+ */
+export function debounceApart(scope: DebounceScope): DebounceScope {
+	const caller = ++callers;
+	return {
+		debounce: (fn, delay, key, input, signal) => scope.debounce(fn, delay, key, `${caller}:${input}`, signal),
+	};
+}
+
 /** Creates keyed debounce state private to its owner. */
 export function createDebounceScope(): DebounceScope {
 	const pending = new Map<string, PendingDebounce>();

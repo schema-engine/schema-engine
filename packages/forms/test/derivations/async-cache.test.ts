@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { defineDerivation } from '@/derivations/define-derivation';
-import { createDerivationCache, DERIVATION_CACHE_LIMIT, inputsKey } from '@/derivations/derivation-cache';
+import { createDerivationCache, DERIVATION_CACHE_LIMIT } from '@/derivations/derivation-cache';
 import { answer, fakeServer, flush, projectionEntry, spyOnWarnings, start, storeOf } from './async-fixtures';
 import { yearsToRetirement } from './fixtures';
 
@@ -174,49 +174,6 @@ describe('the answers a runtime keeps for an asynchronous derivation', () => {
 });
 
 describe('the cache of a derivation', () => {
-	test('writes the inputs in key order, so one object written two ways is one key', () => {
-		expect(inputsKey({ age: 40, salary: { b: 1, a: [2, { d: 1, c: 2 }] } })).toBe(
-			inputsKey({ salary: { a: [2, { c: 2, d: 1 }], b: 1 }, age: 40 }),
-		);
-		expect(inputsKey({ age: 40 })).not.toBe(inputsKey({ age: 41 }));
-		expect(inputsKey({ a: '1' })).not.toBe(inputsKey({ a: 1 }));
-	});
-
-	test('has no key for inputs it cannot write down, which are never cached', () => {
-		expect(inputsKey({ n: 1n })).toBeUndefined();
-		const loop: Record<string, unknown> = {};
-		loop.self = loop;
-		expect(inputsKey(loop)).toBeUndefined();
-	});
-
-	test.each([
-		['a Map', { m: new Map([[1, 2]]) }],
-		['a Set', { s: new Set([1]) }],
-		['a File', { f: new File(['a'], 'a.txt') }],
-		['a Date', { d: new Date(0) }],
-		['an instance of a class', { c: new (class Money {})() }],
-		['NaN', { n: Number.NaN }],
-		['Infinity', { n: Number.POSITIVE_INFINITY }],
-		['negative zero', { n: -0 }],
-		['a member that is undefined', { n: undefined }],
-		['a function', { f: () => 1 }],
-		['a symbol', { s: Symbol('s') }],
-		['one in a list', { list: [1, new Map()] }],
-	])('has no key for %s, which JSON would write as something else, so it is never cached', (_name, inputs) => {
-		expect(inputsKey(inputs)).toBeUndefined();
-	});
-
-	test('writes a plain record from the container, with no prototype, as one with the same members', () => {
-		const map = Object.assign(Object.create(null) as Record<string, unknown>, { a: 1, b: [true, null, 'x'] });
-		expect(inputsKey(map)).toBe(inputsKey({ b: [true, null, 'x'], a: 1 }));
-		expect(inputsKey(map)).toBeDefined();
-	});
-
-	test('writes the same object met twice as it is, since only a cycle has no text', () => {
-		const shared = { a: 1 };
-		expect(inputsKey({ x: shared, y: shared })).toBe(inputsKey({ x: { a: 1 }, y: { a: 1 } }));
-	});
-
 	test('drops the oldest entry past its limit and replaces an entry written again as the newest', () => {
 		const cache = createDerivationCache(2);
 		cache.write('d', 'a', 1);

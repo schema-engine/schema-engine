@@ -20,13 +20,13 @@ import {
 	addTargets,
 	appDir,
 	catalogVersion,
-	countTypeErrors,
 	dirProblem,
 	overridesYaml,
 	packedFile,
 	parseArgs,
 	passed,
 	pointDependenciesAtFiles,
+	readTypeErrors,
 	smokeOutcome,
 	summarize,
 	type Options,
@@ -170,7 +170,8 @@ function runSmoke(app: string): Pick<Result, 'smokeFailed' | 'smokePassed'> {
  * @remarks
  * Nothing here is a stand-in: the app's `ui` components are the ones shadcn installs, and the registry is added by the
  * shadcn CLI. The type check runs before the smoke test is copied in, so it counts only the files the registry
- * installed, and the smoke test runs even when it fails, so one run reports both. The exit status is 1 when either fails.
+ * installed and shadcn's own, and the smoke test runs even when it fails, so one run reports both. The exit status is 1
+ * when either fails; `KNOWN_TYPE_ERRORS` names the errors of shadcn that do not.
  */
 function main(): number {
 	const print = process.argv.indexOf('--print-version');
@@ -198,7 +199,7 @@ function main(): number {
 	const result: Result = {
 		base: options.base,
 		source: options.source,
-		typeErrors: types.status === 0 ? 0 : Math.max(countTypeErrors(types.output), 1),
+		...readTypeErrors(types.status, types.output, options.base.id),
 		...smoke,
 	};
 

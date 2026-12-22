@@ -14,7 +14,8 @@ import { ValidationSuperseded } from '../schemas/validation/errors.js';
 import { isMarked } from '../state-container/selectors.js';
 import { getValueAtPath } from '../lib/path-values.js';
 import { ABSENT, answerDerivation, derivationIssue, isAbsent, prepareInputs } from './evaluate.js';
-import { createDerivationCache, inputsKey } from './derivation-cache.js';
+import { createDerivationCache } from './derivation-cache.js';
+import { exactKey } from '../lib/exact-key.js';
 import { derivationFetch } from './origin-fetch.js';
 import { sameContent } from '../lib/same-content.js';
 import { isDerivedReference, ownKeysOf, readReferencePath, type FormDerivationInput } from './reference.js';
@@ -50,6 +51,8 @@ export interface DerivedStoreOptions {
 	/** The origins, beside the page's own, that the `fetch` a derivation receives may reach. */
 	readonly origins: readonly string[];
 	readonly read: () => DerivedStoreSource;
+	/** What the form held before it was mounted, the container's server snapshot, which {@link DerivedStore.getServer} reads. */
+	readonly readServer: () => DerivedStoreSource;
 	/** Called when a derivation that runs over time settles with an answer that is still wanted, so a subscriber can read it. */
 	readonly onChange: () => void;
 	/** The ids whose inputs `validateForm` could not compare with the fields they read, which the store warns about when one is invalid. */
@@ -67,6 +70,10 @@ export interface DerivedStoreOptions {
 export interface DerivedStore {
 	/** The result of the derivation `id`, or `undefined` when the form lists none. */
 	readonly get: (id: string) => DerivedResult | undefined;
+	/** See `FormRuntime.getServerDerived`. */
+	readonly getServer: (id: string) => DerivedResult | undefined;
+	/** See `FormRuntime.retryDerived`. */
+	readonly retry: (id: string) => void;
 	/** Forgets what was held and aborts what runs when the form was reset since the store last looked, so a reset needs no reader to take effect. */
 	sync(): void;
 	/**
@@ -174,6 +181,11 @@ interface Pass {
 	readonly visiting: Set<string>;
 	/** A pass that only reads: it holds nothing, releases nothing, logs nothing and starts nothing, so it tells what the inputs are now. */
 	readonly dry: boolean;
+	/**
+	 * A dry pass over the form as it was before mount: it reads nothing the store has held, cached or answered since. It
+	 * does log a failure, as a server render reads by this pass alone.
+	 */
+	readonly beforeMount?: boolean;
 	/** Whether something that takes part reads `id`, so a run of it is worth asking for. */
 	readonly wanted: (id: string) => boolean;
 }
@@ -214,6 +226,9 @@ const UNMOUNTED: DerivedResult = Object.freeze({ status: 'idle', reason: 'unmoun
 const HIDDEN: DerivedResult = Object.freeze({ status: 'idle', reason: 'hidden' });
 
 const sameAs = (previous: DerivedResult, next: DerivedResult): boolean => sameContent(previous, next);
+
+/** For a pass that starts nothing. */
+const noneWanted = (): boolean => false;
 
 /** A result with no inputs it was computed from, because something it reads decided it before it could run. */
 const blocked = (result: DerivedResult): Held => ({ inputs: undefined, result });
@@ -420,19 +435,25 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			onThrow: (error) => thrown.push(error),
 		});
 
+	/** A pass over the form as it is now that changes nothing and starts nothing. */
+	const dryPass = (): Pass => {
+		const { values, participation } = options.read();
+		return {
+			values,
+			fields: participation.fields,
+			results: new Map(),
+			visiting: new Set(),
+			dry: true,
+			wanted: wantedOver(values, participation),
+		};
+	};
+
 	/** The inputs the derivation `id` would be asked now, or `undefined` when it could not run: read with no effect on what is held. */
 	const inputsNow = (id: string): Record<string, unknown> | undefined => {
 		const entry = entries.get(id);
 		if (!entry) return undefined;
-		const source = options.read();
-		const dry: Pass = {
-			values: source.values,
-			fields: source.participation.fields,
-			results: new Map(),
-			visiting: new Set([id]),
-			dry: true,
-			wanted: wantedOver(source.values, source.participation),
-		};
+		const dry = dryPass();
+		dry.visiting.add(id);
 		return plan(entry, dry).inputs;
 	};
 
@@ -441,7 +462,13 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		return now !== undefined && sameContent(now, inputs);
 	};
 
-	/** Holds `run` as the one in flight of its lane, and applies its answer when it settles if it is still wanted. */
+	/**
+	 * Holds `run` as the one in flight of its lane, and applies its answer when it settles if it is still wanted.
+	 *
+	 * @remarks
+	 * The bound defaults follow the answer before the waiting checks are woken, since a default it writes may start a
+	 * derivation they have to wait for too. The subscribers are told after the lane is settled and the checks are woken.
+	 */
 	const track = (
 		entry: FormDerivationInput,
 		lane: Lane,
@@ -450,28 +477,34 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		thrown: readonly unknown[],
 	): void => {
 		lane.running = run;
-		void outcome.then((answer) => {
-			if (lane.running === run) lane.running = undefined;
-			sync();
-			if (!run.controller.signal.aborted && !stillAsks(entry.id, run.inputs)) {
-				held.delete(entry.id);
-				pass = undefined;
-			} else if (!run.controller.signal.aborted) {
-				const settled = withLastValue(entry.id, answer);
-				held.set(entry.id, { inputs: run.inputs, result: settled });
-				if (settled.status === 'ready') {
-					lastValues.set(entry.id, settled.value);
-					if (run.key !== undefined) cache.write(entry.id, run.key, settled.value);
+		outcome
+			.then((answer) => {
+				if (lane.running === run) lane.running = undefined;
+				sync();
+				let applied = false;
+				if (!run.controller.signal.aborted && !stillAsks(entry.id, run.inputs)) {
+					held.delete(entry.id);
+					pass = undefined;
+				} else if (!run.controller.signal.aborted) {
+					const settled = withLastValue(entry.id, answer);
+					held.set(entry.id, { inputs: run.inputs, result: settled });
+					if (settled.status === 'ready') {
+						lastValues.set(entry.id, settled.value);
+						if (run.key !== undefined) cache.write(entry.id, run.key, settled.value);
+					}
+					logFailure(entry, settled, thrown);
+					pass = undefined;
+					applied = true;
+					defaults?.follow();
 				}
-				logFailure(entry, settled, thrown);
-				pass = undefined;
-				defaults?.follow();
-				options.onChange();
-				recheck();
-			}
-			pump(lane);
-			wake();
-		});
+				pump(lane);
+				wake();
+				if (applied) {
+					options.onChange();
+					recheck();
+				}
+			})
+			.catch((error: unknown) => logger.error('Applying a derived answer failed.', loggableError(error)));
 	};
 
 	/** Starts the newest wanted inputs of a lane once nothing runs in it, which keeps the runs of one derivation from overlapping. */
@@ -496,17 +529,21 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		);
 	}
 
+	/** Ends the wait for quiet of a lane, and starts the inputs that waited for it. */
+	const endWait = (lane: Lane): void => {
+		clearTimeout(lane.timer);
+		lane.timer = undefined;
+		lane.burstStart = undefined;
+		pump(lane);
+	};
+
 	/** Starts the wait for quiet, which each change of the inputs restarts and `maxWait` caps from the first change. */
 	const wait = (lane: Lane, debounce: Debounce): void => {
 		const now = Date.now();
 		lane.burstStart ??= now;
 		const delay = debounceDelay(debounce, lane.burstStart, now);
 		clearTimeout(lane.timer);
-		lane.timer = setTimeout(() => {
-			lane.timer = undefined;
-			lane.burstStart = undefined;
-			pump(lane);
-		}, delay);
+		lane.timer = setTimeout(() => endWait(lane), delay);
 	};
 
 	/** Asks for an answer for `wanted`, which is `pending` until it arrives. */
@@ -536,11 +573,13 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		const registration = options.registry.get(entry.$type);
 		const derivation = { id: entry.id, $type: entry.$type };
 		const report = (result: DerivedResult, thrown: readonly unknown[] = []): void => {
-			if (!current.dry) logFailure(entry, result, thrown);
+			if (!current.dry || current.beforeMount) logFailure(entry, result, thrown);
 		};
 		const drop = (): void => {
 			if (!current.dry) release(entry.id);
 		};
+		const keepLast = (result: DerivedResult): DerivedResult =>
+			current.beforeMount ? result : withLastValue(entry.id, result);
 		if (!registration) {
 			const result: DerivedResult = {
 				status: 'error',
@@ -596,16 +635,16 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		if (stop === 'error') {
 			const failed = upstreamIds.filter((_, index) => upstream[index]?.status === 'error');
 			return blocked(
-				withLastValue(entry.id, {
+				keepLast({
 					status: 'error',
 					value: undefined,
 					issues: failed.map((id) => derivationIssue('upstreamFailed', derivation, { upstream: id })),
 				}),
 			);
 		}
-		if (stop === 'pending') return blocked(withLastValue(entry.id, { status: 'pending', value: undefined }));
+		if (stop === 'pending') return blocked(keepLast({ status: 'pending', value: undefined }));
 		if (pathIssues.length > 0) {
-			const result = withLastValue(entry.id, { status: 'error', value: undefined, issues: pathIssues });
+			const result = keepLast({ status: 'error', value: undefined, issues: pathIssues });
 			report(result);
 			return blocked(result);
 		}
@@ -625,7 +664,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			return blocked(hidden ? HIDDEN : ABSENT);
 		}
 
-		const before = held.get(entry.id);
+		const before = current.beforeMount ? undefined : held.get(entry.id);
 		if (before?.inputs && sameContent(before.inputs, inputs)) return before;
 		const prepared = prepareInputs(registration, derivation, inputs);
 		if (!prepared.ready) {
@@ -635,8 +674,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		}
 		if (registration.async !== true) {
 			const thrown: unknown[] = [];
-			const result = withLastValue(
-				entry.id,
+			const result = keepLast(
 				callDerive(entry, registration, { inputs, parsed: prepared.inputs }, new AbortController(), thrown),
 			);
 			drop();
@@ -644,18 +682,18 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			report(result, thrown);
 			return { inputs, result };
 		}
-		const key = inputsKey(inputs);
-		const kept = key === undefined ? undefined : cache.read(entry.id, key);
+		const key = exactKey(inputs);
+		const kept = key === undefined || current.beforeMount ? undefined : cache.read(entry.id, key);
 		if (kept) {
 			drop();
 			if (!current.dry) lastValues.set(entry.id, kept.value);
 			return { inputs, result: { status: 'ready', value: kept.value } };
 		}
-		if (!mounted) {
+		if (!mounted || current.beforeMount) {
 			drop();
 			return { inputs, result: UNMOUNTED };
 		}
-		if (current.dry) return { inputs, result: withLastValue(entry.id, { status: 'pending', value: undefined }) };
+		if (current.dry) return { inputs, result: keepLast({ status: 'pending', value: undefined }) };
 		if (!current.wanted(entry.id)) {
 			return blocked(HIDDEN);
 		}
@@ -696,6 +734,24 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		return result;
 	}
 
+	let serverPass: Pass | undefined;
+	const getServer = (id: string): DerivedResult | undefined => {
+		if (!serverPass) {
+			const { values, participation } = options.readServer();
+			const { fields } = participation;
+			serverPass = {
+				values,
+				fields,
+				results: new Map(),
+				visiting: new Set(),
+				dry: true,
+				beforeMount: true,
+				wanted: noneWanted,
+			};
+		}
+		return resolve(id, serverPass);
+	};
+
 	const sync = (): void => {
 		const { generation } = options.read();
 		const last = seen;
@@ -712,6 +768,38 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			pass = { values: source.values, fields, results: new Map(), visiting: new Set(), dry: false, wanted };
 		}
 		return resolve(id, pass);
+	};
+
+	/**
+	 * Drops the error held for `id` and those held for the derivations it reads, and asks again.
+	 *
+	 * @remarks
+	 * What counts is the result of now, read in a dry pass: what `id` reads may have failed, or an input been cleared,
+	 * since anybody last read it. The errors are all dropped before any is asked, so a derivation that only failed with one
+	 * of them finds it `pending` rather than failed, and each is asked once however many of them read it. The wait of a
+	 * `debounce` is for typing, so a retry ends it at once.
+	 */
+	const retry = (id: string): void => {
+		sync();
+		const now = dryPass();
+		if (resolve(id, now)?.status !== 'error') return;
+		const failed = new Set<string>();
+		const collect = (at: string): void => {
+			if (failed.has(at) || now.results.get(at)?.status !== 'error') return;
+			failed.add(at);
+			for (const source of Object.values(entries.get(at)!.inputs)) {
+				if (isDerivedReference(source)) collect(source.$from);
+			}
+		};
+		collect(id);
+		for (const at of failed) held.delete(at);
+		pass = undefined;
+		get(id);
+		for (const at of failed) {
+			const lane = lanes.get(at);
+			if (lane?.timer !== undefined) endWait(lane);
+		}
+		options.onChange();
 	};
 
 	const props = (element: object): Readonly<Record<string, unknown>> | undefined => {
@@ -802,6 +890,8 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 
 	return {
 		get,
+		getServer,
+		retry,
 		valueSchema,
 		bindDefaults(container, start) {
 			if (!options.elements) return;
@@ -850,8 +940,8 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 				held.delete(id);
 				pass = undefined;
 			}
-			recheck();
 			wake();
+			recheck();
 		},
 		mount() {
 			mounted = true;

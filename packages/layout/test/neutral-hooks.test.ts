@@ -37,9 +37,9 @@ describe('the layout stylesheet hooks', () => {
 
 	const hideClasses = ['default', 'sm', 'md', 'lg', 'xl', '2xl'].map((slot) => `se-grid-hide-${slot}`);
 
-	test('class selectors are the neutral se-grid, se-grid-item, se-grid-hide-* and se-subgrid, scoped by data-se-theme', () => {
+	test('class selectors are the neutral se-grid, se-grid-item, se-grid-hide-*, se-subgrid and se-grid-contents, scoped by data-se-theme', () => {
 		const classes = new Set(Array.from(css.matchAll(/\.([a-z][\w-]*)/g), (match) => match[1]));
-		expect(classes).toEqual(new Set(['se-grid', 'se-grid-item', 'se-subgrid', ...hideClasses]));
+		expect(classes).toEqual(new Set(['se-grid', 'se-grid-item', 'se-subgrid', 'se-grid-contents', ...hideClasses]));
 		expect(css).toMatch(/\.se-subgrid\[data-se-theme="l[0-9a-z]+"\]\{/);
 		expect(css).toMatch(/\.se-grid\[data-se-theme="l[0-9a-z]+"\]\{/);
 		expect(css).toMatch(/\.se-grid-item\[data-se-theme="l[0-9a-z]+"\]\{/);
@@ -49,7 +49,7 @@ describe('the layout stylesheet hooks', () => {
 		const containerCss = createLayoutTheme({ grid: { query: 'container' } }).css;
 		const classes = new Set(Array.from(containerCss.matchAll(/\.([a-z][\w-]*)/g), (match) => match[1]));
 		expect(classes).toEqual(
-			new Set(['se-grid', 'se-grid-item', 'se-subgrid', 'se-grid-container', ...hideClasses]),
+			new Set(['se-grid', 'se-grid-item', 'se-subgrid', 'se-grid-contents', 'se-grid-container', ...hideClasses]),
 		);
 		expect(containerCss).toMatch(/\.se-grid-container\[data-se-theme="l[0-9a-z]+"\]\{/);
 		expect(selectorsOf(containerCss).filter((selector) => /form/i.test(selector))).toEqual([]);

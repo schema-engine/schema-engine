@@ -2,7 +2,6 @@ import { act, render, screen } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import type { ReactNode } from 'react';
 import * as z from 'zod/mini';
 import { createFormEngine, defineDerivation, defineInput } from '@schema-engine/forms';
 import {
@@ -20,30 +19,6 @@ import { FormRadio } from '../../../../registry/aria/overlays/forms/inputs/form-
 import { FormSelect } from '../../../../registry/aria/overlays/forms/inputs/form-select';
 import { FormCombobox } from '../../../../registry/aria/overlays/forms/inputs/form-combobox';
 import { FormCheckboxGroup } from '../../../../registry/aria/overlays/forms/inputs/form-checkbox-group';
-
-/** The shadcn React Aria `ui` components the aria overlays bind to: see `aria-choice-values.browser.test.tsx`. */
-vi.mock('@/components/ui/radio-group', async () => {
-	const rac = await import('react-aria-components');
-	return { RadioGroup: rac.RadioGroup, RadioGroupItem: rac.Radio };
-});
-vi.mock('@/components/ui/checkbox', async () => {
-	const rac = await import('react-aria-components');
-	return { Checkbox: rac.Checkbox };
-});
-vi.mock('@/components/ui/select', async () => {
-	const rac = await import('react-aria-components');
-	return {
-		Select: rac.Select,
-		SelectTrigger: rac.Button,
-		SelectValue: rac.SelectValue,
-		SelectContent: ({ children }: { children?: ReactNode }) => (
-			<rac.Popover>
-				<rac.ListBox>{children}</rac.ListBox>
-			</rac.Popover>
-		),
-		SelectItem: rac.ListBoxItem,
-	};
-});
 
 const BREEDS = {
 	dog: [
@@ -192,7 +167,10 @@ const cases: Case[] = [
 		options: async () => {
 			await userEvent.click(screen.getByRole('button', { name: /Breed/ }));
 			const shown = names(await screen.findAllByRole('option'));
+			/* The popover takes Escape once it holds focus, and the trigger is inert until it has closed. */
+			await expect.poll(() => screen.getByRole('listbox').contains(document.activeElement)).toBe(true);
 			await userEvent.keyboard('{Escape}');
+			await expect.poll(() => screen.queryByRole('listbox')).toBeNull();
 			return shown;
 		},
 	},

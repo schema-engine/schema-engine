@@ -16,6 +16,7 @@ type PrimitiveName =
 	| 'drop-zone'
 	| 'masked-input'
 	| 'number-field'
+	| 'slider'
 	| 'date-picker'
 	| 'multiple-select';
 type ItemType = 'registry:lib' | 'registry:ui' | 'registry:item' | 'registry:component' | 'registry:file';
@@ -75,6 +76,7 @@ const PRIMITIVE_ITEM: Record<PrimitiveName, string> = {
 	'drop-zone': 'schema-engine-form-dropzone-primitive',
 	'masked-input': 'schema-engine-form-masked-input-primitive',
 	'number-field': 'schema-engine-form-number-field-primitive',
+	slider: 'schema-engine-form-slider-primitive',
 	'date-picker': 'schema-engine-form-date-picker-primitive',
 	'multiple-select': 'schema-engine-form-multiple-select-primitive',
 };
@@ -132,6 +134,12 @@ const PRIMITIVES: Record<PrimitiveName, PrimitiveSpec> = {
 		registryDependencies: [],
 		dependencies: ['lucide-react'],
 	},
+	slider: {
+		title: 'Schema Engine slider',
+		description: 'Slider primitive whose thumb takes what describes it, used by FormSlider.',
+		registryDependencies: [],
+		dependencies: [],
+	},
 	'date-picker': {
 		title: 'Schema Engine date picker',
 		description: 'Calendar popover primitives for single dates and date ranges used by FormDate and FormDateRange.',
@@ -167,6 +175,10 @@ const BASES: Base[] = [
 				dependencies: ['@base-ui/react', 'lucide-react'],
 				description: 'Base UI number field primitive with stepper buttons used by FormNumber.',
 			},
+			slider: {
+				dependencies: ['@base-ui/react'],
+				description: 'Base UI slider primitive whose thumb takes what describes it, used by FormSlider.',
+			},
 		},
 	},
 	{
@@ -184,12 +196,10 @@ const BASES: Base[] = [
 				dependencies: ['react-aria-components', 'lucide-react'],
 				description: 'React Aria number field primitive with stepper buttons used by FormNumber.',
 			},
-		},
-		elementDependencies: {
-			'inputs/form-slider': ['radix-ui'],
-		},
-		elementRegistryDependencies: {
-			'inputs/form-slider': [PRIMITIVE_ITEM.field],
+			slider: {
+				dependencies: ['radix-ui'],
+				description: 'Radix slider primitive whose thumb takes what describes it, used by FormSlider.',
+			},
 		},
 	},
 	{
@@ -218,6 +228,10 @@ const BASES: Base[] = [
 				dependencies: ['@internationalized/date', 'date-fns', 'lucide-react', 'react-aria-components'],
 				description:
 					'React Aria calendar popover primitives for single dates and date ranges used by FormDate and FormDateRange.',
+			},
+			slider: {
+				dependencies: ['react-aria-components'],
+				description: 'React Aria slider primitive whose thumb takes what describes it, used by FormSlider.',
 			},
 			'drop-zone': {
 				dependencies: ['react-aria-components', 'lucide-react'],
@@ -395,7 +409,7 @@ const ELEMENTS: ElementSpec[] = [
 		stem: 'inputs/form-slider',
 		title: 'Slider',
 		ident: 'SliderElementRegistration',
-		registryDependencies: ['slider', PRIMITIVE_ITEM.field],
+		registryDependencies: [PRIMITIVE_ITEM.slider, PRIMITIVE_ITEM.field],
 	},
 	{
 		stem: 'inputs/form-input',
@@ -668,6 +682,7 @@ const REGISTRY_DEP_BY_IMPORT: Array<[string, string]> = [
 	['@/components/ui/schema-engine/components/masked-input', PRIMITIVE_ITEM['masked-input']],
 	['@/components/ui/schema-engine/components/number-field', PRIMITIVE_ITEM['number-field']],
 	['@/components/ui/schema-engine/components/multiple-select', PRIMITIVE_ITEM['multiple-select']],
+	['@/components/ui/schema-engine/components/slider', PRIMITIVE_ITEM.slider],
 	['@/components/schema-engine/forms/lib/utils', UTILS],
 ];
 

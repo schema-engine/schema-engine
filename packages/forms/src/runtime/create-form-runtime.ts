@@ -16,6 +16,7 @@ import {
 import { runSubmissionLifecycle, type FormActionConfig, type SubmissionActionResult } from './submission-lifecycle.js';
 import { collectStepFieldPaths } from '../engine/value-validation.js';
 import { loggableError, logger } from '../lib/logger.js';
+import { tellListeners } from '../lib/tell-listeners.js';
 import { issuePath } from '../engine/submission-schema.js';
 import { matchesFields } from '../lib/field-pattern.js';
 import { carryValues, checkStartValues, collectStartValues } from './start-values.js';
@@ -30,6 +31,7 @@ import type { FormDerivationInput } from '../derivations/reference.js';
 import { supportOf } from '../derivations/support.js';
 import { isOnePage } from '../lib/form-view.js';
 import { omitSensitive } from '../lib/omit-sensitive.js';
+import { validateOnce } from '../lib/validate-once.js';
 import { buildSubmissionShape } from '../lib/submission-shape.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { createRuntimeContainer } from '../state-container/create-form-state-container.js';
@@ -84,7 +86,7 @@ type Checked<TValues> =
 	| Extract<Parsed<unknown>, { readonly ok: false }>;
 
 async function parseValues(schema: StandardSchemaV1, values: unknown): Promise<Parsed<unknown>> {
-	const result = await schema['~standard'].validate(values);
+	const result = await validateOnce(schema, values);
 	return result.issues === undefined ? { ok: true, values: result.value } : { ok: false, issues: result.issues };
 }
 
@@ -259,6 +261,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 					fetch: engine.fetch,
 					origins: engine.getDerivationOrigins?.() ?? [],
 					read: () => container.getSnapshot(),
+					readServer: () => container.getServerSnapshot(),
 					onChange: () => publish(),
 					unverified: getUnverifiedDerivations(config),
 					configs: getDerivationConfigs(config),
@@ -273,6 +276,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * another function could show a list the checks do not judge by.
 	 */
 	const getDerived = derivedResults?.get ?? (() => undefined);
+	const getServerDerived = derivedResults?.getServer ?? (() => undefined);
+	const retryDerived = derivedResults?.retry ?? (() => undefined);
 	let operation: Operation | undefined;
 	const { container, internals } = createRuntimeContainer(
 		{
@@ -348,7 +353,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 
 	const publish = (): void => {
 		version += 1;
-		for (const listener of listeners) listener();
+		tellListeners(listeners, undefined, 'A subscriber of the form runtime failed.');
 	};
 
 	interface Derived {
@@ -543,6 +548,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		setValue: (name, value) => container.setValue(name, value),
 		getValue: (name) => container.getValue(name),
 		getDerived,
+		retryDerived,
 		validate: () => {
 			host.sync?.();
 			return container.validate();
@@ -1177,7 +1183,11 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		const { values: current } = container.getSnapshot();
 		if (Object.is(reportedValues, current)) return;
 		reportedValues = current;
-		onChange?.(current);
+		try {
+			onChange?.(current);
+		} catch (error) {
+			logger.error('The onChange callback failed.', loggableError(error));
+		}
 	}
 
 	function onContainerChange(): void {
@@ -1224,6 +1234,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			};
 		},
 		getDerived,
+		getServerDerived,
+		retryDerived,
 		getSnapshot,
 		getServerSnapshot: () => serverSnapshot,
 		subscribe(listener) {

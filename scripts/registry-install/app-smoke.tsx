@@ -36,14 +36,8 @@ const day = (number: string) =>
  */
 const press = (control: HTMLElement) => userEvent.click(control.closest('label') ?? control);
 
-/**
- * Chooses an option of an open combobox list with a DOM click.
- *
- * @remarks
- * React Aria closes a combobox list on any scroll, and Playwright scrolls an option into view before it clicks, so a
- * pointer click never lands. The DOM click is the press every base's options handle.
- */
-const pick = async (name: string) => (await screen.findByRole('option', { name })).click();
+/** Chooses an option of an open combobox list with the pointer. */
+const pick = async (name: string) => userEvent.click(await screen.findByRole('option', { name }));
 
 /** The control that opens a popup, a combobox or a button by base, found by the label of its field. */
 const opener = (name: string) =>

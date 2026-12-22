@@ -3303,6 +3303,58 @@ const cases: FormStateContainerCase[] = [
 			assertSame(store.getFocusedPath(), undefined);
 		},
 	},
+	{
+		rule: 'listeners',
+		name: 'a subscriber that throws stops no other subscriber, and its error reaches no command',
+		async run(createStore) {
+			const logged = spyOn(logger, 'error');
+			try {
+				const store = createStore(fixture().options);
+				store.subscribe(() => {
+					throw new Error('boom');
+				});
+				const listener = createSpy();
+				store.subscribe(listener);
+				assertDoesNotThrow(() => store.setValue('name', 'Grace'));
+				assertDoesNotThrow(() => store.blur('name'));
+				assertDoesNotThrow(() => store.fieldArray('contacts').append({ email: 'd@example.com' }));
+				assertDoesNotThrow(() => store.reset());
+				assertCallCount(listener, 4);
+				assertSame(store.getValue('name'), 'Ada');
+				assertSame((await store.submit()).outcome, 'passed');
+			} finally {
+				logged.restore();
+			}
+		},
+	},
+	{
+		rule: 'listeners',
+		name: 'a field event listener that throws stops no other listener and drops no command a listener issued',
+		run(createStore) {
+			const logged = spyOn(logger, 'error');
+			try {
+				const store = createStore(fixture().options);
+				store.subscribeFieldEvents((event) => {
+					if (event.type === 'commit') store.focus('nickname', { source: 'program' });
+				});
+				store.subscribeFieldEvents(() => {
+					throw new Error('boom');
+				});
+				const events: FormFieldEvent[] = [];
+				store.subscribeFieldEvents((event) => events.push(event));
+				assertDoesNotThrow(() => store.focus('name', { source: 'user' }));
+				store.setValue('name', 'Grace');
+				assertDoesNotThrow(() => store.blur('name'));
+				assertSame(store.getFocusedPath(), 'nickname');
+				assertEqual(
+					events.map(({ type, path }) => `${type} ${path}`),
+					['focus name', 'commit name', 'focus nickname'],
+				);
+			} finally {
+				logged.restore();
+			}
+		},
+	},
 ];
 
 /** Every rule of the contract, for a test that checks a deliberately broken store fails the rule it breaks. */

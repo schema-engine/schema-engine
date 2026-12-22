@@ -57,9 +57,15 @@ decides for both renderers whether that check shows its error.
 A debounce is owned by the caller: `createDebounceScope()` makes the state, one per form or rendered field, and
 `createValidationContext({ debounceScope })` hands it to the `async` rule. A pending call is replaced by a later one of
 the same scope, field path and request, whatever the value. The replaced call shares the new call's outcome when the
-value is the same, and resolves `skipped` when it differs.
+value is the same, and resolves `skipped` when it differs. For a rule of `createAsyncRuleHandler` the dependencies count
+with the value, so a changed one replaces the pending call, and a value with no exact key is the same only as itself.
 
-A check also has a signal, `context.signal`, which aborts when a newer recorded check of the same field replaces it, when
-the form resets and when the runtime unmounts; `createValidationContext({ signal })` sets it, and `createSchema` binds
+The answers of the async rules are owned the same way, in a `Map` on the context (`answerCache`): the form state
+container keeps one until a reset, `runValidationPlan` makes one for its run, so each `validateFormValues` call starts
+empty, and `createValidationContext()` makes one unless given one. `validateFormValues` also keeps its debounced answers
+apart from those of other calls given the same scope (`debounceApart`); contexts built by hand on one scope share them.
+
+A check also has a signal, `context.signal`, which aborts when a newer recorded check of the same field replaces it while
+it is still running, when the form resets and when the runtime unmounts; `createValidationContext({ signal })` sets it, and `createSchema` binds
 `context.fetch` to it. A debounced call is given a signal of its own that aborts only when every call waiting for its
 work has aborted, so a replaced check never ends a request that another check of the same value still waits for.

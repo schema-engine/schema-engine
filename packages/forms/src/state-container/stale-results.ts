@@ -23,15 +23,19 @@ export interface ValidationRun {
  * asked, so the answer follows rows that moved. Values, dependencies and rows are the container's to check.
  */
 export interface RunTracker {
-	start(scope: ValidationRun['scope'], exact: boolean, signal?: AbortSignal): ValidationRun;
-	reset(): void;
+	readonly start: (scope: ValidationRun['scope'], exact: boolean, signal?: AbortSignal) => ValidationRun;
+	readonly reset: () => void;
 	/** How many resets there have been: a number a submission keeps to tell whether the form was reset after it began. */
-	epoch(): number;
+	readonly epoch: () => number;
 	/** Whether the form was reset after `run` started: everything the run found is then moot. */
-	outdated(run: ValidationRun): boolean;
-	finish(run: ValidationRun): void;
+	readonly outdated: (run: ValidationRun) => boolean;
+	readonly finish: (run: ValidationRun) => void;
 	/** `resolve` finds the path an anchor has now, or `undefined` when its rows are gone. */
-	superseded(run: ValidationRun, path: string, resolve: (anchor: RowAnchor) => string | undefined): boolean;
+	readonly superseded: (
+		run: ValidationRun,
+		path: string,
+		resolve: (anchor: RowAnchor) => string | undefined,
+	) => boolean;
 }
 
 export function createRunTracker(): RunTracker {

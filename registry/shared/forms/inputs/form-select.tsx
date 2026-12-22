@@ -37,6 +37,14 @@ export function FormSelect({
 		setWasLocked(locked);
 		if (locked) setOpen(false);
 	}
+	/**
+	 * Base UI writes a value of its own when the held one leaves its mounted list. A list that changes while closed is
+	 * mounted anew, so it has nothing to compare; one that changes while open stays, or it would lose the focus and
+	 * close, and `pick` refuses the write.
+	 */
+	const offered = JSON.stringify(config.options.map((option) => option.value));
+	const [list, setList] = useState({ offered, key: 0 });
+	if (list.offered !== offered) setList({ offered, key: open ? list.key : list.key + 1 });
 	const held: Array<string | number> = isMultiple && Array.isArray(value) ? value : [];
 	const isHeld = (option: SelectOption) => held.some((item) => isSameChoice(item, option.value));
 	const selectedOptions = config.options.filter(isHeld);
@@ -50,6 +58,11 @@ export function FormSelect({
 	const settled = hasSettledOptions(config);
 	const commitMultiple = (keys: Array<string | number>) =>
 		onChange(pickChoiceValues(config.options, held, keys, settled));
+	/** Base UI gives a `reason` with a value, and no user causes `none` while the list is open. Radix gives no details. */
+	const pick = (key: string | null, details?: { reason: string }) => {
+		if (open && details?.reason === 'none') return;
+		onChange(findChoiceOption(config.options, key)?.value ?? String(key));
+	};
 	/** A chip stays put in a locked field, and while a list that is not settled disables its option. */
 	const isKept = (option: SelectOption) => locked || (!settled && Boolean(option.disabled));
 
@@ -169,15 +182,13 @@ export function FormSelect({
 			) : (
 				<Select
 					value={selectValue}
-					onValueChange={(nextValue) =>
-						onChange(findChoiceOption(config.options, nextValue)?.value ?? String(nextValue))
-					}
+					onValueChange={pick}
 					open={open}
 					onOpenChange={setOpen}
 					disabled={fieldProps.disabled}
 				>
 					{trigger}
-					<SelectContent>{items}</SelectContent>
+					<SelectContent key={list.key}>{items}</SelectContent>
 				</Select>
 			)}
 		</FieldGroup>

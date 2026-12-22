@@ -25,10 +25,9 @@
 				"../../registry/shared/primitives/*"
 			],
 			"@/components/schema-engine/forms/*": ["../../registry/shared/forms/*"],
-			"@/components/ui/calendar": ["./.storybook/ui/calendar.tsx"],
-			"@/components/ui/*": ["../../registry/ui-stubs/*"],
+			"@/components/ui/*": ["./.storybook/ui/*"],
 			"@/*": ["./src/*"],
-			"@/lib/utils": ["../../registry/ui-stubs/lib/utils.ts"]
+			"@/lib/utils": ["./.storybook/lib/utils.ts"]
 		}
 	},
 	"include": ["src"],

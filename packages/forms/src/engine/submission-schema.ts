@@ -12,6 +12,7 @@ import {
 import type { ListBounds } from '../lib/field-scope.js';
 import { countsFalseAsUnanswered } from '../lib/normalized-form-config.js';
 import { valueSchemaOf } from '../lib/value-shape.js';
+import { validateSync } from '../lib/validate-once.js';
 import type { ValidationRegistry } from '../schemas/validation/validation-registry.js';
 import { getValidationRulesForElement, isFieldRequired } from '../schemas/validation/utils.js';
 import type { BaseValidationRule } from '../schemas/validation/types.js';
@@ -238,12 +239,6 @@ function objectOf(shape: ObjectShape, source: SubmissionSchemaSource): Extract<N
 	return { kind: 'object', fields, required: requiredOf(shape, source, inside), ...describeElement(shape.element) };
 }
 
-function validateLeaf(schema: StandardSchemaV1, value: unknown): StandardSchemaV1.Result<unknown> {
-	const result = schema['~standard'].validate(value);
-	if (result instanceof Promise) throw new Error('A value schema must validate synchronously.');
-	return result;
-}
-
 const joined = (path: readonly Key[], key: Key): readonly Key[] => [...path, key];
 
 /** What an issue of a partial parse says when a default could not be checked at all, which the runtime reads to tell it from a mismatch. */
@@ -267,7 +262,7 @@ function parse(node: Node, value: unknown, path: readonly Key[], partial: boolea
 			}
 			let result: StandardSchemaV1.Result<unknown>;
 			try {
-				result = validateLeaf(node.schema, value);
+				result = validateSync(node.schema, value);
 			} catch (error) {
 				if (!partial) throw error;
 				const cause = error instanceof Error ? error.message : String(error);

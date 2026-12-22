@@ -76,7 +76,7 @@ const BUILT_IN_RECIPE_TAGS = [
 const CONTROL_HOST_MODULE = /\/form-[a-z-]+\.host\.js$/;
 
 /** The hosts every server-rendered form needs on the client, whatever elements its engine registers. */
-const FORM_HOST_TAGS = ['se-form-renderer', 'se-form-instance', 'se-form-step', 'se-constraint', 'se-field'];
+const FORM_HOST_TAGS = ['se-form-renderer', 'se-form-instance', 'se-form-step', 'se-element', 'se-field'];
 
 const scriptKeys = scriptEntryKeys(packageDir);
 const removedEntries = ['/hooks', '/contexts'];
