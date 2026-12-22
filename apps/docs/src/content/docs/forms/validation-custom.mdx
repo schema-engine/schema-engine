@@ -282,7 +282,7 @@ const postcode: ValidationRegistration<PostcodeRule> = {
 
 The helper still calls `check` when a dependency is empty, with `undefined` (or an empty text) for it, because what an empty country means is the check's to decide: the built-in `async` rule skips the request, and the example returns `true`, as the `required` rule on the country is what rejects it. Encode what you put in a URL, as the example does with `URLSearchParams`, so a `code` of `12&country=FR` cannot add a parameter.
 
-Dependencies should be JSON data (text, numbers, booleans, `null`, plain lists and objects). The key is their JSON text, which cannot tell a `Set`, a `File`, a `NaN` or a `Date` from another value of its kind, and throws on a `BigInt`. A check with such a dependency always asks: it reads no cached answer, writes none and shares no debounced request.
+An answer is cached and shared only when the rule, the value and the dependencies are plain JSON data (text, finite numbers, booleans, `null`, plain lists and objects). A `File`, a `Set`, a `Map`, a `Date`, a `BigInt` or a `NaN` cannot be told exactly from another one, so a check that has one always asks. `debounce` still applies: the check waits, and a newer one replaces it.
 
 ### Report params
 

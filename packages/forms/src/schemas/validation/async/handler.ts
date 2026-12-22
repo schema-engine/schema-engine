@@ -6,6 +6,8 @@ import { asyncRequestKey, asyncValidationCacheFor, type AsyncValidationRequest }
 import { isOwnAsyncPayloadKey, type AsyncRule, type ValidationContext } from '../types.js';
 import { isEmpty } from '../empty.js';
 import { isPlainObject } from '../../../lib/is-plain-object.js';
+import { exactKey } from '../../../lib/exact-key.js';
+import { sameContent } from '../../../lib/same-content.js';
 import { REPORTED_PARAMS, REPORTED_TEXT, ValidationSuperseded, ValidationUnavailable } from '../errors.js';
 
 /**
@@ -52,24 +54,6 @@ function createValidationPayload(
 	};
 }
 
-/** Whether two answers hold the same data, whatever the order of their keys. */
-function sameData(a: unknown, b: unknown): boolean {
-	if (Object.is(a, b)) return true;
-	if (Array.isArray(a) || Array.isArray(b)) {
-		return (
-			Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => sameData(item, b[i]))
-		);
-	}
-	if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
-	const left = a as Record<string, unknown>;
-	const right = b as Record<string, unknown>;
-	const keys = Object.keys(left);
-	return (
-		keys.length === Object.keys(right).length &&
-		keys.every((key) => Object.hasOwn(right, key) && sameData(left[key], right[key]))
-	);
-}
-
 /**
  * Whether the answer of the endpoint says the value is valid.
  *
@@ -79,7 +63,7 @@ function sameData(a: unknown, b: unknown): boolean {
  * `ValidationUnavailable`, so it is never a field error and never cached.
  */
 function isValidationSuccessful(data: unknown, expectedResponse?: AsyncValidationResponse): boolean {
-	if (expectedResponse) return sameData(data, expectedResponse);
+	if (expectedResponse) return sameContent(data, expectedResponse);
 	if (typeof data === 'boolean') return data;
 	if (typeof data === 'object' && data !== null) {
 		const { valid, success } = data as Record<string, unknown>;
@@ -164,8 +148,8 @@ async function fetchAnswer(fetch: FormFetch, { method, url, headers, payload }: 
  * pending work, how to ask and how to read the answer.
  */
 interface AnswerRequest<TAnswer, TRead> {
-	/** The cache key of the answer; `disableCache` or a `cacheTTL` of 0 reads none. */
-	readonly cacheKey: string;
+	/** The cache key of the answer, absent for a check with no exact key; `disableCache` or a `cacheTTL` of 0 reads none. */
+	readonly cacheKey?: string;
 	readonly cacheTTL?: number;
 	readonly disableCache?: boolean;
 	/** Milliseconds a check waits for a newer one of the same `debounceKey` and `debounceInput`; no wait when 0 or absent. */
@@ -197,8 +181,12 @@ async function answered<TAnswer, TRead>(
 	context: ValidationContext,
 	request: AnswerRequest<TAnswer, TRead>,
 ): Promise<TRead> {
-	const cache = request.disableCache ? undefined : asyncValidationCacheFor(context.fetch);
-	const cached = cache?.get(request.cacheKey, request.cacheTTL);
+	const { cacheKey } = request;
+	const kept =
+		request.disableCache || cacheKey === undefined
+			? undefined
+			: { key: cacheKey, cache: asyncValidationCacheFor(context.fetch) };
+	const cached = kept?.cache.get(kept.key, request.cacheTTL);
 	if (cached !== undefined) return request.read(cached as TAnswer);
 
 	const ask = async (fetch: FormFetch, signal: AbortSignal | undefined): Promise<TAnswer> => {
@@ -228,7 +216,7 @@ async function answered<TAnswer, TRead>(
 		answer = outcome.value;
 	}
 	const read = request.read(answer);
-	cache?.set(request.cacheKey, answer, request.cacheTTL);
+	kept?.cache.set(kept.key, answer, request.cacheTTL);
 	return read;
 }
 
@@ -309,8 +297,7 @@ export interface AsyncCheckContext<TRule extends { $type: string }> {
 	 *
 	 * @remarks
 	 * The only way a check reads another field, and the whole of what the answer cache is keyed by besides the rule and
-	 * the value. A dependency that is not plain JSON data (a `File`, a `Set`, a `Date`, a `BigInt`, a `NaN`) has no safe
-	 * key, so a check that has one always asks: no cached answer is read or written and no debounced request is shared.
+	 * the value: see {@link createAsyncRuleHandler} for a dependency that has no exact key.
 	 */
 	readonly dependsOn: Readonly<Record<string, unknown>>;
 }
@@ -331,19 +318,18 @@ export interface AsyncRuleOptions {
 }
 
 let handlerCount = 0;
+let unkeyedCount = 0;
+const unkeyedRules = new WeakMap<object, string>();
 
-/**
- * Whether `JSON.stringify` tells `value` from every other value: `undefined` (an empty dependency), `null`, a string, a
- * boolean, a finite number, or an array or plain object of those.
- *
- * @remarks Anything else is conflated (a `Set` or `File` is `{}`, `NaN` is `null`, a `Date` is its text) or throws (a `BigInt`).
- */
-function isJsonData(value: unknown, nested = false): boolean {
-	if (value === undefined) return !nested;
-	if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
-	if (typeof value === 'number') return Number.isFinite(value);
-	if (Array.isArray(value)) return value.every((item) => isJsonData(item, true));
-	return isPlainObject(value) && Object.values(value).every((item) => isJsonData(item, true));
+/** The name of a rule in a debounce key: its exact key, else one of its own, so two such rules never replace each other. */
+function ruleName(rule: object, key: string | undefined): string {
+	if (key !== undefined) return key;
+	let name = unkeyedRules.get(rule);
+	if (name === undefined) {
+		name = `unkeyed:${++unkeyedCount}`;
+		unkeyedRules.set(rule, name);
+	}
+	return name;
 }
 
 /**
@@ -356,9 +342,12 @@ function isJsonData(value: unknown, nested = false): boolean {
  *
  * The cache key is the rule, the value and the values of the references the registration declares through `dependsOn`,
  * so `check` must be a function of those and of the network. It has no other way to read a field, and is called even when
- * a dependency is empty: it decides what that means. Dependencies should be JSON data; a check with one that is not
- * always asks. A change of a declared field is also what re-validates the field. Each handler
- * has its own entries, and a check that answers with `params` reports them on the issue.
+ * a dependency is empty: it decides what that means. A change of a declared field is also what re-validates the field.
+ * Each handler has its own entries, and a check that answers with `params` reports them on the issue.
+ *
+ * When the rule, the value or a dependency is not plain JSON data (a `File`, a `Set`, a `Map`, a `Date`, a `BigInt`,
+ * `NaN`), it has no exact key: no cached answer is read or written and no debounced request is shared, though the
+ * debounce still waits and a newer check still replaces the older one.
  */
 export function createAsyncRuleHandler<TRule extends { $type: string }>(
 	check: (value: unknown, context: AsyncCheckContext<TRule>) => Promise<AsyncCheckAnswer> | AsyncCheckAnswer,
@@ -372,17 +361,24 @@ export function createAsyncRuleHandler<TRule extends { $type: string }>(
 				const dependsOn = Object.fromEntries(
 					(context.dependsOn ?? []).map((reference) => [reference, context.resolve(reference)] as const),
 				);
-				const keyed = Object.values(dependsOn).every((dependency) => isJsonData(dependency));
-				const ruleKey = `async-rule:${id}:${JSON.stringify(rule)}:${keyed ? JSON.stringify(dependsOn) : ''}`;
+				const ruleKey = exactKey(rule);
+				const dependencyKey = exactKey(
+					Object.fromEntries(Object.entries(dependsOn).filter(([, dependency]) => dependency !== undefined)),
+				);
+				const valueKey = exactKey(value);
+				const answerKey =
+					ruleKey === undefined || dependencyKey === undefined || valueKey === undefined
+						? undefined
+						: `${dependencyKey}:${valueKey}`;
 				let verdict: Exclude<AsyncCheckAnswer, boolean>;
 				try {
 					verdict = await answered(context, {
-						cacheKey: `${ruleKey}:${JSON.stringify(value)}`,
+						cacheKey: answerKey === undefined ? undefined : `async-rule:${id}:${ruleKey}:${answerKey}`,
 						cacheTTL,
-						disableCache: disableCache || !keyed,
-						debounce: keyed ? debounce : undefined,
-						debounceKey: `${ruleKey}:${context.fieldPath}`,
-						debounceInput: JSON.stringify(value),
+						disableCache,
+						debounce,
+						debounceKey: `async-rule:${id}:${ruleName(rule, ruleKey)}:${context.fieldPath}`,
+						debounceInput: answerKey ?? `unshared:${++unkeyedCount}`,
 						ask: async (fetch, signal) =>
 							check(value, {
 								rule,

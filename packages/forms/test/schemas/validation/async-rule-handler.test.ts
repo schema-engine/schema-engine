@@ -455,17 +455,73 @@ describe('a check whose dependencies are not plain data', () => {
 		expect(check).toHaveBeenCalledOnce();
 	});
 
-	test('does not wait for a debounce or share its request', async () => {
+	test('keeps the debounce wait, and a newer check supersedes the older without sharing its request', async () => {
 		vi.useFakeTimers();
 		try {
 			const check = vi.fn(async () => true);
-			const registry = postcodeRegistry(check, { debounce: 300 });
+			const run = parse(check, { debounce: 300 }, { debounceScope: createDebounceScope() });
+			const file = (name: string) => new File(['x'], name);
 
-			const checking = validatePostcode(registry, { country: new Set(['DE']), postcode: '10115' });
-			await vi.advanceTimersByTimeAsync(0);
+			const older = run(file('a.pdf'));
+			await vi.advanceTimersByTimeAsync(100);
+			const newer = run(file('a.pdf'));
+			const settled = Promise.allSettled([older, newer]);
+			await vi.advanceTimersByTimeAsync(299);
+			expect(check).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(1);
 
+			const [replaced, latest] = await settled;
+			expect(replaced).toMatchObject({ status: 'rejected', reason: expect.any(ValidationSuperseded) });
+			expect(latest).toMatchObject({ status: 'fulfilled', value: { success: true } });
 			expect(check).toHaveBeenCalledOnce();
-			await checking;
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+
+describe('a value with no exact key', () => {
+	const pairs: [string, () => unknown, () => unknown][] = [
+		['a File', () => new File(['a'], 'clean.pdf'), () => new File(['bb'], 'virus.exe')],
+		['a list of files', () => [new File(['a'], 'clean.pdf')], () => [new File(['bb'], 'virus.exe')]],
+		['a Set', () => new Set(['a']), () => new Set(['b'])],
+		['a Map', () => new Map([['a', 1]]), () => new Map([['b', 2]])],
+		['a Date', () => new Date(0), () => new Date(1)],
+		['a BigInt', () => 1n, () => 2n],
+		['a NaN', () => Number.NaN, () => [Number.NaN]],
+	];
+
+	test.each(pairs)('%s is checked again, and another one is not given its answer', async (_name, first, second) => {
+		const clean = first();
+		const check = vi.fn(async (value: unknown) => Object.is(value, clean));
+		const run = parse(check, {});
+
+		await expect(run(clean)).resolves.toMatchObject({ success: true });
+		await expect(run(second())).resolves.toMatchObject({ success: false });
+		await run(clean);
+
+		expect(check).toHaveBeenCalledTimes(3);
+	});
+
+	test('in the rule itself keeps two differently configured rules apart, and still debounces', async () => {
+		vi.useFakeTimers();
+		try {
+			const check = vi.fn(async () => true);
+			const handler = createAsyncRuleHandler<{ $type: 'username'; allowed: Set<string> }>(check, {
+				debounce: 300,
+			});
+			const context = { ...createValidationContext({ fieldPath: 'username' }), fetch: freshFetch() };
+			const first = { $type: 'username' as const, allowed: new Set(['a']) };
+			const second = { $type: 'username' as const, allowed: new Set(['b']) };
+
+			const settled = Promise.allSettled([
+				handler(first, context).safeParseAsync('ada'),
+				handler(second, context).safeParseAsync('ada'),
+			]);
+			await vi.advanceTimersByTimeAsync(300);
+
+			await expect(settled).resolves.toMatchObject([{ status: 'fulfilled' }, { status: 'fulfilled' }]);
+			expect(check).toHaveBeenCalledTimes(2);
 		} finally {
 			vi.useRealTimers();
 		}
