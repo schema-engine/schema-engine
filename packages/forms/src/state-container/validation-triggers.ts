@@ -19,10 +19,10 @@ interface ChangeEvents {
 /** What the triggers read of a form, and how they start a check. */
 export interface TriggeredForm {
 	readonly config: Pick<FormStateContainerOptions['config'], 'validationMode' | 'reValidateMode'>;
-	state(): State;
-	dependencyIndex(): DependencyIndex;
+	readonly state: () => State;
+	readonly dependencyIndex: () => DependencyIndex;
 	/** Starts a recorded check of `names` that nobody awaits, `exact` for those paths alone. */
-	check(names: readonly string[], exact?: boolean): void;
+	readonly check: (names: readonly string[], exact?: boolean) => void;
 }
 
 /** Whether `path` has a check that a change of what it judged should run again: one decided, running or failed. */

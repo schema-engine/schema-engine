@@ -5,11 +5,11 @@ import type { RowEntry } from './state-changes.js';
 /** What the row commands of a form read and write. */
 export interface RowStore {
 	/** The rows the array at `path` has now. */
-	rows(path: string): RowEntry[];
+	readonly rows: (path: string) => RowEntry[];
 	/** A row the form did not have, holding `value`. */
-	fresh(value: unknown): RowEntry;
+	readonly fresh: (value: unknown) => RowEntry;
 	/** Gives the array at `path` the `rows`, as one change. */
-	commit(path: string, rows: readonly RowEntry[]): void;
+	readonly commit: (path: string, rows: readonly RowEntry[]) => void;
 }
 
 const isRow = (index: number, length: number): boolean => Number.isInteger(index) && index >= 0 && index < length;

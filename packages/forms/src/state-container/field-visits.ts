@@ -9,26 +9,26 @@ import { isWithin, toPlain, type NullMap } from './value-tree.js';
 /** What the visits of a form need of its state. */
 export interface VisitedForm {
 	/** The values the form holds now. */
-	values(): NullMap;
+	readonly values: () => NullMap;
 	/** Marks `path` touched and starts the validation the mode asks of a blur. */
-	touch(path: string): void;
+	readonly touch: (path: string) => void;
 }
 
 /** Which field the user is in, and the `focus` and `blur` commands that say so. */
 export interface FieldVisits {
-	focus(path: string, options: { readonly source: FormFieldSource }): void;
-	blur(path: string): void;
-	focusedPath(): string | undefined;
+	readonly focus: (path: string, options: { readonly source: FormFieldSource }) => void;
+	readonly blur: (path: string) => void;
+	readonly focusedPath: () => string | undefined;
 	/** Registers a listener for what happens in a visit; returns the function that removes it. */
-	subscribe(listener: (event: FormFieldEvent) => void): () => void;
+	readonly subscribe: (listener: (event: FormFieldEvent) => void) => () => void;
 	/** Runs `work` as one delivery of notifications: a `focus` or `blur` issued during it runs once it is over. */
-	deliver(work: () => void): void;
+	readonly deliver: (work: () => void) => void;
 	/** Starts the open visit over from the value now, when it is at or below `within`, or wherever it is. */
-	rebase(within?: string): void;
+	readonly rebase: (within?: string) => void;
 	/** Ends the visit, with no commit, and drops the commands, of a path whose row the form no longer has: the field is gone. */
-	dropMissingRows(): void;
+	readonly dropMissingRows: () => void;
 	/** Follows the open visit and the commands to where a row operation on `array` put their rows. */
-	followRows(array: string, order: RowOrder): void;
+	readonly followRows: (array: string, order: RowOrder) => void;
 }
 
 /**

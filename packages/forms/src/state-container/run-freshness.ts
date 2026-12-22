@@ -14,11 +14,11 @@ export interface CheckedScope {
 	/** What was asked for; `undefined` is the whole form. */
 	readonly names: readonly string[] | undefined;
 	/** Whether the check covers a path of `start`. */
-	inScope(path: string): boolean;
+	readonly inScope: (path: string) => boolean;
 	/** Where a path of `start` is in `end`, found by the ids of its rows, or `undefined` when its row is gone. */
-	now(path: string): string | undefined;
+	readonly now: (path: string) => string | undefined;
 	/** Whether a later check, or another list of options, took over the field at `path` in `start` and at `current` in `end`. */
-	replaced(path: string, current: string): boolean;
+	readonly replaced: (path: string, current: string) => boolean;
 }
 
 /** A path of the state a check started from, and where it is now. */

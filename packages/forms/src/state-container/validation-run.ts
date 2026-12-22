@@ -55,36 +55,36 @@ export interface ValidatedForm {
 	/** The derivations the elements bind props to, whose answers a field is judged by. */
 	readonly bound?: BoundValueSchemas;
 	/** The state now; a check reads it when it starts and again when its rules have answered. */
-	state(): State;
-	dependencyIndex(): DependencyIndex;
+	readonly state: () => State;
+	readonly dependencyIndex: () => DependencyIndex;
 	/** The paths that show an error now. */
-	errorPaths(): readonly string[];
+	readonly errorPaths: () => readonly string[];
 	/** What a check of `names` waits for before it reads the values, or `undefined` to read them at once. */
-	settleDefaults(
+	readonly settleDefaults: (
 		names: readonly string[] | undefined,
 		exact: boolean,
 		signal?: AbortSignal,
-	): Promise<unknown> | undefined;
+	) => Promise<unknown> | undefined;
 	/** The only things a check writes: the marks of the paths it is running for, then what it found. */
-	commit(change: Partial<Pick<State, 'validating' | 'validation' | 'validated' | 'failed'>>): void;
+	readonly commit: (change: Partial<Pick<State, 'validating' | 'validation' | 'validated' | 'failed'>>) => void;
 	/** Makes every commit of `work` one notification. */
-	batch<T>(work: () => T): T;
+	readonly batch: <T>(work: () => T) => T;
 }
 
 /** Runs the checks of a form. */
 export interface Validator {
 	/** Validates `names`, the whole form when omitted and nothing when empty. */
-	run(names: readonly string[] | undefined, mode: ValidationMode): Promise<Outcome>;
+	readonly run: (names: readonly string[] | undefined, mode: ValidationMode) => Promise<Outcome>;
 	/** Starts a recorded check nobody awaits, which logs a rule that could not run and never rejects for it. */
-	check(names: readonly string[], exact?: boolean): void;
+	readonly check: (names: readonly string[], exact?: boolean) => void;
 	/** Checks `paths` again, as the form does on its own for a field whose bound options changed. */
-	recheck(paths: readonly string[]): Promise<unknown>;
+	readonly recheck: (paths: readonly string[]) => Promise<unknown>;
 	/** Drops the result of every recorded check in flight, and aborts its signal. */
-	reset(): void;
+	readonly reset: () => void;
 	/** Aborts every check in flight, silent ones too, as a runtime does when it unmounts. */
-	unmount(): void;
+	readonly unmount: () => void;
 	/** How many resets there have been. */
-	epoch(): number;
+	readonly epoch: () => number;
 }
 
 /** What a check found for one path. */

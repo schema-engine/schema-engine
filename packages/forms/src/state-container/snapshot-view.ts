@@ -41,11 +41,11 @@ interface Derived {
 
 /** Reads a state as what a subscriber sees of it, keeping every part that did not change the same object. */
 export interface SnapshotView {
-	snapshot(state: State): FormStateSnapshot;
+	readonly snapshot: (state: State) => FormStateSnapshot;
 	/** The errors of each path, as the snapshot holds them. */
-	errors(state: State): Readonly<Record<string, FormStateError>>;
+	readonly errors: (state: State) => Readonly<Record<string, FormStateError>>;
 	/** The row ids of each array, by path. */
-	rowIds(state: State): Readonly<Record<string, readonly string[]>>;
+	readonly rowIds: (state: State) => Readonly<Record<string, readonly string[]>>;
 }
 
 export function createSnapshotView(): SnapshotView {
