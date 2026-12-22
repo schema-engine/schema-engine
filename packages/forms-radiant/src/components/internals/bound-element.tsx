@@ -1,4 +1,4 @@
-import { customElement, prop, state } from '@ecopages/radiant';
+import { customElement, onUpdated, prop, state } from '@ecopages/radiant';
 import type { JSX_PROPS, JsxRenderable } from '@ecopages/jsx';
 import {
 	getElementChildren,
@@ -20,6 +20,19 @@ import {
 	renderWithRowIds,
 } from '../../contexts/form-engine-owner.js';
 import { ConstraintElement } from './constraint-element.js';
+
+/** What a host last rendered its element with, compared by identity to tell whether to render it again. */
+interface Given {
+	/** The element as the derivation results give it, which is the same object while no result it reads has changed. */
+	readonly resolved: unknown;
+	readonly disabled: boolean;
+	readonly required: boolean;
+	/** The value of a field, which its control takes at each render. */
+	readonly value: unknown;
+}
+
+const sameGiven = (left: Given, right: Given): boolean =>
+	(Object.keys(right) as (keyof Given)[]).every((key) => Object.is(left[key], right[key]));
 
 /**
  * The elements among `elements` and the children of each that `matches`, which is given the path of an element that has
@@ -47,6 +60,9 @@ function findElements(
  * runtime, by the `id` it carries (a field with a bound default and no `id`, by its path), since a config can hold what
  * attributes cannot (a function, a class instance, a bigint); the attributes carry only what the renderer added to it. It follows the runtime's container and the
  * runtime, since an answer that settles changes no snapshot of the container.
+ *
+ * The element is rendered again only when what it was given changes: the props its results give, the state the form
+ * holds for it, or the value of its field.
  *
  * A host reads its results whether or not its element takes part: the runtime starts nothing the form does not want
  * (see `FormRuntime.getDerived`), so the read of a hidden host, which stays in the document, asks for nothing.
@@ -80,10 +96,33 @@ export class SeBoundElement extends ConstraintElement {
 	@prop({ type: String, attribute: 'data-se-bound-overlay' }) overlayJson = '';
 
 	@state private props?: unknown;
-	private authored?: Readonly<Record<string, unknown>>;
+	/** The element as the config wrote it, `null` once it was looked for and not found, until then `undefined`. */
+	private authored?: Readonly<Record<string, unknown>> | null;
+	private given?: Given;
+	private parsedOverlay?: { readonly json: string; readonly overlay: BoundOverlay };
+
+	@onUpdated(['elementId', 'overlayJson', 'fieldPath'])
+	onElement(): void {
+		this.forgetElement();
+		this.apply();
+	}
+
+	private forgetElement(): void {
+		this.authored = undefined;
+		this.given = undefined;
+	}
+
+	/** The overlay attribute, read once for each value it has. */
+	private get overlay(): BoundOverlay {
+		if (this.parsedOverlay?.json !== this.overlayJson) {
+			const overlay: BoundOverlay = this.overlayJson ? JSON.parse(this.overlayJson) : { set: {}, unset: [] };
+			this.parsedOverlay = { json: this.overlayJson, overlay };
+		}
+		return this.parsedOverlay.overlay;
+	}
 
 	protected override observe(runtime: FormRuntime): () => void {
-		this.authored = undefined;
+		this.forgetElement();
 		const stopContainer = super.observe(runtime);
 		const stopRuntime = runtime.subscribe(() => this.apply());
 		return () => {
@@ -93,37 +132,50 @@ export class SeBoundElement extends ConstraintElement {
 	}
 
 	protected override apply(): void {
-		const { runtime } = this;
+		const { runtime, fieldPath } = this;
 		const engine = resolveFormEngine(this);
 		if (!runtime || !engine) return;
-		this.authored ??= this.findAuthored(runtime, engine);
-		if (!this.authored) return;
-		const overlay: BoundOverlay = this.overlayJson ? JSON.parse(this.overlayJson) : { set: {}, unset: [] };
-		const { rules } = this.authored as { readonly rules?: ReadonlyArray<BaseValidationRule> };
-		this.props = withFormState(
-			applyBoundOverlay(resolveBoundProps(engine, this.authored, runtime.getDerived), overlay),
-			constraintsFromParticipation(
-				runtime.container.getSnapshot().participation,
-				this.fieldPath,
-				isFieldRequired(rules),
-			),
-		);
+		if (this.authored === undefined) this.authored = this.findAuthored(runtime, engine);
+		const { authored } = this;
+		if (!authored) return;
+		const resolved = resolveBoundProps(engine, authored, runtime.getDerived);
+		const { values, participation } = runtime.container.getSnapshot();
+		const { rules } = authored as { readonly rules?: ReadonlyArray<BaseValidationRule> };
+		const state = constraintsFromParticipation(participation, fieldPath, isFieldRequired(rules));
+		const given: Given = {
+			resolved,
+			disabled: state.shouldDisable,
+			required: state.isRequired,
+			value:
+				engine.elements.get(String(authored.$type))?.kind === 'input'
+					? getValueAtPath(values, fieldPath)
+					: undefined,
+		};
+		if (this.given && sameGiven(this.given, given)) return;
+		this.given = given;
+		this.props = withFormState(applyBoundOverlay(resolved, this.overlay), state);
 	}
 
 	/**
 	 * The element as the form's config wrote it.
 	 *
 	 * @remarks A field with a bound default and no `id` is found by its path among the elements of the step around the
-	 * host. Several at one path there are told apart by their order, which their hosts print in.
+	 * host. Several at one path there are told apart by their order, which their hosts print in. `null` says the config
+	 * holds no such element, so it is not looked for again; `undefined` that the document does not tell them apart yet.
 	 */
-	private findAuthored(runtime: FormRuntime, engine: CoreFormEngine): Readonly<Record<string, unknown>> | undefined {
+	private findAuthored(
+		runtime: FormRuntime,
+		engine: CoreFormEngine,
+	): Readonly<Record<string, unknown>> | null | undefined {
 		const { elementId, fieldPath } = this;
 		const { steps } = runtime.config;
 		if (elementId) {
-			return findElements(
-				steps.flatMap((step) => step.elements),
-				(element) => element.id === elementId,
-			)[0];
+			return (
+				findElements(
+					steps.flatMap((step) => step.elements),
+					(element) => element.id === elementId,
+				)[0] ?? null
+			);
 		}
 		const around = this.closest('[data-se-step]');
 		const found = findElements(
@@ -133,7 +185,7 @@ export class SeBoundElement extends ConstraintElement {
 			(element, path) =>
 				!element.id && path === fieldPath && resolveBoundProps(engine, element, noDerived) !== element,
 		);
-		if (found.length === 1) return found[0];
+		if (found.length <= 1) return found[0] ?? null;
 		const hosts = [...(around?.querySelectorAll(BOUND_ELEMENT_TAG) ?? [])].filter(
 			(host) =>
 				host.getAttribute('data-se-constraint-field') === fieldPath && !host.getAttribute('data-se-bound-id'),
