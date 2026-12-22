@@ -136,9 +136,15 @@ function ComboboxInput({
 }
 
 /**
- * The popup of the list.
+ * The popup of the list, as wide as its combobox where the viewport has room for it.
  *
- * @remarks React Aria leaves an open list on screen until the next key or blur when its combobox is disabled or turns read-only, so this closes it.
+ * @remarks
+ * React Aria keeps a popup 12px inside the viewport (`containerPadding`), so one held to the width of a full-bleed
+ * combobox overflows the page. Focusing an option from the keyboard then scrolls the page sideways, and React Aria
+ * closes a list on any scroll; hence the minimum width stops at the room left.
+ *
+ * React Aria leaves an open list on screen until the next key or blur when its combobox is disabled or turns read-only,
+ * so this closes it.
  */
 function ComboboxContent({
 	className,
@@ -159,7 +165,7 @@ function ComboboxContent({
 	return (
 		<PopoverPrimitive
 			className={cn(
-				'bg-popover text-popover-foreground z-50 min-w-[var(--trigger-width)] rounded-md border p-1 shadow-md',
+				'bg-popover text-popover-foreground z-50 min-w-[min(var(--trigger-width),calc(100%-24px))] rounded-md border p-1 shadow-md',
 				className,
 			)}
 			{...props}

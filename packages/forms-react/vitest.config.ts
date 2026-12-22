@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config';
 import { playwright } from '@vitest/browser-playwright';
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import type { Plugin } from 'vite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -153,7 +154,7 @@ export default defineConfig({
 				},
 			},
 			{
-				plugins: [react(), ariaOverlayPrimitives],
+				plugins: [react(), tailwindcss(), ariaOverlayPrimitives],
 				resolve: { alias },
 				cacheDir: path.join(dirname, 'node_modules/.vite-browser'),
 				optimizeDeps: { include: optimizedDeps },
