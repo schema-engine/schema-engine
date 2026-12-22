@@ -1,4 +1,3 @@
-import { safeParseStandardSchema } from '@schema-engine/registry';
 import { foldFieldParticipation } from '../engine/value-validation.js';
 import { isUnset } from '../engine/submission-schema.js';
 import { BOUND_DEFAULT, boundDefaultOf } from '../lib/bound-default.js';
@@ -7,6 +6,7 @@ import { walkNamedElements } from '../lib/field-scope.js';
 import { logger } from '../lib/logger.js';
 import { boundValueSchema, elementValueSchema } from '../lib/normalized-form-config.js';
 import { getValueAtPath } from '../lib/path-values.js';
+import { safeParseOnce } from '../lib/validate-once.js';
 import type { ElementRegistry } from '../registries/index.js';
 import type { ContainerInternals, ContainerDefaultHooks } from '../state-container/create-form-state-container.js';
 import { dirtyTree } from '../state-container/dirty.js';
@@ -52,7 +52,7 @@ const defaultCheck =
 			const props = boundValueProps(registration, element, read);
 			const schema = props ? boundValueSchema(element, props) : elementValueSchema(element);
 			if (!schema) return { ok: true, value };
-			const parsed = safeParseStandardSchema(schema, value);
+			const parsed = safeParseOnce(schema, value);
 			return parsed.success
 				? { ok: true, value }
 				: { ok: false, paths: parsed.error.issues.map((issue) => pathText(issue.path)) };

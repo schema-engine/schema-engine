@@ -1,4 +1,3 @@
-import { safeParseStandardSchema } from '@schema-engine/registry';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { zodObjectOf } from '../lib/zod-object-shape.js';
 import { boundFallbackOf } from '../types/bound-fallback.js';
@@ -7,6 +6,7 @@ import { ELEMENT_CHILDREN_KEY } from '../lib/element-children.js';
 import { isPlainObject } from '../lib/is-plain-object.js';
 import { codedIssue, type FormValidationIssue } from '../lib/validate-form/issues.js';
 import { unbindableIssue } from '../lib/validate-form/unbindable.js';
+import { safeParseOnce } from '../lib/validate-once.js';
 import { ABSENT, pathText } from './evaluate.js';
 import { isDerivedReference, readReferencePath, type DerivedReference } from './reference.js';
 import type { DerivationIssue, DerivedResult } from './types.js';
@@ -215,7 +215,7 @@ function propCheck(registration: Bindable, config: Readonly<Record<string, unkno
 	if (own) {
 		const fallback = boundFallbackOf(own);
 		return (value) => {
-			const parsed = safeParseStandardSchema(own, value === undefined && fallback ? fallback.value : value);
+			const parsed = safeParseOnce(own, value === undefined && fallback ? fallback.value : value);
 			return parsed.success
 				? { ok: true, value: parsed.data }
 				: { ok: false, paths: parsed.error.issues.map((issue) => pathText(issue.path)) };
@@ -227,7 +227,7 @@ function propCheck(registration: Bindable, config: Readonly<Record<string, unkno
 		),
 	);
 	return (value) => {
-		const parsed = safeParseStandardSchema(schema, { ...others, ...(value === undefined ? {} : { [key]: value }) });
+		const parsed = safeParseOnce(schema, { ...others, ...(value === undefined ? {} : { [key]: value }) });
 		if (parsed.success) return { ok: true, value: (parsed.data as Record<string, unknown>)[key] };
 		const mine = parsed.error.issues.flatMap((issue) => {
 			const path = issue.path ?? [];

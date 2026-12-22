@@ -1,9 +1,9 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { safeParseStandardSchema } from '@schema-engine/registry';
 import { evaluateDerivation, pathText } from '../derivations/evaluate.js';
 import type { AnyDerivationRegistration, DerivationRun } from '../derivations/types.js';
 import { derivationFetch, normalizeOrigins } from '../derivations/origin-fetch.js';
 import type { FormFetch } from '../lib/form-fetch.js';
+import { safeParseOnce } from '../lib/validate-once.js';
 
 export type { DerivationRun };
 
@@ -53,7 +53,7 @@ export function runDerivation<TRegistration extends AnyDerivationRegistration>(
 	registration: TRegistration,
 	options: RunDerivationOptions<TRegistration>,
 ): DerivationRun<TRegistration> {
-	const config = safeParseStandardSchema(registration.schema, options.config);
+	const config = safeParseOnce(registration.schema, options.config);
 	if (!config.success) {
 		const problems = config.error.issues.map((issue) => `${pathText(issue.path) || '(config)'}: ${issue.message}`);
 		throw new Error(`The config of derivation '${registration.$type}' is invalid. ${problems.join('; ')}`);

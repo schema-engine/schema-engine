@@ -28,6 +28,7 @@ import {
 	ValidationSuperseded,
 	ValidationUnavailable,
 } from '../schemas/validation/errors.js';
+import { validateOnce } from '../lib/validate-once.js';
 import * as z from 'zod/mini';
 
 /** The read-only element shape used to resolve participation and validate values. */
@@ -329,7 +330,7 @@ async function checkValueSchema(
 		if (ceiling !== undefined && Array.isArray(value) && value.length > ceiling) {
 			return Object.freeze({ type: VALUE_MISMATCH, severity: 'error' as const });
 		}
-		const result = await schema['~standard'].validate(value);
+		const result = await validateOnce(schema, value);
 		if (result.issues === undefined) return undefined;
 		const [first] = result.issues;
 		const params = (first as { readonly params?: unknown } | undefined)?.params;

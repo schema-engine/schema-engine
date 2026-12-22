@@ -30,6 +30,7 @@ import type { FormDerivationInput } from '../derivations/reference.js';
 import { supportOf } from '../derivations/support.js';
 import { isOnePage } from '../lib/form-view.js';
 import { omitSensitive } from '../lib/omit-sensitive.js';
+import { validateOnce } from '../lib/validate-once.js';
 import { buildSubmissionShape } from '../lib/submission-shape.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { createRuntimeContainer } from '../state-container/create-form-state-container.js';
@@ -84,7 +85,7 @@ type Checked<TValues> =
 	| Extract<Parsed<unknown>, { readonly ok: false }>;
 
 async function parseValues(schema: StandardSchemaV1, values: unknown): Promise<Parsed<unknown>> {
-	const result = await schema['~standard'].validate(values);
+	const result = await validateOnce(schema, values);
 	return result.issues === undefined ? { ok: true, values: result.value } : { ok: false, issues: result.issues };
 }
 
