@@ -201,7 +201,7 @@ function CountrySelect({
 				<FlagComponent country={selectedCountry} countryName={selectedCountry} />
 				<ChevronsUpDown className={cn('-mr-1', disabled && 'hidden')} />
 			</Button>
-			<Popover className="w-[300px] p-0">
+			<Popover className="w-[300px] max-w-[calc(100vw-24px)] p-0">
 				<div className="border-b border-border p-2">
 					<Input
 						autoFocus
