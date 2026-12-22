@@ -1,5 +1,19 @@
 # @schema-engine/forms-react
 
+## 0.11.0
+
+### Patch Changes
+
+- The React Aria combobox now stays open when opened from the keyboard while it spans the width of the page. The phone input's popup and the Base UI combobox's no longer overflow a narrow page either: copy the combobox and phone input primitives again to get the fixes. ([#779](https://github.com/schema-engine/schema-engine/pull/779))
+- The Base UI select no longer changes the form's value when its list of options changes: it wrote an empty value, restored the default over a pick, or dropped held values of a multiple select. Copy the select and the multiple select primitive again to get the fix. ([#779](https://github.com/schema-engine/schema-engine/pull/779))
+- The slider's thumb is now described by the field's description and error, marked invalid, focused by a failed submit and `setFocus`, takes `autoFocus` and shows a focus ring, as far as the Base UI, Radix and React Aria ports each lacked it, and a `max` of 0 is no longer read as 100. Copy the slider again to get the fix: it now comes with a slider primitive that renders its library's own parts, so style that file; your `ui/slider` is no longer used. ([#779](https://github.com/schema-engine/schema-engine/pull/779))
+- The date range popup now stays within a narrow or short page and scrolls inside when it must, and so does the phone input's list of countries on a short one; before, parts of them could not be reached. Copy the date picker and phone input primitives again to get the fix. ([#779](https://github.com/schema-engine/schema-engine/pull/779))
+- A derived result read inside a Suspense boundary that hydrates after the form mounted no longer causes a hydration mismatch. The runtime gains `getServerDerived(id)`, the result as it was before mount, for a renderer's server snapshot. ([#779](https://github.com/schema-engine/schema-engine/pull/779))
+- A shadcn install now brings items and packages of one release: each registry item names the tag of its release on the items it depends on, and asks for the matching version range of `@schema-engine/forms`, `forms-react`, `layout`, `actions` and `registry`, so an app on an older package is upgraded with the items. Pin a release with `shadcn add 'schema-engine/schema-engine/schema-form#@schema-engine/registry@<version>'`. ([#767](https://github.com/schema-engine/schema-engine/pull/767))
+- Updated dependencies [[`93d89e3`](https://github.com/schema-engine/schema-engine/commit/93d89e311e284a2c1c69929f63ad9890f867823c), [`8258141`](https://github.com/schema-engine/schema-engine/commit/825814144dab73b9f9721706a5d9533394a8a4b1), [`8f40922`](https://github.com/schema-engine/schema-engine/commit/8f409225307af8e827ce563e75c3142ef3cdea8c), [`ac48d5d`](https://github.com/schema-engine/schema-engine/commit/ac48d5dce33de396493d425303b916544c54c8aa), [`d3485ea`](https://github.com/schema-engine/schema-engine/commit/d3485ea93384438a5622ec18bee9649ea19772d6), [`0c907ee`](https://github.com/schema-engine/schema-engine/commit/0c907eef05ffbc6208eacdf01252ddb43a7d5312), [`acf766a`](https://github.com/schema-engine/schema-engine/commit/acf766a72b44a8116d5f67e59614ac29b50a6c81), [`4961940`](https://github.com/schema-engine/schema-engine/commit/496194027fdef9430aab146df11c785e1275e569), [`ce1e0ce`](https://github.com/schema-engine/schema-engine/commit/ce1e0cebdd8140cf7dd310b41194ec34bc3be05a)]:
+    - @schema-engine/forms@0.11.0
+    - @schema-engine/layout@0.11.0
+
 ## 0.10.0
 
 ### Minor Changes
