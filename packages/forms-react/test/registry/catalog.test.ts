@@ -211,7 +211,7 @@ describe('schema-engine GitHub registry catalog', () => {
 			});
 		const files = new Map(
 			sources('registry')
-				.filter((file) => !/\/(?:ui-stubs|type-tests)\//.test(file))
+				.filter((file) => !/\/(?:ui|type-tests)\//.test(file))
 				.map((file) => [file, readFileSync(path.join(repo, file), 'utf8')]),
 		);
 		const installed = new Map<string, string>();

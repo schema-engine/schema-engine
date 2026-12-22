@@ -1,5 +1,3 @@
-'use client';
-
 /**
  * shadcn's `select` as a Radix project installs it (`radix-nova`), copied so the registry's Radix port is type-checked and
  * tested against the real component, not an API this repo made up.
@@ -7,7 +5,7 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { Select as SelectPrimitive } from 'radix-ui';
-import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
+import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from 'lucide-react';
 
 function Select({ ...props }: React.ComponentProps<typeof SelectPrimitive.Root>) {
 	return <SelectPrimitive.Root data-slot="select" {...props} />;

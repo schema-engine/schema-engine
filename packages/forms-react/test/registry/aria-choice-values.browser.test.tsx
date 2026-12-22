@@ -1,7 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import type { ReactNode } from 'react';
 import { createFormEngine, defineInput } from '@schema-engine/forms';
 import {
 	CheckboxGroupElementContract,
@@ -15,39 +14,6 @@ import { FormRadio } from '../../../../registry/aria/overlays/forms/inputs/form-
 import { FormSelect } from '../../../../registry/aria/overlays/forms/inputs/form-select';
 import { FormCombobox } from '../../../../registry/aria/overlays/forms/inputs/form-combobox';
 import { FormCheckboxGroup } from '../../../../registry/aria/overlays/forms/inputs/form-checkbox-group';
-
-/**
- * The shadcn React Aria `ui` components the aria overlays bind to, as thin wrappers of `react-aria-components`.
- *
- * @remarks The config alias resolves `@/components/ui` to the shared `registry/ui-stubs`, whose props (`onValueChange`, `checked`) the aria overlays never pass, so the overlays are tested against the React Aria controls they wrap in an app.
- */
-vi.mock('@/components/ui/radio-group', async () => {
-	const rac = await import('react-aria-components');
-	return {
-		RadioGroup: rac.RadioGroup,
-		RadioGroupItem: rac.Radio,
-	};
-});
-vi.mock('@/components/ui/checkbox', async () => {
-	const rac = await import('react-aria-components');
-	return {
-		Checkbox: rac.Checkbox,
-	};
-});
-vi.mock('@/components/ui/select', async () => {
-	const rac = await import('react-aria-components');
-	return {
-		Select: rac.Select,
-		SelectTrigger: rac.Button,
-		SelectValue: rac.SelectValue,
-		SelectContent: ({ children }: { children?: ReactNode }) => (
-			<rac.Popover>
-				<rac.ListBox>{children}</rac.ListBox>
-			</rac.Popover>
-		),
-		SelectItem: rac.ListBoxItem,
-	};
-});
 
 const engine = createFormEngine({
 	elements: [

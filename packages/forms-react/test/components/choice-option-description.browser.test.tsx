@@ -34,17 +34,20 @@ describe('the description of a choice option', () => {
 	test('select describes an option in its list and shows only the label in its trigger', async () => {
 		renderElement({ $type: 'select', id: 'plan' });
 
-		const basic = screen.getByRole('option', { name: 'Basic', description: 'Up to 5 users' });
+		const trigger = screen.getByRole('combobox', { name: 'Plan' });
+		await userEvent.click(trigger);
+		const basic = await screen.findByRole('option', { name: 'Basic', description: 'Up to 5 users' });
 		expect(screen.getByRole('option', { name: 'Pro' })).not.toHaveAccessibleDescription();
 		await userEvent.click(basic);
 
-		expect(screen.getByRole('button', { name: 'Plan' }).textContent).toBe('Basic');
+		await expect.poll(() => trigger.querySelector('[data-slot="select-value"]')?.textContent).toBe('Basic');
 	});
 
-	test('select with multiple describes an option in its list', () => {
+	test('select with multiple describes an option in its list', async () => {
 		renderElement({ $type: 'select', id: 'plan', multiple: true });
 
-		expect(screen.getByRole('option', { name: 'Basic', description: 'Up to 5 users' })).toBeInTheDocument();
+		await userEvent.click(screen.getByRole('combobox', { name: 'Plan' }));
+		expect(await screen.findByRole('option', { name: 'Basic', description: 'Up to 5 users' })).toBeInTheDocument();
 		expect(screen.getByRole('option', { name: 'Pro' })).not.toHaveAccessibleDescription();
 	});
 

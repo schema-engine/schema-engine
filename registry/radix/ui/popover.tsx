@@ -1,9 +1,9 @@
-'use client';
-
 /**
  * shadcn's `popover` as a Radix project installs it (`radix-nova`), copied so the registry's Radix port is type-checked and
  * tested against the real component, not an API this repo made up.
  */
+'use client';
+
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { Popover as PopoverPrimitive } from 'radix-ui';

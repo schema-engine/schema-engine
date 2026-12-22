@@ -2,7 +2,7 @@
 
 React Aria port of the Schema Engine shadcn form registry.
 
-This port is written against shadcn's React Aria components, not against stand-ins: a button takes `isDisabled` and `onPress`, a popover is a `PopoverTrigger` around the trigger and the `Popover`, and the calendars take `@internationalized/date` values.
+This port is written against shadcn's React Aria components, not against an API of this repository: a button takes `isDisabled` and `onPress`, a popover is a `PopoverTrigger` around the trigger and the `Popover`, and the calendars take `@internationalized/date` values.
 
 ```sh
 pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form-aria
@@ -17,7 +17,7 @@ Use this aggregate when your project is initialized with `pnpm dlx shadcn@latest
 
 ## Type-checking
 
-`registry/aria/ui-stubs/` holds shadcn's own React Aria components (alert, badge, button, calendar, checkbox, input, input-group,
+`registry/aria/ui/` holds shadcn's own React Aria components (alert, badge, button, calendar, checkbox, input, input-group,
 input-otp, label, popover, radio-group, select, separator, slider, switch, textarea), copied from a project made with
 `shadcn init --base aria` (CLI 4.24.1) with `from "cn"` changed to `@/lib/utils`. `tsconfig.json` resolves `@/components/ui/*` to
 them alone and checks every override and every shared file the aggregate installs (not the shared files an override shadows, nor the barrels, which import their siblings relatively and would pull the shadowed file in), so a prop the real component lacks fails

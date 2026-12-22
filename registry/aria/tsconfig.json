@@ -15,8 +15,8 @@
 			"@/*": ["../../packages/forms-react/src/*"],
 			"@/components/ui/schema-engine/components/*": ["./primitives/*", "../shared/primitives/*"],
 			"@/components/schema-engine/forms/*": ["./overlays/forms/*", "../shared/forms/*"],
-			"@/components/ui/*": ["./ui-stubs/*"],
-			"@/lib/utils": ["../ui-stubs/lib/utils.ts"]
+			"@/components/ui/*": ["./ui/*"],
+			"@/lib/utils": ["../../packages/forms-react/.storybook/lib/utils.ts"]
 		}
 	},
 	"include": [

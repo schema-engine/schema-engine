@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite';
 import type { Plugin } from 'vite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tailwindReferencePlugin } from './.storybook/tailwind-reference-plugin.ts';
 import { browserProjectLimits } from '../../scripts/vitest-browser-limits.ts';
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -25,33 +26,27 @@ const baseUiPrimitives = ['combobox', 'multiple-select', 'number-field'].map((na
 }));
 
 /**
- * Resolves what the React Aria port overrides to its own file when a React Aria file imports it, as the registry's
- * catalog selects it for that port.
+ * Resolves what an import of a port's own file means in an app of that port.
  *
  * @remarks
- * The aliases above resolve every import to the Base UI port. `vi.mock` cannot stand in for an override, because a
- * browser-mode mock keeps the export names of the module it replaces, and the React Aria combobox exports more. The
- * date, phone and drop zone primitives, the array and wizard overlays and the shadcn components copied into `registry/aria/ui-stubs` resolve their `@/components/ui`
- * imports to those copies, so a popup renders on React Aria's own `popover`, `button` and `calendar`; the other aria
- * files keep the shared stubs and the mocks of their tests.
+ * The aliases below resolve every import to the Base UI port and to its shadcn components, the ones Storybook renders
+ * (`.storybook/ui`). A file under `registry/aria/` or `registry/radix/` gets the shadcn components of its base instead,
+ * from the port's `ui/` folder, so its popups and controls are the real ones. The React Aria combobox and date picker are
+ * resolved too: `vi.mock` cannot stand in for them, because a browser-mode mock keeps the export names of the module it
+ * replaces, and the React Aria combobox exports more.
  */
-const ariaOverlayPrimitives: Plugin = {
-	name: 'aria-overlay-primitives',
+const portResolution: Plugin = {
+	name: 'registry-port-resolution',
 	enforce: 'pre',
 	resolveId(id, importer) {
-		if (!importer?.includes('/registry/aria/')) return null;
+		const port = /\/registry\/(aria|radix)\//.exec(importer ?? '')?.[1];
+		if (!port) return null;
 		const ownPrimitive = /[\\/]primitives[\\/](combobox|date-picker)(?:\.tsx)?$/.exec(id);
-		if (ownPrimitive) return path.resolve(dirname, `../../registry/aria/primitives/${ownPrimitive[1]}.tsx`);
-		const ui = /[\\/](?:registry[\\/]ui-stubs|\.storybook[\\/]ui)[\\/]([a-z-]+)(?:\.tsx)?$/.exec(id);
-		if (
-			ui &&
-			/\/registry\/aria\/(ui-stubs\/|primitives\/(date-picker|date-range-picker|phone-input|drop-zone)\.|overlays\/forms\/(inputs\/form-array-elements|recipes\/))/.test(
-				importer,
-			)
-		) {
-			return path.resolve(dirname, `../../registry/aria/ui-stubs/${ui[1]}.tsx`);
+		if (port === 'aria' && ownPrimitive) {
+			return path.resolve(dirname, `../../registry/aria/primitives/${ownPrimitive[1]}.tsx`);
 		}
-		return null;
+		const ui = /[\\/]\.storybook[\\/]ui[\\/]([a-z-]+)(?:\.tsx)?$/.exec(id);
+		return ui ? path.resolve(dirname, `../../registry/${port}/ui/${ui[1]}.tsx`) : null;
 	},
 };
 
@@ -74,14 +69,10 @@ const alias = [
 		replacement: `${formsPackageRoot}/lib/normalized-form-config.ts`,
 	},
 	{
-		find: '@/components/ui/calendar',
-		replacement: path.resolve(dirname, '.storybook/ui/calendar.tsx'),
-	},
-	{
 		find: '@/components/ui',
-		replacement: path.resolve(dirname, '../../registry/ui-stubs'),
+		replacement: path.resolve(dirname, '.storybook/ui'),
 	},
-	{ find: '@/lib/utils', replacement: path.resolve(dirname, '../../registry/ui-stubs/lib/utils.ts') },
+	{ find: '@/lib/utils', replacement: path.resolve(dirname, '.storybook/lib/utils.ts') },
 	{ find: '@', replacement: path.resolve(dirname, 'src') },
 	{ find: /^@schema-engine\/forms-react$/, replacement: path.resolve(dirname, 'src/index.ts') },
 	{
@@ -154,7 +145,12 @@ export default defineConfig({
 				},
 			},
 			{
-				plugins: [react(), tailwindcss(), ariaOverlayPrimitives],
+				plugins: [
+					react(),
+					tailwindReferencePlugin({ globalCssPath: path.resolve(dirname, 'src/styles/global.css') }),
+					tailwindcss(),
+					portResolution,
+				],
 				resolve: { alias },
 				cacheDir: path.join(dirname, 'node_modules/.vite-browser'),
 				optimizeDeps: { include: optimizedDeps },
@@ -168,7 +164,7 @@ export default defineConfig({
 						'src/stories/**/*.test.{ts,tsx}',
 						'**/*.test-browser.{ts,tsx}',
 					],
-					setupFiles: ['./vitest.setup.ts'],
+					setupFiles: ['./vitest.setup.ts', './test/helpers/app-styles.ts'],
 					browser: {
 						enabled: true,
 						headless: true,

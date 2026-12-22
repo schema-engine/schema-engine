@@ -1,7 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { describe, expect, test, vi } from 'vitest';
-import type { ComponentProps, ReactNode } from 'react';
 import { createFormEngine, defineInput } from '@schema-engine/forms';
 import {
 	CheckboxElementContract,
@@ -25,50 +24,6 @@ import { FormSwitch } from '../../../../registry/aria/overlays/forms/inputs/form
 import type { ComboboxFieldProps } from '@/components/schema-engine/forms/inputs/form-combobox.types';
 import type { SelectFieldProps } from '@/components/schema-engine/forms/inputs/form-select.types';
 import { type Lock, lockable, LockProvider } from '../helpers/lockable';
-
-/**
- * The shadcn React Aria `ui` components the aria overlays bind to, as thin wrappers of `react-aria-components`.
- *
- * @remarks The config alias resolves `@/components/ui` to the shared `registry/ui-stubs`, whose props the aria overlays never pass, so the overlays are tested against the React Aria controls they wrap in an app.
- */
-vi.mock('@/components/ui/radio-group', async () => {
-	const rac = await import('react-aria-components');
-	return { RadioGroup: rac.RadioGroup, RadioGroupItem: rac.Radio };
-});
-vi.mock('@/components/ui/checkbox', async () => {
-	const rac = await import('react-aria-components');
-	return { Checkbox: rac.Checkbox };
-});
-vi.mock('@/components/ui/slider', async () => {
-	const rac = await import('react-aria-components');
-	return {
-		Slider: (props: ComponentProps<typeof rac.Slider>) => (
-			<rac.Slider {...props}>
-				<rac.SliderTrack className="relative h-4 w-40">
-					<rac.SliderThumb className="size-4" />
-				</rac.SliderTrack>
-			</rac.Slider>
-		),
-	};
-});
-vi.mock('@/components/ui/switch', async () => {
-	const rac = await import('react-aria-components');
-	return { Switch: rac.Switch };
-});
-vi.mock('@/components/ui/select', async () => {
-	const rac = await import('react-aria-components');
-	return {
-		Select: rac.Select,
-		SelectTrigger: rac.Button,
-		SelectValue: rac.SelectValue,
-		SelectContent: ({ children }: { children?: ReactNode }) => (
-			<rac.Popover>
-				<rac.ListBox>{children}</rac.ListBox>
-			</rac.Popover>
-		),
-		SelectItem: rac.ListBoxItem,
-	};
-});
 
 /** The `onChange` each element is given, as an app's own code is. */
 const picked = vi.fn();

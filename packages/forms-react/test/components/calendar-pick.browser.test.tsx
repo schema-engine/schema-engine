@@ -5,10 +5,6 @@ import { createFormEngine } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/components/schema-engine/forms/registrations';
 import { FormRenderer } from '@/components/internals/form-renderer';
 
-/** The app's real popover and button, as in a shadcn install, so focus moves as it does there. */
-vi.mock('@/components/ui/popover', () => import('../../.storybook/ui/popover'));
-vi.mock('@/components/ui/button', () => import('../../.storybook/ui/button'));
-
 const engine = createFormEngine({ elements: schemaFormRegistrations });
 
 const now = new Date();

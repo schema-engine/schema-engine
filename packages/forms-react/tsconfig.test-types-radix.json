@@ -1,0 +1,23 @@
+{
+	"extends": "./tsconfig.test-types.json",
+	"compilerOptions": {
+		"types": ["node", "vite/client", "@vitest/browser-playwright"],
+		"paths": {
+			"@schema-engine/forms-react": ["./src/index.ts"],
+			"@schema-engine/forms-react/*": ["./src/*"],
+			"@/components/ui/schema-engine/components/*": [
+				"../../registry/radix/primitives/*",
+				"../../registry/shared/primitives/*"
+			],
+			"@/components/schema-engine/forms/*": ["../../registry/shared/forms/*"],
+			// The shared registrations reach the shared slider wrapper, which the Radix port replaces with its own, so its
+			// `ui/slider` is the one component no Radix app installs.
+			"@/components/ui/slider": ["./.storybook/ui/slider.tsx"],
+			"@/components/ui/*": ["../../registry/radix/ui/*"],
+			"@/*": ["./src/*"],
+			"@/lib/utils": ["./.storybook/lib/utils.ts"]
+		}
+	},
+	"include": ["test/registry/radix-*.tsx", "vitest.setup.ts"],
+	"exclude": []
+}

@@ -59,6 +59,8 @@ interface Case {
 	start: unknown;
 	control: () => HTMLElement;
 	focusable?: () => HTMLElement;
+	/** The element that says the field is read-only, where the control's library says it elsewhere. */
+	saysIt?: () => HTMLElement;
 	tamper: () => Promise<void>;
 }
 
@@ -67,19 +69,22 @@ const cases: Case[] = [
 		name: 'select',
 		element: { $type: 'select', options: plans },
 		start: 'basic',
-		control: () => screen.getByRole('button', { name: 'Field' }),
+		control: () => screen.getByRole('combobox', { name: 'Field' }),
 		tamper: async () => {
-			await userEvent.click(screen.getByRole('option', { name: 'Pro' }));
+			await userEvent.click(screen.getByRole('combobox', { name: 'Field' }));
+			await userEvent.click(await screen.findByRole('option', { name: 'Pro' }));
 		},
 	},
 	{
 		name: 'select with multiple',
 		element: { $type: 'select', multiple: true, options: plans },
 		start: ['basic'],
-		control: () => screen.getByRole('button', { name: 'Field' }),
+		control: () => screen.getByRole('combobox', { name: 'Field' }),
 		tamper: async () => {
-			await userEvent.click(screen.getByRole('option', { name: 'Pro' }));
-			await userEvent.click(screen.getByRole('button', { name: 'Remove Basic' }), { force: true });
+			await userEvent.click(screen.getByRole('combobox', { name: 'Field' }));
+			await userEvent.click(await screen.findByRole('option', { name: 'Pro' }));
+			await userEvent.keyboard('{Escape}');
+			await userEvent.click(await screen.findByRole('button', { name: 'Remove Basic' }), { force: true });
 		},
 	},
 	{
@@ -116,6 +121,8 @@ const cases: Case[] = [
 		element: { $type: 'slider', min: 0, max: 100 },
 		start: 30,
 		control: () => screen.getByRole('slider'),
+		/* Base UI puts no `aria-readonly` on a thumb, so the slider's group says it. */
+		saysIt: () => screen.getByRole('group', { name: 'Field' }),
 		tamper: async () => {
 			screen.getByRole('slider').focus();
 			await userEvent.keyboard('{ArrowRight}{ArrowRight}{End}');
@@ -133,38 +140,45 @@ const cases: Case[] = [
 	},
 ];
 
-describe.each(cases)('a read-only $name', ({ element, start, control, focusable = control, tamper }) => {
-	test('keeps its value when the user tries to change it, says so, stays focusable and submits the value', async () => {
-		picked.mockClear();
-		const onSubmit = vi.fn();
-		const config = spied.validateForm({
-			id: 'read-only',
-			steps: [
-				{
-					id: 'main',
-					title: 'Main',
-					elements: [
-						{ id: 'field', name: 'field', label: 'Field', readOnly: true, ...element },
-						{ $type: 'submit', id: 'send', name: 'send', label: 'Send' },
-					],
-				},
-			],
+describe.each(cases)(
+	'a read-only $name',
+	({ element, start, control, focusable = control, saysIt = control, tamper }) => {
+		test('keeps its value when the user tries to change it, says so, stays focusable and submits the value', async () => {
+			picked.mockClear();
+			const onSubmit = vi.fn();
+			const config = spied.validateForm({
+				id: 'read-only',
+				steps: [
+					{
+						id: 'main',
+						title: 'Main',
+						elements: [
+							{ id: 'field', name: 'field', label: 'Field', readOnly: true, ...element },
+							{ $type: 'submit', id: 'send', name: 'send', label: 'Send' },
+						],
+					},
+				],
+			});
+			render(
+				<FormRenderer engine={spied} config={config} defaultValues={{ field: start }} onSubmit={onSubmit} />,
+			);
+
+			/* A Base UI slider shows its thumb once it has measured its track. */
+			await expect.poll(control).toBeVisible();
+			expect(saysIt()).toHaveAttribute('aria-readonly', 'true');
+			expect(focusable()).toBeEnabled();
+			focusable().focus();
+			expect(focusable()).toHaveFocus();
+
+			await tamper();
+			expect(picked).not.toHaveBeenCalled();
+			await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+			await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+			expect(onSubmit.mock.calls[0]?.[0]).toEqual({ field: start });
 		});
-		render(<FormRenderer engine={spied} config={config} defaultValues={{ field: start }} onSubmit={onSubmit} />);
-
-		expect(control()).toHaveAttribute('aria-readonly', 'true');
-		expect(focusable()).toBeEnabled();
-		focusable().focus();
-		expect(focusable()).toHaveFocus();
-
-		await tamper();
-		expect(picked).not.toHaveBeenCalled();
-		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
-
-		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
-		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ field: start });
-	});
-});
+	},
+);
 
 function SetAgree() {
 	const { setValue } = useFormContext();

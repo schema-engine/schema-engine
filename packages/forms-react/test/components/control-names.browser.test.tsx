@@ -1,13 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { createFormEngine } from '@schema-engine/forms';
 import { ComboboxElementRegistration } from '@/components/schema-engine/forms/inputs/form-combobox.registration';
 import { SliderElementRegistration } from '@/components/schema-engine/forms/inputs/form-slider.registration';
 import { FormRenderer } from '@/components/internals/form-renderer';
-
-/** A slider's thumb comes from the app's `ui` slider, so the real Base UI slider the Storybook project uses stands in for the stub. */
-vi.mock('@/components/ui/slider', () => import('../../.storybook/ui/slider'));
 
 const engine = createFormEngine({ elements: [ComboboxElementRegistration, SliderElementRegistration] });
 

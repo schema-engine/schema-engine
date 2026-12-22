@@ -1,15 +1,12 @@
 import { render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { createFormEngine } from '@schema-engine/forms';
 import { CheckboxGroupElementRegistration } from '@/components/schema-engine/forms/inputs/form-checkbox-group.registration';
 import { DropZoneElementRegistration } from '@/components/schema-engine/forms/inputs/form-drop-zone.registration';
 import { SelectElementRegistration } from '@/components/schema-engine/forms/inputs/form-select.registration';
 import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
 import { FormRenderer } from '@/components/internals/form-renderer';
-
-/** A select's list is a portal, so the real Base UI select the Storybook project uses stands in for the stub. */
-vi.mock('@/components/ui/select', () => import('../../.storybook/ui/select'));
 
 const engine = createFormEngine({
 	elements: [
@@ -52,9 +49,9 @@ test('Moving inside a field does not validate it', async () => {
 	renderForm('onBlur', [topics, after]);
 
 	await userEvent.tab();
-	expect(screen.getByLabelText('Alpha')).toHaveFocus();
+	expect(screen.getByRole('checkbox', { name: 'Alpha' })).toHaveFocus();
 	await userEvent.tab();
-	expect(screen.getByLabelText('Beta')).toHaveFocus();
+	expect(screen.getByRole('checkbox', { name: 'Beta' })).toHaveFocus();
 	expect(screen.queryByText('Required')).toBeNull();
 
 	await userEvent.tab();

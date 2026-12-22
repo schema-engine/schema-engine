@@ -122,15 +122,20 @@ const cases: Case[] = [
 	{
 		name: 'select',
 		element: { $type: 'select', id: 'rating', name: 'rating', label: 'Rating', options: stars },
-		drive: () => userEvent.click(screen.getByRole('option', { name: 'Two stars' })),
+		drive: async () => {
+			await userEvent.click(screen.getByRole('combobox', { name: 'Rating' }));
+			await userEvent.click(await screen.findByRole('option', { name: 'Two stars' }));
+		},
 		submits: { rating: 2 },
 	},
 	{
 		name: 'select with multiple',
 		element: { $type: 'select', id: 'tags', name: 'tags', label: 'Tags', multiple: true, options: stars },
 		drive: async () => {
-			await userEvent.click(screen.getByRole('option', { name: 'Two stars' }));
-			await userEvent.click(screen.getByRole('option', { name: 'One star' }));
+			await userEvent.click(screen.getByRole('combobox', { name: 'Tags' }));
+			await userEvent.click(await screen.findByRole('option', { name: 'Two stars' }));
+			await userEvent.click(await screen.findByRole('option', { name: 'One star' }));
+			await userEvent.keyboard('{Escape}');
 		},
 		submits: { tags: [2, 1] },
 	},
@@ -180,7 +185,7 @@ const cases: Case[] = [
 		name: 'slider',
 		element: { $type: 'slider', id: 'volume', name: 'volume', label: 'Volume', min: 0, max: 10, defaultValue: 5 },
 		drive: async () => {
-			screen.getByRole('slider').focus();
+			(await screen.findByRole('slider')).focus();
 			await userEvent.keyboard('{ArrowRight}{ArrowRight}');
 		},
 		submits: { volume: 7 },

@@ -1,15 +1,14 @@
-'use client';
-
 /**
  * shadcn's `command` as a Radix project installs it (`radix-nova`), copied so the registry's Radix port is type-checked and
- * tested against the real component over cmdk, not an API this repo made up.
- *
- * @remarks Only the parts the registry imports; `input-group`, which shadcn keeps in its own file, is inlined.
+ * tested against the real component, not an API this repo made up.
  */
 import * as React from 'react';
 import { Command as CommandPrimitive } from 'cmdk';
-import { CheckIcon, SearchIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { InputGroup, InputGroupAddon } from '@/components/ui/input-group';
+import { SearchIcon, CheckIcon } from 'lucide-react';
 
 function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>) {
 	return (
@@ -24,26 +23,32 @@ function Command({ className, ...props }: React.ComponentProps<typeof CommandPri
 	);
 }
 
-/** The parts of shadcn's `input-group` that the input below sits in. */
-function InputGroup({ className, ...props }: React.ComponentProps<'div'>) {
+function CommandDialog({
+	title = 'Command Palette',
+	description = 'Search for a command to run...',
+	children,
+	className,
+	showCloseButton = false,
+	...props
+}: React.ComponentProps<typeof Dialog> & {
+	title?: string;
+	description?: string;
+	className?: string;
+	showCloseButton?: boolean;
+}) {
 	return (
-		<div
-			data-slot="input-group"
-			role="group"
-			className={cn('flex h-8 w-full items-center', className)}
-			{...props}
-		/>
-	);
-}
-
-function InputGroupAddon({ className, ...props }: React.ComponentProps<'div'>) {
-	return (
-		<div
-			data-slot="input-group-addon"
-			role="group"
-			className={cn('flex items-center pr-2', className)}
-			{...props}
-		/>
+		<Dialog {...props}>
+			<DialogHeader className="sr-only">
+				<DialogTitle>{title}</DialogTitle>
+				<DialogDescription>{description}</DialogDescription>
+			</DialogHeader>
+			<DialogContent
+				className={cn('top-1/3 translate-y-0 overflow-hidden rounded-xl! p-0', className)}
+				showCloseButton={showCloseButton}
+			>
+				{children}
+			</DialogContent>
+		</Dialog>
 	);
 }
 
@@ -103,6 +108,16 @@ function CommandGroup({ className, ...props }: React.ComponentProps<typeof Comma
 	);
 }
 
+function CommandSeparator({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.Separator>) {
+	return (
+		<CommandPrimitive.Separator
+			data-slot="command-separator"
+			className={cn('-mx-1 h-px bg-border', className)}
+			{...props}
+		/>
+	);
+}
+
 function CommandItem({ className, children, ...props }: React.ComponentProps<typeof CommandPrimitive.Item>) {
 	return (
 		<CommandPrimitive.Item
@@ -119,4 +134,27 @@ function CommandItem({ className, children, ...props }: React.ComponentProps<typ
 	);
 }
 
-export { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem };
+function CommandShortcut({ className, ...props }: React.ComponentProps<'span'>) {
+	return (
+		<span
+			data-slot="command-shortcut"
+			className={cn(
+				'ml-auto text-xs tracking-widest text-muted-foreground group-data-selected/command-item:text-foreground',
+				className,
+			)}
+			{...props}
+		/>
+	);
+}
+
+export {
+	Command,
+	CommandDialog,
+	CommandInput,
+	CommandList,
+	CommandEmpty,
+	CommandGroup,
+	CommandItem,
+	CommandShortcut,
+	CommandSeparator,
+};

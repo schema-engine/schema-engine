@@ -15,7 +15,7 @@ import { stalledBreeds } from '../helpers/stalled-breeds';
 /**
  * The shared select as a Radix install gets it: shadcn's Radix `select` and the port's own multiple select primitive.
  */
-vi.mock('@/components/ui/select', () => import('../../../../registry/radix/ui-stubs/select'));
+vi.mock('@/components/ui/select', () => import('../../../../registry/radix/ui/select'));
 vi.mock(
 	'@/components/ui/schema-engine/components/multiple-select',
 	async () => await import('../../../../registry/radix/primitives/multiple-select'),

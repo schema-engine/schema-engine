@@ -1,13 +1,12 @@
-'use client';
-
 /**
  * shadcn's `checkbox` as a Radix project installs it (`radix-nova`), copied so the registry's Radix port is type-checked and
  * tested against the real component, not an API this repo made up.
  */
+'use client';
+
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { Checkbox as CheckboxPrimitive } from 'radix-ui';
-
 import { CheckIcon } from 'lucide-react';
 
 function Checkbox({ className, ...props }: React.ComponentProps<typeof CheckboxPrimitive.Root>) {

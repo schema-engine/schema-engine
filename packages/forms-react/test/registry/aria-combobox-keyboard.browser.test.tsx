@@ -1,4 +1,3 @@
-import './aria-combobox-keyboard.css';
 import { render, screen } from '@testing-library/react';
 import { page, userEvent } from 'vitest/browser';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
@@ -46,12 +45,7 @@ function renderCombobox(selectionMode: 'single' | 'multiple', onChange = vi.fn()
 
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
-/**
- * The combobox spans a phone-wide page with nothing around it, the layout where a popup held to its width has no room.
- *
- * @remarks
- * The stylesheet is what makes the test real: without the generated classes the popup takes no width from them.
- */
+/** The combobox spans a phone-wide page with nothing around it, the layout where a popup held to its width has no room. */
 beforeEach(() => page.viewport(390, 700));
 
 describe('the React Aria combobox from the keyboard', () => {

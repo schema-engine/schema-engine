@@ -10,13 +10,13 @@ import { PhoneInput } from '../../../../registry/shared/primitives/phone-input';
  *
  * @remarks The other tests resolve these to Base UI shaped parts, whose triggers take `render`, which Radix's do not.
  */
-vi.mock('@/components/ui/popover', () => import('../../../../registry/radix/ui-stubs/popover'));
-vi.mock('@/components/ui/button', () => import('../../../../registry/radix/ui-stubs/button'));
+vi.mock('@/components/ui/popover', () => import('../../../../registry/radix/ui/popover'));
+vi.mock('@/components/ui/button', () => import('../../../../registry/radix/ui/button'));
 vi.mock(
 	'@/components/ui/schema-engine/components/popover-button',
 	async () => await import('../../../../registry/radix/primitives/popover-button'),
 );
-vi.mock('@/components/ui/command', () => import('../../../../registry/radix/ui-stubs/command'));
+vi.mock('@/components/ui/command', () => import('../../../../registry/radix/ui/command'));
 
 describe('the popovers of a Radix install', () => {
 	test.each([

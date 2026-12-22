@@ -8,7 +8,7 @@ import type { CheckboxGroupFieldProps } from '@/components/schema-engine/forms/i
 import { FormRenderer } from '@/components/internals/form-renderer';
 
 /** shadcn's Radix `checkbox` has no read-only state, so the shared checkbox group is tested over it. */
-vi.mock('@/components/ui/checkbox', () => import('../../../../registry/radix/ui-stubs/checkbox'));
+vi.mock('@/components/ui/checkbox', () => import('../../../../registry/radix/ui/checkbox'));
 
 const picked = vi.fn();
 const engine = createFormEngine({

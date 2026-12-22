@@ -1,7 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { userEvent } from 'vitest/browser';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { createFormEngine, defineDerivation, defineInput } from '@schema-engine/forms';
 import { ComboboxElementContract, SelectElementContract } from '@schema-engine/forms/default-elements';
@@ -129,10 +129,6 @@ const boundForm = ($type: string, source: string, multiple?: true, from = engine
 		],
 	});
 
-afterEach(() => {
-	document.body.replaceChildren();
-});
-
 describe.each([
 	['radio', 'lab'],
 	['select', 'lab'],
@@ -193,17 +189,25 @@ const typeAnimal = (value: string) => userEvent.fill(screen.getByRole('textbox',
 
 /** The labels of what the control shows as chosen. */
 const chosenIn = {
-	radio: () => screen.queryAllByRole('radio', { checked: true }).map((radio) => radio.getAttribute('value')),
-	select: () => screen.queryAllByRole('option', { selected: true }).map((option) => option.textContent),
+	radio: () => checkedOf('radio'),
+	select: () =>
+		[
+			screen.getByRole('combobox', { name: 'Breed' }).querySelector('[data-slot="select-value"]')?.textContent,
+		].filter(Boolean),
 	combobox: () => [screen.getByRole<HTMLInputElement>('combobox', { name: 'Breed' }).value].filter(Boolean),
-	'checkbox-group': () => screen.queryAllByRole('checkbox', { checked: true }).map((box) => box.id),
+	'checkbox-group': () => checkedOf('checkbox'),
 };
 
+/** The labels of the code lists whose control of `role` is checked. */
+function checkedOf(role: 'radio' | 'checkbox') {
+	return ['One', 'Two', 'Uno', 'Dos'].filter((name) => screen.queryByRole(role, { name, checked: true }));
+}
+
 test.each([
-	['radio', 1, ['1'], ['1']],
+	['radio', 1, ['One'], ['Uno']],
 	['select', 1, ['One'], ['Uno']],
 	['combobox', 1, ['One'], ['Uno']],
-	['checkbox-group', [1], ['breed-1'], ['breed-1']],
+	['checkbox-group', [1], ['One'], ['Uno']],
 ] as const)(
 	'the registry %s shows the option spelled like its value as chosen, keeps the value and has the form refuse it',
 	async ($type, chosen, before, after) => {
@@ -233,10 +237,10 @@ test.each([
 );
 
 test.each([
-	['radio', 1, ['1']],
+	['radio', 1, ['Uno']],
 	['select', 1, ['Uno']],
 	['combobox', 1, ['Uno']],
-	['checkbox-group', [1], ['breed-1']],
+	['checkbox-group', [1], ['Uno']],
 ] as const)('the registry %s shows it on a disabled control as well', async ($type, chosen, shown) => {
 	render(
 		<FormRenderer
@@ -318,12 +322,7 @@ test.each([
 		);
 		await typeAnimal('cat');
 
-		if ($type === 'checkbox-group') await userEvent.click(screen.getByRole('checkbox', { name: 'Siamese' }));
-		else {
-			if ($type === 'combobox') await userEvent.click(screen.getByRole('combobox', { name: 'Breed' }));
-			await userEvent.click(await screen.findByRole('option', { name: 'Siamese' }));
-			await userEvent.keyboard('{Escape}');
-		}
+		await pick($type, 'Siamese');
 		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
 
 		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
@@ -337,9 +336,11 @@ async function pick($type: string, name: string) {
 		await userEvent.click(screen.getByRole('checkbox', { name }));
 		return;
 	}
-	if ($type === 'combobox') await userEvent.click(screen.getByRole('combobox', { name: 'Breed' }));
+	const trigger = screen.getByRole('combobox', { name: 'Breed' });
+	await userEvent.click(trigger);
 	await userEvent.click(await screen.findByRole('option', { name }));
-	await userEvent.keyboard('{Escape}');
+	/* A list of one choice has closed on the pick, and Escape on a closed combobox clears it. */
+	if (trigger.getAttribute('aria-expanded') === 'true') await userEvent.keyboard('{Escape}');
 }
 
 describe.each([
@@ -464,3 +465,42 @@ describe.each([
 		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'dog', breed: ['pug', 'lab'] });
 	});
 });
+
+/** The list reaching the control, after which it has had its say about the value it holds. */
+const listSettles = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
+
+test.each([
+	['select', undefined, 'lab', 'siamese'],
+	['select', true, ['lab'], ['siamese']],
+	['combobox', undefined, 'lab', 'siamese'],
+	['combobox', true, ['lab'], ['siamese']],
+] as const)(
+	'a list that changes under the registry %s (several: %s) writes nothing into the form',
+	async ($type, multiple, initial, picked) => {
+		let breed: unknown = initial;
+		render(
+			<FormRenderer
+				engine={engine}
+				config={boundForm($type, 'breeds-of', multiple)}
+				defaultValues={{ animal: 'dog', breed: initial }}
+				onChange={(data) => {
+					breed = data.breed;
+				}}
+				onSubmit={vi.fn()}
+			/>,
+		);
+		/* The control checks its value against a list it has rendered once. */
+		await userEvent.click(screen.getByRole('combobox', { name: 'Breed' }));
+		await screen.findByRole('listbox');
+		await userEvent.keyboard('{Escape}');
+
+		await typeAnimal('cat');
+		await listSettles();
+		expect(breed).toEqual(initial);
+
+		await pick($type, 'Siamese');
+		await typeAnimal('dog');
+		await listSettles();
+		expect(breed).toEqual(picked);
+	},
+);

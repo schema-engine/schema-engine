@@ -60,6 +60,15 @@ const find = (target: FieldFocusTarget): HTMLElement =>
 async function perform(action: FieldFocusAction): Promise<void> {
 	if ('click' in action) await userEvent.click(find(action.click));
 	else await userEvent.keyboard(action.press.length > 1 ? `{${action.press}}` : action.press);
+	await animationsDone();
+}
+
+/** Waits for what a press animates, such as a popup that gives its focus back only once it has left. */
+async function animationsDone(): Promise<void> {
+	const finite = document
+		.getAnimations()
+		.filter((animation) => animation.effect?.getTiming().iterations !== Infinity);
+	await Promise.allSettled(finite.map((animation) => animation.finished));
 }
 
 /**
@@ -101,7 +110,8 @@ async function visitMounted(container: FormStateContainer, behaviour: FieldFocus
 		find({ role: 'textbox', name: 'Before' }).focus();
 		await userEvent.tab();
 	} else {
-		await userEvent.click(find(behaviour.target));
+		/* A control may show only once its library has measured it, as a Base UI slider's thumb does. */
+		await userEvent.click(await vi.waitFor(() => find(behaviour.target)));
 	}
 	expect(heard(focus), 'one focus on entering').toBe(1);
 	expect(heard(blur), 'no blur on entering').toBe(0);
