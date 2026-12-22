@@ -16,6 +16,7 @@ type PrimitiveName =
 	| 'drop-zone'
 	| 'masked-input'
 	| 'number-field'
+	| 'slider'
 	| 'date-picker'
 	| 'multiple-select';
 type ItemType = 'registry:lib' | 'registry:ui' | 'registry:item' | 'registry:component' | 'registry:file';
@@ -75,6 +76,7 @@ const PRIMITIVE_ITEM: Record<PrimitiveName, string> = {
 	'drop-zone': 'schema-engine-form-dropzone-primitive',
 	'masked-input': 'schema-engine-form-masked-input-primitive',
 	'number-field': 'schema-engine-form-number-field-primitive',
+	slider: 'schema-engine-form-slider-primitive',
 	'date-picker': 'schema-engine-form-date-picker-primitive',
 	'multiple-select': 'schema-engine-form-multiple-select-primitive',
 };
@@ -93,7 +95,13 @@ const PRIMITIVES: Record<PrimitiveName, PrimitiveSpec> = {
 		title: 'Schema Engine field',
 		description: 'Label, description, and error chrome for Schema Engine fields.',
 		registryDependencies: ['label'],
-		dependencies: ['@schema-engine/forms', '@schema-engine/forms-react', '@schema-engine/layout'],
+		dependencies: [
+			'@schema-engine/forms',
+			'@schema-engine/forms-react',
+			'@schema-engine/layout',
+			'@schema-engine/actions',
+			'@schema-engine/registry',
+		],
 	},
 	combobox: {
 		title: 'Schema Engine combobox',
@@ -125,6 +133,12 @@ const PRIMITIVES: Record<PrimitiveName, PrimitiveSpec> = {
 		description: 'Number field primitive with increment and decrement steppers used by FormNumber.',
 		registryDependencies: [],
 		dependencies: ['lucide-react'],
+	},
+	slider: {
+		title: 'Schema Engine slider',
+		description: 'Slider primitive whose thumb takes what describes it, used by FormSlider.',
+		registryDependencies: [],
+		dependencies: [],
 	},
 	'date-picker': {
 		title: 'Schema Engine date picker',
@@ -161,6 +175,10 @@ const BASES: Base[] = [
 				dependencies: ['@base-ui/react', 'lucide-react'],
 				description: 'Base UI number field primitive with stepper buttons used by FormNumber.',
 			},
+			slider: {
+				dependencies: ['@base-ui/react'],
+				description: 'Base UI slider primitive whose thumb takes what describes it, used by FormSlider.',
+			},
 		},
 	},
 	{
@@ -178,12 +196,10 @@ const BASES: Base[] = [
 				dependencies: ['react-aria-components', 'lucide-react'],
 				description: 'React Aria number field primitive with stepper buttons used by FormNumber.',
 			},
-		},
-		elementDependencies: {
-			'inputs/form-slider': ['radix-ui'],
-		},
-		elementRegistryDependencies: {
-			'inputs/form-slider': [PRIMITIVE_ITEM.field],
+			slider: {
+				dependencies: ['radix-ui'],
+				description: 'Radix slider primitive whose thumb takes what describes it, used by FormSlider.',
+			},
 		},
 	},
 	{
@@ -213,6 +229,10 @@ const BASES: Base[] = [
 				description:
 					'React Aria calendar popover primitives for single dates and date ranges used by FormDate and FormDateRange.',
 			},
+			slider: {
+				dependencies: ['react-aria-components'],
+				description: 'React Aria slider primitive whose thumb takes what describes it, used by FormSlider.',
+			},
 			'drop-zone': {
 				dependencies: ['react-aria-components', 'lucide-react'],
 				description: 'Schema Engine dropzone primitive built on React Aria DropZone.',
@@ -233,6 +253,8 @@ const FORM_RUNTIME_DEPENDENCIES = [
 	'@schema-engine/forms-react',
 	'@schema-engine/forms',
 	'@schema-engine/layout',
+	'@schema-engine/actions',
+	'@schema-engine/registry',
 	'zod',
 ];
 
@@ -387,7 +409,7 @@ const ELEMENTS: ElementSpec[] = [
 		stem: 'inputs/form-slider',
 		title: 'Slider',
 		ident: 'SliderElementRegistration',
-		registryDependencies: ['slider', PRIMITIVE_ITEM.field],
+		registryDependencies: [PRIMITIVE_ITEM.slider, PRIMITIVE_ITEM.field],
 	},
 	{
 		stem: 'inputs/form-input',
@@ -660,6 +682,7 @@ const REGISTRY_DEP_BY_IMPORT: Array<[string, string]> = [
 	['@/components/ui/schema-engine/components/masked-input', PRIMITIVE_ITEM['masked-input']],
 	['@/components/ui/schema-engine/components/number-field', PRIMITIVE_ITEM['number-field']],
 	['@/components/ui/schema-engine/components/multiple-select', PRIMITIVE_ITEM['multiple-select']],
+	['@/components/ui/schema-engine/components/slider', PRIMITIVE_ITEM.slider],
 	['@/components/schema-engine/forms/lib/utils', UTILS],
 ];
 
@@ -668,6 +691,8 @@ const TRACKED_NPM_DEPENDENCIES = [
 	'@schema-engine/forms-react',
 	'@schema-engine/forms',
 	'@schema-engine/layout',
+	'@schema-engine/actions',
+	'@schema-engine/registry',
 	'zod',
 	'clsx',
 	'tailwind-merge',
@@ -679,6 +704,10 @@ const TRACKED_NPM_DEPENDENCIES = [
 	'@internationalized/date',
 	'react-phone-number-input',
 	'react-dropzone',
+	'date-fns',
+	'react-day-picker',
+	'libphonenumber-js',
+	'input-otp',
 ];
 
 /**
@@ -706,6 +735,17 @@ function publicEntrySpecifiers(manifestPath: string): Set<string> {
 	);
 }
 
+/** The tracked npm packages a list of import specifiers needs declared, by package name. */
+export function trackedDependenciesOf(imports: string[]): string[] {
+	return [
+		...new Set(
+			imports.flatMap(
+				(spec) => TRACKED_NPM_DEPENDENCIES.find((dep) => spec === dep || spec.startsWith(`${dep}/`)) ?? [],
+			),
+		),
+	];
+}
+
 function expectedFromImports(imports: string[], base: Base) {
 	const registryDependencies = new Set<string>();
 	const dependencies = new Set<string>();
@@ -724,10 +764,9 @@ function expectedFromImports(imports: string[], base: Base) {
 			}
 			continue;
 		}
-
-		const npm = TRACKED_NPM_DEPENDENCIES.find((dep) => spec === dep || spec.startsWith(`${dep}/`));
-		if (npm) dependencies.add(npm);
 	}
+
+	for (const dep of trackedDependenciesOf(imports)) dependencies.add(dep);
 
 	return { registryDependencies, dependencies };
 }
@@ -974,8 +1013,52 @@ ${stylesheets.map((file) => `@import './${file}';`).join('\n')}
 `;
 }
 
+/** The workspace packages an item installs, the peers of `@schema-engine/forms` included; they release together, so one version pins them all. */
+const RELEASE_PACKAGES = [
+	'@schema-engine/forms',
+	'@schema-engine/forms-react',
+	'@schema-engine/layout',
+	'@schema-engine/actions',
+	'@schema-engine/registry',
+];
+
+/** The version of the release this checkout holds; the packages share it (the `fixed` group of `.changeset/config.json`). */
+const RELEASE_VERSION = (
+	JSON.parse(readFileSync(join(root, 'packages/forms/package.json'), 'utf8')) as { version: string }
+).version;
+
+/**
+ * The git ref of the release: the tag `changeset publish` creates for the registry package.
+ *
+ * @remarks
+ * The shadcn CLI resolves a `#ref` on each address in `registryDependencies`, so an item installed at this ref brings
+ * its siblings from the same tag. On `next` the ref names the last release until the Version Packages pull request
+ * regenerates it; `main` always holds the version it publishes.
+ */
+const RELEASE_REF = `@schema-engine/registry@${RELEASE_VERSION}`;
+
+/**
+ * Pins an item to the release: its same-repo dependencies at the release ref and its workspace packages at the release
+ * version, so an install brings files and packages of one release.
+ *
+ * @remarks
+ * shadcn installs a dependency written with a version range even when the app has the package, and skips one written
+ * without a range, so the range is what upgrades an app on an older package.
+ */
+function pinToRelease<T extends { registryDependencies: string[]; dependencies: string[] }>(item: T): T {
+	return {
+		...item,
+		registryDependencies: item.registryDependencies.map((dep) =>
+			dep.startsWith(`${GITHUB}/`) ? `${dep}#${RELEASE_REF}` : dep,
+		),
+		dependencies: item.dependencies.map((dep) =>
+			RELEASE_PACKAGES.includes(dep) ? `${dep}@^${RELEASE_VERSION}` : dep,
+		),
+	};
+}
+
 function toRegistryItem(item: CatalogItem) {
-	const { registration: _registration, ...rest } = item;
+	const { registration: _registration, ...rest } = pinToRelease(item);
 	return rest;
 }
 

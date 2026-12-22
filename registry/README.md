@@ -4,7 +4,7 @@ The registry ships three component-base ports. Pick the aggregate that matches y
 
 Registry field and recipe components are plain React TSX; consumers compile them with their app `jsx` settings (typically `react-jsx`). Shared registry imports resolve `@schema-engine/forms-react` through its package exports, keeping providers and hooks on the same runtime instance.
 
-Form elements and view recipes live in `registry/shared/forms`. Each base only owns Schema Engine primitives and the wrappers it has to override: the Radix slider and seven React Aria overlays. A select of several options is one wrapper over a `multiple-select` primitive in the Base UI and Radix ports, since only Base UI's `ui/select` takes several values itself; the React Aria overlay uses React Aria's own multiple selection.
+Form elements and view recipes live in `registry/shared/forms`. Each base only owns Schema Engine primitives and the wrappers it has to override, which only React Aria has. The sliders are a `slider` primitive per port that renders its library's own parts instead of your `ui/slider`, since shadcn's passes nothing to the thumb a screen reader lands on: style them in the copied `components/ui/schema-engine/components/slider.tsx`, where your changes to `ui/slider` do not reach. A select of several options is one wrapper over a `multiple-select` primitive in the Base UI and Radix ports, since only Base UI's `ui/select` takes several values itself; the React Aria overlay uses React Aria's own multiple selection.
 The generated root `registry.json` lists all three ports and resolves each source path from the repository root. Shared implementations remain in `registry/shared`; the catalog selects a base-specific override where one exists. This keeps every source path inside the registry root for the shadcn CLI.
 
 ## Base UI (default)
@@ -12,6 +12,8 @@ The generated root `registry.json` lists all three ports and resolves each sourc
 ```sh
 pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form
 ```
+
+This port supports `@base-ui/react` 1.8 or later: the combobox does not type-check against an older one. The catalog names no version, so `shadcn add` never changes the one an app has. We recommend 1.10 or later, above all if a slider can first render in a hidden part of the page, such as a closed tab: before 1.10, its thumb stays hidden once the slider is shown, until its value changes.
 
 ## Radix UI
 
@@ -23,11 +25,27 @@ pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form-radix
 
 This port is written against shadcn's React Aria components: `isDisabled` and `onPress` on a button, a `PopoverTrigger` (a `DialogTrigger`) around the trigger and the `Popover`, and a calendar and range calendar of `@internationalized/date` values. It adds `@internationalized/date` and `react-aria-components` to your dependencies. shadcn's own `label` item imports `React` without using it, which fails a project that sets `noUnusedLocals` (the Vite template does) until you remove that import.
 
-Known limits of the React Aria date range: `RangeCalendar` reports a range only when both ends are picked, so Apply keeps the last complete range while a first click waits for its second. With 10 to 12 Nov set, a click on the 20th and Apply gives 10 to 12 Nov back (Base UI and Radix commit the 20th alone), and on an empty field one click leaves Apply disabled, so a one-day range takes two clicks. An optional date and an optional range have a Clear button in the popover, since React Aria's calendars never report an empty value. A React Aria `Button` drops `aria-invalid`, so the date, range and drop zone triggers mark themselves with `data-invalid`. The slider takes no `autoFocus`: shadcn's `Slider` renders its thumbs itself.
+Known limits of the React Aria date range: `RangeCalendar` reports a range only when both ends are picked, so Apply keeps the last complete range while a first click waits for its second. With 10 to 12 Nov set, a click on the 20th and Apply gives 10 to 12 Nov back (Base UI and Radix commit the 20th alone), and on an empty field one click leaves Apply disabled, so a one-day range takes two clicks. An optional date and an optional range have a Clear button in the popover, since React Aria's calendars never report an empty value. A React Aria `Button` drops `aria-invalid`, so the date, range and drop zone triggers mark themselves with `data-invalid`.
 
 ```sh
 pnpm dlx shadcn@latest add schema-engine/schema-engine/schema-form-aria
 ```
+
+## One release
+
+Every item names the release it was written for. Its same-repo `registryDependencies` end in `#@schema-engine/registry@<version>`, the tag a release creates, and its `@schema-engine/*` dependencies (`forms`, `forms-react`, `layout`, and the peers of `forms`, `actions` and `registry`) carry `^<version>`. So `shadcn add` brings the items of one release and asks for packages that match them: an app on an older package is upgraded to the release's minor, and the installed files type-check against it. The generator reads the version from the packages, and the Version Packages pull request regenerates `registry.json` with `pnpm registry:generate`, so `main` always holds the release it publishes.
+
+To stay on one release, pin the aggregate to the tag of that release (`@schema-engine/registry@<version>`, listed under the repository's tags); each item it pulls in follows the same tag. This holds for the first release that carries this change and later ones; the registry of an earlier tag names no refs.
+
+```sh
+pnpm dlx shadcn@latest add 'schema-engine/schema-engine/schema-form#@schema-engine/registry@<version>'
+```
+
+A version is offered only while its registry passes the install check: the pull request that releases it, `next` into `main`, installs all three bases into fresh shadcn apps and is not merged while one of them fails (see [Contributing](../CONTRIBUTING.md#the-registry-install-check)).
+
+The tag is created by the publish job after the merge to `main`. If that job fails, the tag is missing and an install fails with `Could not resolve GitHub ref` until the publish is rerun.
+
+A fix reaches an app when it runs `shadcn add` again for a newer release: shadcn asks before it overwrites a file you edited, and a `^` range in the item moves the packages.
 
 Every form element is also available as an individual item (for example `schema-engine-form-input-radix`). Default visual recipes are a separate aggregate: `schema-engine-form-recipes`, `schema-engine-form-recipes-radix`, or `schema-engine-form-recipes-aria`. Installed Schema Engine source lives under `components/schema-engine/forms`; Schema Engine-owned primitives install under `components/ui/schema-engine/components`.
 
@@ -70,32 +88,42 @@ used. Wrappers and primitives each have their own pair of directories.
 | Wrappers   | `registry/shared/forms`      | `registry/<base>/overlays/forms` |
 | Primitives | `registry/shared/primitives` | `registry/<base>/primitives`     |
 
-| Base       | Overrides                                                                                                                   | Aggregate item      |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| Base UI    | combobox, multiple select, number field                                                                                     | `schema-form`       |
-| Radix UI   | combobox, multiple select, number field, popover button + slider                                                            | `schema-form-radix` |
-| React Aria | combobox, number field, phone input, drop zone, date and date range pickers, array elements, wizard blocks + 7 RAC overlays | `schema-form-aria`  |
+| Base       | Overrides                                                                                                                           | Aggregate item      |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Base UI    | combobox, multiple select, number field, slider                                                                                     | `schema-form`       |
+| Radix UI   | combobox, multiple select, number field, slider, popover button                                                                     | `schema-form-radix` |
+| React Aria | combobox, number field, slider, phone input, drop zone, date and date range pickers, array elements, wizard blocks + 6 RAC overlays | `schema-form-aria`  |
 
 An override must genuinely differ from the shared file it shadows. `pnpm run registry:check` fails on any override that
 is byte-identical to its shared original, so a base cannot accumulate copies that silently drift.
 
-All four trees typecheck here. The shadcn primitives these sources import (`@/components/ui/*`, `@/lib/utils`) belong to
-the consumer's install, so `registry/ui-stubs` stands in for them — see its README. A base can override a stub in
-`registry/<base>/ui-stubs` when its wrappers expect a different prop shape, which is why React Aria and Radix have their
-own. Those two are not stubs but shadcn's own components, copied as `shadcn add` installs them, so a prop the real
-component lacks fails the type check here instead of in a consumer's app. The React Aria tree resolves `@/components/ui/*`
-to its copies alone, and it type-checks every override and every shared file the aggregate installs, except the shared
-files an override shadows and the barrels (`registrations.ts`, the `index.ts` files and `recipes/registrations/`): those
-import their siblings relatively, so here they would pull in the shared file an override replaces, and they hold no
-props of a component (`registry/aria/tsconfig.json`). `registry/<base>/type-tests` holds callers written against
-an earlier primitive, which have to keep typechecking.
+All four trees typecheck here against shadcn's own components. The `@/components/ui/*` and `@/lib/utils` these sources
+import belong to the consumer's install, so the repository keeps a copy of what `shadcn add` installs for each base:
+
+| Base       | shadcn components                                                                                        |
+| ---------- | -------------------------------------------------------------------------------------------------------- |
+| Base UI    | Storybook's kit, [`packages/forms-react/.storybook/ui`](../packages/forms-react/.storybook/ui/README.md) |
+| Radix UI   | `registry/radix/ui`                                                                                      |
+| React Aria | `registry/aria/ui`                                                                                       |
+
+`cn` is in `packages/forms-react/.storybook/lib/utils.ts`. The shared sources are checked against the Base UI kit. A
+prop a real component lacks fails the type check here instead of in a consumer's app. The Radix and React Aria trees
+resolve `@/components/ui/*` to their own copies alone, and they type-check every override and every shared file the
+aggregate installs, except the shared files an override shadows and the barrels (`registrations.ts`, the `index.ts` files
+and `recipes/registrations/`): those import their siblings relatively, so here they would pull in the shared file an
+override replaces, and they hold no props of a component (`registry/aria/tsconfig.json`, `registry/radix/tsconfig.json`).
+`registry/<base>/type-tests` holds callers written against an earlier primitive, which have to keep typechecking.
+
+The browser tests, Storybook and the docs render the Base UI port. The `radix-*` and `aria-*` tests of
+`packages/forms-react/test/registry` run in a project of their own (`browser-radix`, `browser-aria`), where every import,
+the shared files' included, resolves to what an app of that port installs (`packages/forms-react/vitest.config.ts`).
 
 Run `pnpm --filter @schema-engine/registry-files check-types` to check all four
 registry source configurations; Turbo includes this workspace in `check-types`.
 
 Those checks never see the components shadcn installs. `pnpm check:registry-install -- --base <base|radix|aria>` creates a real shadcn app, installs a base from the checkout, type-checks it and fills and submits every input in a browser; CI runs it for the three bases (see [Contributing](../CONTRIBUTING.md#the-registry-install-check)).
 
-Three tests of `packages/forms-react/test/registry/` (`aria-choice-values`, `aria-drop-zone-label` and `aria-popovers`) render
-React Aria files, so the aria configuration typechecks them and forms-react's test configuration leaves them out: their
-`@/components/ui/*` imports only match the files' props through the React Aria copies in `registry/aria/ui-stubs`.
-`aria-popovers` also runs the date, date range and phone popups on those copies in the browser.
+The Radix tests of `packages/forms-react/test/registry/` and three of the React Aria ones (`aria-choice-values`,
+`aria-drop-zone-label` and `aria-popovers`) are typechecked against their port's components, by
+`packages/forms-react/tsconfig.test-types-radix.json` and `registry/aria/tsconfig.json`: the default test configuration
+resolves `@/components/ui/*` to the Base UI kit, whose props differ.

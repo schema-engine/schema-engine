@@ -1,0 +1,20 @@
+name: Registry release
+
+# Runs the registry install check (registry-install.yml) on every pull request into `main`, whatever it changes. A merge
+# into `main` publishes the packages and serves the registry from that branch, so a red run there means the version is not
+# offered. It is a file of its own because one `pull_request` trigger cannot filter paths for some base branches only.
+# A pull request opened against another branch and moved to `main` sends `edited`, as a new title or text does: only the
+# move has `changes.base`, so the others skip the job.
+on:
+    pull_request:
+        branches: [main]
+        types: [opened, reopened, synchronize, edited]
+
+permissions:
+    contents: read
+
+jobs:
+    registry:
+        name: Registry
+        if: github.event.action != 'edited' || github.event.changes.base
+        uses: ./.github/workflows/registry-install.yml

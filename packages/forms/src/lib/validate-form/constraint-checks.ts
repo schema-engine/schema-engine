@@ -1,6 +1,6 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import * as z from 'zod/mini';
-import { formatIssuePath } from '@schema-engine/registry';
+import { formatIssuePath, safeParseStandardSchema } from '@schema-engine/registry';
 import { ConstraintLogicSchema, type ReadonlyConstraint } from '../../schemas/base-field.js';
 import { isComparisonOperator } from '../../constraints/comparison.js';
 import { resolveFieldRef } from '../field-ref.js';
@@ -95,12 +95,7 @@ function kindMismatch(
 /** Whether `schema` accepts `candidate`, or `undefined` when it cannot say synchronously (it throws, or is async). */
 function accepts(schema: StandardSchemaV1, candidate: unknown): boolean | undefined {
 	try {
-		const result = schema['~standard'].validate(candidate);
-		if (result instanceof Promise) {
-			result.catch(() => undefined);
-			return undefined;
-		}
-		return result.issues === undefined;
+		return safeParseStandardSchema(schema, candidate).success;
 	} catch {
 		return undefined;
 	}

@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import de from 'react-phone-number-input/locale/de';
 import { createFormEngine } from '@schema-engine/forms';
 import { DateElementRegistration } from '@/components/schema-engine/forms/inputs/form-date.registration';
@@ -9,21 +9,6 @@ import { PhoneInputElementRegistration } from '@/components/schema-engine/forms/
 import { ComboboxElementRegistration } from '@/components/schema-engine/forms/inputs/form-combobox.registration';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { PhoneInput } from '../../../../registry/shared/primitives/phone-input';
-
-/** A popup needs the app's real `popover` and `button`, so the ones the Storybook project uses stand in for the stubs. */
-vi.mock('@/components/ui/popover', () => import('../../.storybook/ui/popover'));
-vi.mock('@/components/ui/button', () => import('../../.storybook/ui/button'));
-vi.mock('@/components/ui/command', async () => {
-	const { Command } = await import('cmdk');
-	return {
-		Command,
-		CommandInput: Command.Input,
-		CommandList: Command.List,
-		CommandEmpty: Command.Empty,
-		CommandGroup: Command.Group,
-		CommandItem: Command.Item,
-	};
-});
 
 const engine = createFormEngine({
 	elements: [

@@ -8,7 +8,9 @@ normalized form snapshots. With raw shapes, `false` is an answer to `required` e
 normalization records an element's `falseIsUnanswered`: pass normalized steps to get it.
 
 - `validateFormValues({ steps, values, registry, debounceScope, names?, exactNames? })` returns issues
-  and failures by dotted path. Pass a debounce scope owned by the form. Omit `names` to validate
+  and failures by dotted path. Pass a debounce scope owned by the form. Each call starts with no cached
+  answer of an async rule, and calls given one scope share none: a newer call replaces the debounced checks an
+  older one waits for, whose fields are then `superseded`, so a server makes a scope for each request. Omit `names` to validate
   every named field that takes part, or pass paths to include them and their descendants. With
   `exactNames`, only matching paths are validated. An empty list validates nothing. Each issue includes
   the rule's type, severity and any authored id and message. A failure is a `FormValidationFailure`
@@ -186,7 +188,7 @@ derived from the stored registrations at build, not kept as mutable state.
 Validation helpers accept structural, read-only element views as well as normalized
 snapshots. Both renderers use these same helpers, the step machine and
 step navigator, the submission lifecycle and the context builder. `BuilderActionBaseContext.form` requires
-`reset`, `setValue`, `getValue`, `validate` and `checkValidity`; it does not expose renderer methods.
+`reset`, `setValue`, `getValue`, `getDerived`, `validate` and `checkValidity` (`retryDerived` is optional); it does not expose renderer methods.
 
 Conditional `require` references participate in the shared validation dependency
 index, so changing a controlling value revalidates fields with visible errors.

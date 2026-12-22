@@ -9,7 +9,7 @@ import {
 } from '@/schemas/validation/async/handler';
 import { REPORTED_TEXT, ValidationSuperseded, ValidationUnavailable } from '@/schemas/validation/errors';
 import { createValidationRegistry } from '@/schemas/validation/validation-registry';
-import { validateFieldValue } from '@/engine/value-validation';
+import { validateFieldValue, validateFormValues } from '@/engine/value-validation';
 import { markNormalizedElementConfig } from '@/lib/normalized-form-config';
 import { createValidationContext } from '@/schemas/validation/utils';
 import { createFormEngine } from '@/engine/create-form-engine';
@@ -21,7 +21,7 @@ import type { ValidationRegistration } from '@/schemas/validation/types';
 
 type UsernameRule = { $type: 'username'; message?: string };
 
-/** A fresh request function per test: the answer cache belongs to it, so no test reads another's answers. */
+/** A request function of its own, for a test that asserts which one a check is handed. */
 const freshFetch = (): FormFetch => async () => Response.json({});
 
 const parse = (
@@ -31,7 +31,13 @@ const parse = (
 		fetch = freshFetch(),
 		signal,
 		debounceScope,
-	}: { fetch?: FormFetch; signal?: AbortSignal; debounceScope?: ReturnType<typeof createDebounceScope> } = {},
+		answerCache = new Map(),
+	}: {
+		fetch?: FormFetch;
+		signal?: AbortSignal;
+		debounceScope?: ReturnType<typeof createDebounceScope>;
+		answerCache?: Map<string, unknown>;
+	} = {},
 ) => {
 	const handler = createAsyncRuleHandler<UsernameRule>(check, options);
 	return (value: unknown, own: { signal?: AbortSignal } = {}) => {
@@ -39,7 +45,7 @@ const parse = (
 		return handler(
 			{ $type: 'username' },
 			{
-				...createValidationContext({ fieldPath: 'username', signal: checkSignal, debounceScope }),
+				...createValidationContext({ fieldPath: 'username', signal: checkSignal, debounceScope, answerCache }),
 				fetch: checkSignal ? fetchUntil(fetch, checkSignal) : fetch,
 			},
 		).safeParseAsync(value);
@@ -140,13 +146,13 @@ describe('createAsyncRuleHandler', () => {
 			expect(zero).toHaveBeenCalledTimes(2);
 		});
 
-		test('is the handler own: another handler on the same fetch asks for itself', async () => {
-			const fetch = freshFetch();
+		test('is the handler own: another handler on the same cache asks for itself', async () => {
+			const answerCache = new Map<string, unknown>();
 			const first = vi.fn(async () => true);
 			const second = vi.fn(async () => true);
 
-			await parse(first, {}, { fetch })('ada');
-			await parse(second, {}, { fetch })('ada');
+			await parse(first, {}, { answerCache })('ada');
+			await parse(second, {}, { answerCache })('ada');
 
 			expect(first).toHaveBeenCalledOnce();
 			expect(second).toHaveBeenCalledOnce();
@@ -313,15 +319,22 @@ const postcodeRegistry = (
 	return createValidationRegistry([registration], { fetch: freshFetch() });
 };
 
-const validatePostcode = (registry: ReturnType<typeof postcodeRegistry>, values: Record<string, unknown>) =>
-	validateFieldValue({
+/** The answers of the one form each registry stands for. */
+const answersOf = new WeakMap<object, Map<string, unknown>>();
+
+const validatePostcode = (registry: ReturnType<typeof postcodeRegistry>, values: Record<string, unknown>) => {
+	const answerCache = answersOf.get(registry) ?? new Map<string, unknown>();
+	answersOf.set(registry, answerCache);
+	return validateFieldValue({
 		element: markNormalizedElementConfig({ $type: 'input', name: 'postcode', rules: [{ $type: 'postcode' }] }),
 		value: values.postcode,
 		values,
 		fieldPath: 'postcode',
 		registry,
 		debounceScope: createDebounceScope(),
+		answerCache,
 	});
+};
 
 describe('a check that reads another field', () => {
 	test('reads the declared field by its reference, and is called with an empty one', async () => {
@@ -455,21 +468,165 @@ describe('a check whose dependencies are not plain data', () => {
 		expect(check).toHaveBeenCalledOnce();
 	});
 
-	test('does not wait for a debounce or share its request', async () => {
+	test('keeps the debounce wait, and a newer check supersedes the older without sharing its request', async () => {
 		vi.useFakeTimers();
 		try {
 			const check = vi.fn(async () => true);
-			const registry = postcodeRegistry(check, { debounce: 300 });
+			const run = parse(check, { debounce: 300 }, { debounceScope: createDebounceScope() });
+			const file = (name: string) => new File(['x'], name);
 
-			const checking = validatePostcode(registry, { country: new Set(['DE']), postcode: '10115' });
-			await vi.advanceTimersByTimeAsync(0);
+			const older = run(file('a.pdf'));
+			await vi.advanceTimersByTimeAsync(100);
+			const newer = run(file('a.pdf'));
+			const settled = Promise.allSettled([older, newer]);
+			await vi.advanceTimersByTimeAsync(299);
+			expect(check).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(1);
 
+			const [replaced, latest] = await settled;
+			expect(replaced).toMatchObject({ status: 'rejected', reason: expect.any(ValidationSuperseded) });
+			expect(latest).toMatchObject({ status: 'fulfilled', value: { success: true } });
 			expect(check).toHaveBeenCalledOnce();
-			await checking;
 		} finally {
 			vi.useRealTimers();
 		}
 	});
+});
+
+describe('a value with no exact key', () => {
+	const pairs: [string, () => unknown, () => unknown][] = [
+		['a File', () => new File(['a'], 'clean.pdf'), () => new File(['bb'], 'virus.exe')],
+		['a list of files', () => [new File(['a'], 'clean.pdf')], () => [new File(['bb'], 'virus.exe')]],
+		['a Set', () => new Set(['a']), () => new Set(['b'])],
+		['a Map', () => new Map([['a', 1]]), () => new Map([['b', 2]])],
+		['a Date', () => new Date(0), () => new Date(1)],
+		['a BigInt', () => 1n, () => 2n],
+		['a NaN', () => Number.NaN, () => [Number.NaN]],
+	];
+
+	test.each(pairs)('%s is checked again, and another one is not given its answer', async (_name, first, second) => {
+		const clean = first();
+		const check = vi.fn(async (value: unknown) => Object.is(value, clean));
+		const run = parse(check, {});
+
+		await expect(run(clean)).resolves.toMatchObject({ success: true });
+		await expect(run(second())).resolves.toMatchObject({ success: false });
+		await run(clean);
+
+		expect(check).toHaveBeenCalledTimes(3);
+	});
+
+	test('in the rule itself keeps two differently configured rules apart, and still debounces', async () => {
+		vi.useFakeTimers();
+		try {
+			const check = vi.fn(async () => true);
+			const handler = createAsyncRuleHandler<{ $type: 'username'; allowed: Set<string> }>(check, {
+				debounce: 300,
+			});
+			const context = { ...createValidationContext({ fieldPath: 'username' }), fetch: freshFetch() };
+			const first = { $type: 'username' as const, allowed: new Set(['a']) };
+			const second = { $type: 'username' as const, allowed: new Set(['b']) };
+
+			const settled = Promise.allSettled([
+				handler(first, context).safeParseAsync('ada'),
+				handler(second, context).safeParseAsync('ada'),
+			]);
+			await vi.advanceTimersByTimeAsync(300);
+
+			await expect(settled).resolves.toMatchObject([{ status: 'fulfilled' }, { status: 'fulfilled' }]);
+			expect(check).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+
+describe('checks that share a debounce scope', () => {
+	const username = (check: () => Promise<boolean>) => ({
+		$type: 'username',
+		category: 'generic' as const,
+		metadata: { name: 'Username' },
+		schema: z.looseObject({ $type: z.literal('username') }),
+		handler: createAsyncRuleHandler(check, { debounce: 10 }),
+	});
+	const steps = [
+		{
+			id: 's',
+			title: 'S',
+			elements: [
+				markNormalizedElementConfig({ $type: 'input', name: 'username', rules: [{ $type: 'username' }] }),
+			],
+		},
+	];
+
+	test('for two validateFormValues calls never share a verdict: the older one has none', async () => {
+		const check = vi.fn(async () => true);
+		const registry = createValidationRegistry([username(check)]);
+		const debounceScope = createDebounceScope();
+		const validate = () => validateFormValues({ steps, values: { username: 'ada' }, registry, debounceScope });
+
+		const [alice, bob] = await Promise.all([validate(), validate()]);
+
+		expect(alice.superseded).toEqual(['username']);
+		expect(bob).toMatchObject({ superseded: [], issues: {}, failures: {} });
+		expect(check).toHaveBeenCalledOnce();
+	});
+
+	test('of one form share the request for the very same file', async () => {
+		const check = vi.fn(async () => true);
+		const run = parse(check, { debounce: 10 }, { debounceScope: createDebounceScope() });
+		const file = new File(['x'], 'a.pdf');
+
+		const results = await Promise.all([run(file), run(file)]);
+
+		expect(results).toMatchObject([{ success: true }, { success: true }]);
+		expect(check).toHaveBeenCalledOnce();
+	});
+
+	test('in two rows with the same value each ask, though the rule has no exact key', async () => {
+		const check = vi.fn(async () => true);
+		const handler = createAsyncRuleHandler<{ $type: 'username'; allowed: Set<string> }>(check, { debounce: 10 });
+		const rule = { $type: 'username' as const, allowed: new Set(['a']) };
+		const shared = { debounceScope: createDebounceScope(), answerCache: new Map<string, unknown>() };
+		const row = (fieldPath: string) =>
+			handler(rule, {
+				...createValidationContext({ ...shared, fieldPath }),
+				fetch: freshFetch(),
+			}).safeParseAsync('ada');
+
+		await expect(Promise.all([row('rows.0.name'), row('rows.1.name')])).resolves.toHaveLength(2);
+
+		expect(check).toHaveBeenCalledTimes(2);
+	});
+});
+
+test('a rule with an option left undefined is still answered from the cache', async () => {
+	const check = vi.fn(async () => true);
+	const handler = createAsyncRuleHandler<UsernameRule>(check);
+	const context = { ...createValidationContext({ fieldPath: 'username' }), fetch: freshFetch() };
+
+	await handler({ $type: 'username', message: undefined }, context).safeParseAsync('ada');
+	await handler({ $type: 'username' }, context).safeParseAsync('ada');
+
+	expect(check).toHaveBeenCalledOnce();
+});
+
+test('an overtaken check that answers late never replaces the newer answer', async () => {
+	const answers: ((valid: boolean) => void)[] = [];
+	const check = vi.fn(() => new Promise<boolean>((resolve) => answers.push(resolve)));
+	const run = parse(check, {});
+	const overtaken = new AbortController();
+
+	const older = run('ada', { signal: overtaken.signal });
+	overtaken.abort();
+	const newer = run('ada');
+	answers[1](true);
+	await expect(newer).resolves.toMatchObject({ success: true });
+	answers[0](false);
+	await expect(older).rejects.toBeInstanceOf(ValidationSuperseded);
+
+	await expect(run('ada')).resolves.toMatchObject({ success: true });
+	expect(check).toHaveBeenCalledTimes(2);
 });
 
 describe('onUnavailable pass with dependencies', () => {

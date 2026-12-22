@@ -1,5 +1,16 @@
 # @schema-engine/layout
 
+## 0.11.0
+
+### Minor Changes
+
+- `GRID_CONTENTS_CLASS` (`se-grid-contents`) marks a host that has no box: the grid places the host's children as its own, and `findSubgridChainBreaks` does not report the host. It replaces `placementOnly` on `gridElement`, which is deprecated. ([#779](https://github.com/schema-engine/schema-engine/pull/779))
+
+### Patch Changes
+
+- Updated dependencies [[`93d89e3`](https://github.com/schema-engine/schema-engine/commit/93d89e311e284a2c1c69929f63ad9890f867823c)]:
+    - @schema-engine/registry@0.11.0
+
 ## 0.10.0
 
 ### Minor Changes

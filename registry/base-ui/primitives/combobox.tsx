@@ -108,7 +108,7 @@ function ComboboxContent({
 				<ListLabelContext.Provider value={labelId}>
 					<ComboboxPrimitive.Popup
 						className={cn(
-							'bg-popover text-popover-foreground min-w-(--anchor-width) rounded-md border p-1 shadow-md',
+							'bg-popover text-popover-foreground min-w-[min(var(--anchor-width),var(--available-width))] rounded-md border p-1 shadow-md',
 							className,
 						)}
 						{...popupProps}

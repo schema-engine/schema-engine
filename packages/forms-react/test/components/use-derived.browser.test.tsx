@@ -7,6 +7,7 @@ import { expect, test } from 'vitest';
 import * as z from 'zod/mini';
 import { createFormEngine, defineDerivation } from '@schema-engine/forms';
 import { useDerived, useFormContext } from '@/hooks/form-state';
+import { useFormRuntime } from '@/hooks';
 import { FormEngineProvider } from '@/components/form-engine-provider';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
@@ -36,10 +37,36 @@ const nickname = defineDerivation({
 		}),
 });
 
+let greetings = 0;
+
+/** Fails the first time it is asked. */
+const greeting = defineDerivation({
+	$type: 'greeting',
+	metadata: { name: 'Greeting' },
+	schema: z.strictObject({}),
+	input: z.strictObject({}),
+	output: z.string(),
+	async: true,
+	derive: async () => {
+		greetings += 1;
+		if (greetings === 1) throw new Error('down');
+		return 'hello';
+	},
+});
+
 const engine = createFormEngine({
 	elements: [InputElementRegistration, NumberElementRegistration],
-	derivations: [yearsLeft, nickname],
+	derivations: [yearsLeft, nickname, greeting],
 });
+
+function TryAgain({ id }: { id: string }) {
+	const runtime = useFormRuntime();
+	return (
+		<button type="button" onClick={() => runtime.retryDerived?.(id)}>
+			Try again
+		</button>
+	);
+}
 
 /** What a component outside the fields reads of a derivation. */
 function Summary({ id }: { id: string }) {
@@ -175,4 +202,26 @@ test('a server render and the client that hydrates it show the same result', asy
 	expect(recoverable).toEqual([]);
 	root.unmount();
 	host.remove();
+});
+
+test('a control asks a failed derivation again through the runtime, keeping what was typed', async () => {
+	formNumber += 1;
+	const config = engine.validateForm({
+		id: `use-derived-retry-${formNumber}`,
+		derivations: [{ $type: 'greeting', id: 'greeting', inputs: {} }],
+		steps: [{ id: 'main', title: 'Main', elements: [{ $type: 'input', id: 'name', name: 'name', label: 'Name' }] }],
+	});
+	render(
+		<FormRenderer config={config} engine={engine}>
+			<Summary id="greeting" />
+			<TryAgain id="greeting" />
+		</FormRenderer>,
+	);
+	await userEvent.type(screen.getByLabelText('Name'), 'Ada');
+	await expect.element(screen.getByTestId('greeting')).toHaveTextContent('error');
+
+	await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+	await expect.element(screen.getByTestId('greeting')).toHaveTextContent('ready hello');
+	await expect.element(screen.getByLabelText('Name')).toHaveValue('Ada');
 });

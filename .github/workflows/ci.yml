@@ -40,6 +40,10 @@ jobs:
             - name: Check the registry catalog
               run: pnpm registry:check
 
+            # The CLI version is the one the registry install check pins, so a bump moves both.
+            - name: Validate the registry with shadcn
+              run: pnpm registry:validate
+
             - name: Format
               run: pnpm format:check
 

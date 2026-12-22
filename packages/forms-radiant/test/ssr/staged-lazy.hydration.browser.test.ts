@@ -6,7 +6,7 @@ import { ComboboxElementContract } from '@schema-engine/forms/default-elements';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormInstanceElement } from '@/components/form-instance.script';
 import { FormStepElement } from '@/components/form-step';
-import { ConstraintElement } from '@/components/internals/constraint-element';
+import { ElementHost } from '@/components/internals/element-host';
 import { FormRendererElement } from '@/components/internals/form-renderer.script';
 import { FormFieldElement } from '@/elements/form-field';
 import { COMBOBOX_TAG, FormCombobox } from '@/elements/inputs/form-combobox.view';
@@ -26,7 +26,7 @@ const elements: readonly ElementRegistrationConstraint[] = [
 ];
 const engine = createFormEngine({ elements });
 
-const hosts = [FormRendererElement, FormInstanceElement, FormStepElement, ConstraintElement, FormFieldElement];
+const hosts = [FormRendererElement, FormInstanceElement, FormStepElement, ElementHost, FormFieldElement];
 
 const part = (root: ParentNode, name: string, selector: string) =>
 	root.querySelector<HTMLElement>(`[name="${name}"][data-rui-control] ${selector}`)!;

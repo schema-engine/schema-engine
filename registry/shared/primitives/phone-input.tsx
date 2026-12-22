@@ -163,7 +163,10 @@ function CountrySelect({
 				<FlagComponent country={selectedCountry} countryName={selectedCountry} />
 				<ChevronsUpDown className={cn('-mr-1', disabled && 'hidden')} />
 			</PopoverButton>
-			<PopoverContent aria-label={name ?? selectedName} className="w-[300px] p-0">
+			<PopoverContent
+				aria-label={name ?? selectedName}
+				className="max-h-[var(--available-height,var(--radix-popover-content-available-height))] w-[300px] max-w-[calc(100vw-24px)] p-0"
+			>
 				<Command>
 					<CommandInput
 						autoFocus

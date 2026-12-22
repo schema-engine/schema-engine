@@ -1,5 +1,25 @@
 # @schema-engine/forms
 
+## 0.11.0
+
+### Minor Changes
+
+- `@schema-engine/forms/browser` exports `focusStep(root, stepId)`, which moves focus to the step a form has moved to. ([#779](https://github.com/schema-engine/schema-engine/pull/779))
+- The attribute names reserved from appearance axes follow Radiant's element hosts: `element-path`, `element-id` and `element-overlay` replace `constraint-field`, `bound-id` and `bound-overlay`. ([#779](https://github.com/schema-engine/schema-engine/pull/779))
+
+### Patch Changes
+
+- An async rule in the `string`, `date` or `number` category is now asked once per validation and keeps the `params` of its answer ([#765](https://github.com/schema-engine/schema-engine/issues/765)). A Zod schema with an asynchronous check no longer starts it twice each time it is validated, which left an unhandled rejection that could end a Node server. ([#779](https://github.com/schema-engine/schema-engine/pull/779))
+- Answers of async rules now belong to one form: a runtime keeps them until `reset` and each `validateFormValues` call starts empty, so users of one server no longer share them; code that builds its own validation context can pass a `Map` as `answerCache`. A custom async rule no longer gives one file's, set's or date's answer to another, and an overtaken check never replaces a newer answer. ([#779](https://github.com/schema-engine/schema-engine/pull/779))
+- A derived result read inside a Suspense boundary that hydrates after the form mounted no longer causes a hydration mismatch. The runtime gains `getServerDerived(id)`, the result as it was before mount, for a renderer's server snapshot. ([#779](https://github.com/schema-engine/schema-engine/pull/779))
+- Submitting a form is faster, several times so at a few hundred fields. A rule's `signal` is no longer aborted by a newer check of its field once its own check has finished. ([#779](https://github.com/schema-engine/schema-engine/pull/779))
+- An error thrown by a listener of the runtime or the state container, or by `onChange`, is now logged instead of thrown, so it no longer keeps other listeners from hearing, leaves a validation waiting for a derived answer or surfaces as an unhandled rejection. `setValue`, `focus`, `blur` and the other commands no longer throw it. `formStateContainerConformance` now checks this, so a state container of your own has to do the same. ([#779](https://github.com/schema-engine/schema-engine/pull/779))
+- `runtime.retryDerived(id)`, and `context.form.retryDerived(id)` in an action, ask a failed derivation again while keeping what the user typed, so a form can offer "Try again". ([#779](https://github.com/schema-engine/schema-engine/pull/779))
+- Updated dependencies [[`93d89e3`](https://github.com/schema-engine/schema-engine/commit/93d89e311e284a2c1c69929f63ad9890f867823c), [`acf766a`](https://github.com/schema-engine/schema-engine/commit/acf766a72b44a8116d5f67e59614ac29b50a6c81)]:
+    - @schema-engine/registry@0.11.0
+    - @schema-engine/layout@0.11.0
+    - @schema-engine/actions@0.11.0
+
 ## 0.10.0
 
 ### Minor Changes

@@ -1,7 +1,7 @@
 {
 	"name": "@schema-engine/forms-radiant",
 	"type": "module",
-	"version": "0.10.0",
+	"version": "0.11.0",
 	"description": "The Radiant renderer for Schema Engine forms, with 18 ready elements built on Radiant UI",
 	"keywords": [
 		"schema-engine",
@@ -31,8 +31,7 @@
 		"./dist/components/form-debugger/form-debugger.js",
 		"./dist/components/form-instance.script.js",
 		"./dist/components/form-step.js",
-		"./dist/components/internals/bound-element.js",
-		"./dist/components/internals/constraint-element.js",
+		"./dist/components/internals/element-host.js",
 		"./dist/components/internals/form-renderer.script.js",
 		"./dist/components/shells/shells.js",
 		"./dist/elements/content/form-submission-alert.js",

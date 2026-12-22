@@ -2,6 +2,7 @@ import { expectTypeOf } from 'vitest';
 import {
 	createFormEngine,
 	createFormRuntime,
+	type BuilderActionBaseContext,
 	type DerivationIssue,
 	type FormEngine,
 	type FormEngineRuntime,
@@ -53,3 +54,12 @@ declare const engine: ReturnType<typeof createFormEngine>;
 expectTypeOf(engine.derivations).toHaveProperty('get');
 expectTypeOf(engine.getDerivationOrigins()).toEqualTypeOf<readonly string[]>();
 expectTypeOf(engine.getSummary().derivations.count).toBeNumber();
+
+/** A runtime and an action context written by hand before a failed derivation could be retried. */
+declare const runtimeBeforeRetry: Omit<FormRuntime, 'retryDerived'>;
+const stillARuntime: FormRuntime = runtimeBeforeRetry;
+void stillARuntime;
+
+declare const formBeforeRetry: Omit<BuilderActionBaseContext['form'], 'retryDerived'>;
+const stillAForm: BuilderActionBaseContext['form'] = formBeforeRetry;
+void stillAForm;

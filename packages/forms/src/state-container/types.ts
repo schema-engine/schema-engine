@@ -356,7 +356,13 @@ export interface FormStateSnapshot {
  * them as a callback. Read state with `getSnapshot` and the selectors of `selectors.ts`.
  */
 export interface FormStateContainer {
-	/** Registers a listener for every snapshot change; returns the function that removes it. */
+	/**
+	 * Registers a listener for every snapshot change; returns the function that removes it.
+	 *
+	 * @remarks
+	 * A listener that throws is logged and stops nothing: the other listeners are still called, and the command that
+	 * changed the snapshot does not throw for it. The same holds for a listener of {@link subscribeFieldEvents}.
+	 */
 	subscribe(listener: () => void): () => void;
 	getSnapshot(): FormStateSnapshot;
 	/** The snapshot to render on the server and during hydration: the initial state, never replaced. */

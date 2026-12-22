@@ -1,4 +1,4 @@
-import { GRID_CLASS, GRID_SUBGRID_CLASS } from '../lib/grid-styles.js';
+import { GRID_CLASS, GRID_CONTENTS_CLASS, GRID_SUBGRID_CLASS } from '../lib/grid-styles.js';
 
 function describeElement(element: Element): string {
 	const id = element.id ? `#${element.id}` : '';
@@ -18,7 +18,7 @@ function describeElement(element: Element): string {
  * For each subgrid the walk goes up one parent at a time and ends at the nearest ancestor with
  * `GRID_SUBGRID_CLASS` (a parent subgrid, whose own chain is checked in its turn) or `GRID_CLASS` (the grid
  * the chain hangs from). Reported are a subgrid without `data-se-theme`, each box passed on the way (a grid
- * item and an ARIA wrapper included) and, once, a subgrid with no such ancestor up to the document root. The
+ * item and an ARIA wrapper included, a `GRID_CONTENTS_CLASS` host, which has no box, excepted) and, once, a subgrid with no such ancestor up to the document root. The
  * walk is not bounded by `root`, so a fragment can be checked inside the grid it is mounted in.
  *
  * It reads classes and attributes, nothing the browser computes: a `container-type` on a box or a
@@ -44,7 +44,7 @@ export function findSubgridChainBreaks(root: ParentNode): string[] {
 			breaks.push(`${name} has no ${GRID_CLASS} grid above it`);
 			continue;
 		}
-		for (const element of passed) {
+		for (const element of passed.filter((passedBox) => !passedBox.classList.contains(GRID_CONTENTS_CLASS))) {
 			breaks.push(
 				`${describeElement(element)} sits between ${name} and its grid without the ${GRID_SUBGRID_CLASS} class`,
 			);

@@ -1,6 +1,6 @@
 import * as z from 'zod/mini';
-import { $ZodAsyncError } from 'zod/v4/core';
-import type { CheckSignal, ValidationScope, ValidationRule, BaseValidationRule } from './types.js';
+import type { ParsePayload } from 'zod/v4/core';
+import type { AsyncAnswerCache, CheckSignal, ValidationScope, ValidationRule, BaseValidationRule } from './types.js';
 import type { BaseField } from '../base-field.js';
 import type { ValidationRegistry } from './validation-registry.js';
 import { getListBounds, walkLeafFields } from '../../lib/field-scope.js';
@@ -10,6 +10,7 @@ import { getValueAtPath } from '../../lib/path-values.js';
 import { createDebounceScope } from '../../lib/debounce.js';
 import { isBlank } from './empty.js';
 import { logger } from '../../lib/logger.js';
+import { zodParsing } from '../../lib/zod-parsing.js';
 import type { DebounceScope } from '../../lib/debounce.js';
 
 type ValidationRuleType = ValidationRule | BaseValidationRule;
@@ -196,6 +197,8 @@ export interface ValidationContextInput {
 	fieldPath?: string;
 	/** Reuse keyed async validation state across calls when the caller owns its lifetime. */
 	debounceScope?: DebounceScope;
+	/** Reuse the answers of the async rules across calls when the caller owns their lifetime: see {@link AsyncAnswerCache}. */
+	answerCache?: AsyncAnswerCache;
 	/** Whether the field's element counts `false` as no answer: see {@link ValidationContext.falseIsUnanswered}. */
 	falseIsUnanswered?: boolean;
 	/** Ends the check's requests when it aborts: see {@link ValidationContext.signal}. A function is called once, when the signal is first read. */
@@ -206,7 +209,7 @@ export interface ValidationContextInput {
  * Builds the context handed to every validation handler.
  *
  * @remarks
- * Both inputs default so a caller with no cross-field rules — a unit test, or a
+ * The values and the field path default so a caller with no cross-field rules — a unit test, or a
  * schema generated without values — can still satisfy the required argument.
  * An empty context resolves every reference to `undefined`, which cross-field
  * rules treat as "not filled in" rather than as a match.
@@ -215,6 +218,7 @@ export function createValidationContext({
 	values = {},
 	fieldPath = '',
 	debounceScope,
+	answerCache,
 	falseIsUnanswered,
 	signal,
 }: ValidationContextInput = {}): ValidationScope {
@@ -223,6 +227,7 @@ export function createValidationContext({
 		fieldPath,
 		resolve: (fieldRef) => getValueAtPath(values, resolveFieldRef(fieldRef, fieldPath)),
 		debounceScope: debounceScope ?? createDebounceScope(),
+		answerCache: answerCache ?? new Map(),
 		...(falseIsUnanswered ? { falseIsUnanswered } : {}),
 		...(typeof signal === 'function' ? {} : signal ? { signal } : {}),
 	};
@@ -251,30 +256,22 @@ const FORMAT_CATEGORIES: ReadonlySet<string> = new Set(['string', 'date', 'numbe
  * Whether a value is present is the `required` rule's question, so an optional field left blank has no
  * shape to check, as in a native `<input type="email">`. On a required field `required` counts
  * such text as empty, so the format rule skips it as well and `required` reports alone; on an
- * optional field the format rule still checks it, so a trimming `minLength` rejects ten spaces. The rule's
- * own issues are re-raised unchanged, so a filled value reports the same message and path as before. A rule
- * whose schema is async (a consumer's phone validator) is awaited, so the wrapper is async too only for a
- * filled value.
+ * optional field the format rule still checks it, so a trimming `minLength` rejects ten spaces. A filled value
+ * runs the rule's schema once ({@link zodParsing}), and stays the one given, whatever that schema would make of it.
  */
-function skippingEmpty(schema: z.ZodMiniType, required: boolean, falseIsUnanswered?: boolean): z.ZodMiniType {
-	return z.unknown().check(
-		z.superRefine((value, context) => {
-			if (required ? isBlank(value, falseIsUnanswered) : value === undefined || value === null || value === '')
-				return;
-			const report = (result: Awaited<ReturnType<typeof z.safeParseAsync>>) => {
-				if (result.success) return;
-				for (const issue of result.error.issues) {
-					context.addIssue({ code: 'custom', message: issue.message, path: issue.path });
-				}
-			};
-			try {
-				report(z.safeParse(schema, value));
-			} catch (error) {
-				if (!(error instanceof $ZodAsyncError)) throw error;
-				return z.safeParseAsync(schema, value).then(report);
-			}
-		}),
-	);
+function skippingEmpty(rule: z.ZodMiniType, required: boolean, falseIsUnanswered?: boolean): z.ZodMiniType {
+	const isEmpty = required
+		? (value: unknown) => isBlank(value, falseIsUnanswered)
+		: (value: unknown) => value === undefined || value === null || value === '';
+	return zodParsing((payload, context) => {
+		if (isEmpty(payload.value)) return payload;
+		const raise = ({ issues }: ParsePayload) => {
+			payload.issues.push(...issues);
+			return payload;
+		};
+		const result = rule._zod.run({ value: payload.value, issues: [] }, context);
+		return result instanceof Promise ? result.then(raise) : raise(result);
+	});
 }
 
 /**

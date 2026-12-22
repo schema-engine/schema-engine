@@ -115,20 +115,31 @@ export function addTargets(options: Options): string[] {
 }
 
 /**
- * Rewrites the registry dependencies of a built item from the real address to the built files, so that the install
- * of the checkout never reads the GitHub copy.
+ * Rewrites the dependencies of a built item to what this run built: the registry items to the built files, and the
+ * `@schema-engine/*` packages to the packed ones, so that the install of the checkout never reads GitHub's or npm's copy.
+ *
+ * @remarks
+ * The release ref of an address (`#@schema-engine/registry@<version>`) is dropped: the built file is the working tree,
+ * whatever release the ref names. The range of a package is replaced for the same reason: the version it asks for is
+ * not on npm until the release this check guards, and pnpm 10 looks a range up before it applies an override. So the
+ * install does not prove the ranges; `registry:check` does, since it compares them with the versions of the packages.
  */
-export function pointDependenciesAtFiles<T extends { registryDependencies?: string[] }>(
+export function pointDependenciesAtFiles<T extends { registryDependencies?: string[]; dependencies?: string[] }>(
 	item: T,
 	registryDir: string,
+	tarballs: Readonly<Record<string, string>>,
 ): T {
 	return {
 		...item,
 		registryDependencies: item.registryDependencies?.map((dependency) =>
 			dependency.startsWith(`${ADDRESS}/`)
-				? join(registryDir, `${dependency.slice(ADDRESS.length + 1)}.json`)
+				? join(registryDir, `${dependency.slice(ADDRESS.length + 1).split('#')[0]}.json`)
 				: dependency,
 		),
+		dependencies: item.dependencies?.map((dependency) => {
+			const name = dependency.replace(/(?<=.)@.*$/u, '');
+			return Object.hasOwn(tarballs, name) ? `${name}@file:${tarballs[name]}` : dependency;
+		}),
 	};
 }
 
@@ -155,23 +166,96 @@ export function overridesYaml(tarballs: Readonly<Record<string, string>>): strin
 	return `\noverrides:\n${lines.join('\n')}\n`;
 }
 
-/** The number of errors a `tsc` output reports. */
-export function countTypeErrors(output: string): number {
-	return output.split(/\r?\n/u).filter((line) => /: error TS\d+:/u.test(line)).length;
+/** A type error of a file shadcn installs, which the check does not count against the registry. */
+export interface KnownTypeError {
+	base: Base['id'];
+	/** The path as `tsc` prints it, from the root of the app. */
+	file: string;
+	code: string;
+	/** The first line of the message `tsc` prints. */
+	message: string;
+	/** Whose defect it is and why it is allowed. */
+	reason: string;
+}
+
+/**
+ * The type errors of shadcn's own files that do not fail a run.
+ *
+ * @remarks
+ * An entry allows one error, so a second one like it fails the run. An error of a file the registry installs is never allowed, whatever this list holds. An entry whose error no longer
+ * occurs fails the run, so it is removed once shadcn has fixed it.
+ */
+export const KNOWN_TYPE_ERRORS: readonly KnownTypeError[] = [
+	{
+		base: 'aria',
+		file: 'src/components/ui/label.tsx',
+		code: 'TS6133',
+		message: "'React' is declared but its value is never read.",
+		reason: "shadcn's React Aria `label` item imports `React` without using it, which the `noUnusedLocals` of the Vite template rejects.",
+	},
+];
+
+/** The folders of an app that hold what the registry installs. */
+const REGISTRY_FOLDERS = ['src/components/schema-engine/', 'src/components/ui/schema-engine/'];
+
+/** What the type check of an app says, with the known errors of shadcn set apart. */
+export interface TypeReport {
+	/** The errors that fail the run. */
+	typeErrors: number;
+	knownTypeErrors: number;
+	/** The entries of the allow list for this base whose error did not occur. */
+	staleTypeErrors: readonly KnownTypeError[];
+}
+
+/**
+ * Sorts the errors of a `tsc` run of an app into the known ones of shadcn and the rest.
+ *
+ * @remarks
+ * A run that exits with a failure and prints no error line counts as one error.
+ */
+export function readTypeErrors(
+	status: number,
+	output: string,
+	base: Base['id'],
+	known: readonly KnownTypeError[] = KNOWN_TYPE_ERRORS,
+): TypeReport {
+	const allowed = known.filter((entry) => entry.base === base);
+	const occurred = new Set<KnownTypeError>();
+	let typeErrors = 0;
+	let knownTypeErrors = 0;
+	for (const line of output.split(/\r?\n/u)) {
+		if (!/(?:^|: )error TS\d+:/u.test(line)) continue;
+		const [, file, code, message] = /^(.+?)\(\d+,\d+\): error (TS\d+): (.*)$/u.exec(line) ?? [];
+		const entry = allowed.find(
+			(candidate) =>
+				candidate.file === file &&
+				candidate.code === code &&
+				candidate.message === message &&
+				!occurred.has(candidate) &&
+				!REGISTRY_FOLDERS.some((folder) => candidate.file.startsWith(folder)),
+		);
+		if (entry) {
+			occurred.add(entry);
+			knownTypeErrors += 1;
+		} else {
+			typeErrors += 1;
+		}
+	}
+	if (status !== 0 && typeErrors === 0 && knownTypeErrors === 0) typeErrors = 1;
+	return { typeErrors, knownTypeErrors, staleTypeErrors: allowed.filter((entry) => !occurred.has(entry)) };
 }
 
 /** The outcome of one run, as the summary and the exit code read it. */
-export interface Result {
+export interface Result extends TypeReport {
 	base: Base;
 	source: Source;
-	typeErrors: number;
 	smokeFailed: number | 'did not run' | 'unhandled errors';
 	smokePassed: number;
 }
 
-/** True when the installed app type-checks and every smoke case passed. */
+/** True when the installed app has no type error but the known ones, all of which occurred, and every smoke case passed. */
 export function passed(result: Result): boolean {
-	return result.typeErrors === 0 && result.smokeFailed === 0;
+	return result.typeErrors === 0 && result.staleTypeErrors.length === 0 && result.smokeFailed === 0;
 }
 
 /** The one-line summary of a run. */
@@ -182,7 +266,11 @@ export function summarize(result: Result): string {
 			: result.smokeFailed === 'unhandled errors'
 				? `smoke ${result.smokePassed} passed, but Vitest reported errors outside the cases`
 				: `smoke ${result.smokePassed} passed, ${result.smokeFailed} failed`;
-	return `${passed(result) ? '[pass]' : '[fail]'} ${result.base.id} (${result.source}): ${result.typeErrors} type errors, ${smoke}`;
+	const known = result.knownTypeErrors > 0 ? ` (plus ${result.knownTypeErrors} known of shadcn)` : '';
+	const stale = result.staleTypeErrors
+		.map((entry) => `; ${entry.file} no longer has ${entry.code}, remove its KNOWN_TYPE_ERRORS entry`)
+		.join('');
+	return `${passed(result) ? '[pass]' : '[fail]'} ${result.base.id} (${result.source}): ${result.typeErrors} type errors${known}, ${smoke}${stale}`;
 }
 
 /** The counts of a Vitest run, read from its summary lines. */
@@ -207,7 +295,7 @@ const NOT_INPUT_STEMS = ['submission-alert', 'submit-button', 'fieldset', 'array
 export function inputTypes(catalog: { items: { name: string; registryDependencies?: string[] }[] }): string[] {
 	const aggregate = catalog.items.find((item) => item.name === 'schema-form');
 	const stems = (aggregate?.registryDependencies ?? [])
-		.map((dependency) => /\/schema-engine-form-([a-z-]+)$/u.exec(dependency)?.[1])
+		.map((dependency) => /\/schema-engine-form-([a-z-]+)(?:#.*)?$/u.exec(dependency)?.[1])
 		.filter((stem): stem is string => stem !== undefined && !stem.endsWith('-primitive') && stem !== 'utils');
 	return stems.filter((stem) => !NOT_INPUT_STEMS.includes(stem));
 }

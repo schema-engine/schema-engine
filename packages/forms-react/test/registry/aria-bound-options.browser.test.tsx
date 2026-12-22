@@ -2,7 +2,6 @@ import { act, render, screen } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import type { ReactNode } from 'react';
 import * as z from 'zod/mini';
 import { createFormEngine, defineDerivation, defineInput } from '@schema-engine/forms';
 import {
@@ -20,30 +19,6 @@ import { FormRadio } from '../../../../registry/aria/overlays/forms/inputs/form-
 import { FormSelect } from '../../../../registry/aria/overlays/forms/inputs/form-select';
 import { FormCombobox } from '../../../../registry/aria/overlays/forms/inputs/form-combobox';
 import { FormCheckboxGroup } from '../../../../registry/aria/overlays/forms/inputs/form-checkbox-group';
-
-/** The shadcn React Aria `ui` components the aria overlays bind to: see `aria-choice-values.browser.test.tsx`. */
-vi.mock('@/components/ui/radio-group', async () => {
-	const rac = await import('react-aria-components');
-	return { RadioGroup: rac.RadioGroup, RadioGroupItem: rac.Radio };
-});
-vi.mock('@/components/ui/checkbox', async () => {
-	const rac = await import('react-aria-components');
-	return { Checkbox: rac.Checkbox };
-});
-vi.mock('@/components/ui/select', async () => {
-	const rac = await import('react-aria-components');
-	return {
-		Select: rac.Select,
-		SelectTrigger: rac.Button,
-		SelectValue: rac.SelectValue,
-		SelectContent: ({ children }: { children?: ReactNode }) => (
-			<rac.Popover>
-				<rac.ListBox>{children}</rac.ListBox>
-			</rac.Popover>
-		),
-		SelectItem: rac.ListBoxItem,
-	};
-});
 
 const BREEDS = {
 	dog: [
@@ -159,12 +134,19 @@ const boundForm = ($type: string, source: string, multiple?: true, from = engine
 		],
 	});
 
-/** One choice element bound to the breeds, and how to read the options it shows. */
+/**
+ * One choice element bound to the breeds, and how to read the options it shows.
+ *
+ * @remarks `open` and `close` drive the page with real input, so a test calls each once and polls only `shown`, which
+ * reads what is there. A poll over all three may run out of time before its second look.
+ */
 interface Case {
 	$type: string;
 	chosen: string | string[];
 	submits: string | string[];
-	options: () => Promise<string[]>;
+	open?: () => Promise<void>;
+	shown: () => string[];
+	close?: () => Promise<void>;
 }
 
 const names = (found: HTMLElement[]) => found.map((element) => element.textContent ?? '');
@@ -172,41 +154,46 @@ const breedNames = Object.values(BREEDS).flatMap((list) => list.map((breed) => b
 const present = (role: 'radio' | 'checkbox') =>
 	breedNames.filter((name) => screen.queryByRole(role, { name }) !== null);
 
+const listOptions = () => names(screen.queryAllByRole('option'));
+
+/** Closes an open list once it takes Escape, and waits until it has gone, since the page is inert until then. */
+const closeList = async (focused: () => boolean) => {
+	await expect.poll(focused).toBe(true);
+	await userEvent.keyboard('{Escape}');
+	await expect.poll(() => screen.queryByRole('listbox')).toBeNull();
+};
+
 const cases: Case[] = [
 	{
 		$type: 'radio',
 		chosen: 'lab',
 		submits: 'lab',
-		options: async () => present('radio'),
+		shown: () => present('radio'),
 	},
 	{
 		$type: 'checkbox-group',
 		chosen: ['lab'],
 		submits: ['lab'],
-		options: async () => present('checkbox'),
+		shown: () => present('checkbox'),
 	},
 	{
 		$type: 'select',
 		chosen: 'lab',
 		submits: 'lab',
-		options: async () => {
-			await userEvent.click(screen.getByRole('button', { name: /Breed/ }));
-			const shown = names(await screen.findAllByRole('option'));
-			await userEvent.keyboard('{Escape}');
-			return shown;
-		},
+		open: () => userEvent.click(screen.getByRole('button', { name: /Breed/ })),
+		shown: listOptions,
+		close: () => closeList(() => screen.getByRole('listbox').contains(document.activeElement)),
 	},
 	{
 		$type: 'combobox',
 		chosen: 'lab',
 		submits: 'lab',
-		options: async () => {
+		open: async () => {
 			await userEvent.click(screen.getByRole('combobox', { name: 'Breed' }));
 			await userEvent.keyboard('{ArrowDown}');
-			const shown = names(await screen.findAllByRole('option'));
-			await userEvent.keyboard('{Escape}');
-			return shown;
 		},
+		shown: listOptions,
+		close: () => closeList(() => document.activeElement?.getAttribute('role') === 'combobox'),
 	},
 ];
 
@@ -233,69 +220,85 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-describe.each(cases)('aria $$type with options bound to a derivation', ({ $type, chosen, submits, options }) => {
-	const mount = (onSubmit = vi.fn()) => {
-		render(
-			<FormRenderer
-				engine={engine}
-				config={formOf($type)}
-				defaultValues={defaults(chosen)}
-				onSubmit={onSubmit}
-			/>,
-		);
-		return onSubmit;
-	};
+describe.each(cases)(
+	'aria $$type with options bound to a derivation',
+	({ $type, chosen, submits, open, shown, close }) => {
+		const mount = (onSubmit = vi.fn()) => {
+			render(
+				<FormRenderer
+					engine={engine}
+					config={formOf($type)}
+					defaultValues={defaults(chosen)}
+					onSubmit={onSubmit}
+				/>,
+			);
+			return onSubmit;
+		};
 
-	test('shows the options the derivation answered, and the ones of the next answer when its input changes', async () => {
-		mount();
-		expect(await options()).toEqual(expect.arrayContaining(['Labrador', 'Pug']));
+		test('shows the options the derivation answered, and the ones of the next answer when its input changes', async () => {
+			mount();
+			await open?.();
+			await expect.poll(shown).toEqual(expect.arrayContaining(['Labrador', 'Pug']));
+			await close?.();
 
-		await userEvent.fill(screen.getByRole('textbox', { name: 'Animal' }), 'cat');
+			await userEvent.fill(screen.getByRole('textbox', { name: 'Animal' }), 'cat');
 
-		await expect.poll(options).toEqual(expect.arrayContaining(['Siamese', 'Persian']));
-		expect(await options()).not.toContain('Labrador');
-	});
+			await open?.();
+			await expect.poll(shown).toEqual(expect.arrayContaining(['Siamese', 'Persian']));
+			expect(shown()).not.toContain('Labrador');
+			await close?.();
 
-	test('keeps a choice the new list does not hold, refuses the submission until the list holds it again', async () => {
-		const onSubmit = mount();
-		await userEvent.fill(screen.getByRole('textbox', { name: 'Animal' }), 'cat');
-		await expect.poll(options).toContain('Siamese');
-
-		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
-		await new Promise((resolve) => setTimeout(resolve, 100));
-		expect(onSubmit).not.toHaveBeenCalled();
-
-		await userEvent.fill(screen.getByRole('textbox', { name: 'Animal' }), 'dog');
-		await expect.poll(options).toContain('Labrador');
-		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
-
-		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
-		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'dog', breed: submits });
-	});
-
-	test('hydrates a choice the list does not hold, without a warning and without writing another value', async () => {
-		const tree = (
-			<FormRenderer
-				engine={engine}
-				config={formOf($type)}
-				defaultValues={{ animal: 'cat', breed: chosen }}
-				onSubmit={vi.fn()}
-			/>
-		);
-		const host = document.createElement('div');
-		host.innerHTML = renderToString(tree);
-		document.body.append(host);
-		const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-
-		await act(async () => {
-			render(tree, { container: host, hydrate: true });
+			await open?.();
+			await expect.poll(shown).toEqual(expect.arrayContaining(['Siamese', 'Persian']));
+			expect(shown(), 'a list opened after the change').not.toContain('Labrador');
+			await close?.();
 		});
 
-		expect(logged).not.toHaveBeenCalled();
-		expect(host.textContent).not.toContain('Labrador');
-		host.remove();
-	});
-});
+		test('keeps a choice the new list does not hold, refuses the submission until the list holds it again', async () => {
+			const onSubmit = mount();
+			await userEvent.fill(screen.getByRole('textbox', { name: 'Animal' }), 'cat');
+			await open?.();
+			await expect.poll(shown).toContain('Siamese');
+			await close?.();
+
+			await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			expect(onSubmit).not.toHaveBeenCalled();
+
+			await userEvent.fill(screen.getByRole('textbox', { name: 'Animal' }), 'dog');
+			await open?.();
+			await expect.poll(shown).toContain('Labrador');
+			await close?.();
+			await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+			await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+			expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'dog', breed: submits });
+		});
+
+		test('hydrates a choice the list does not hold, without a warning and without writing another value', async () => {
+			const tree = (
+				<FormRenderer
+					engine={engine}
+					config={formOf($type)}
+					defaultValues={{ animal: 'cat', breed: chosen }}
+					onSubmit={vi.fn()}
+				/>
+			);
+			const host = document.createElement('div');
+			host.innerHTML = renderToString(tree);
+			document.body.append(host);
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+			await act(async () => {
+				render(tree, { container: host, hydrate: true });
+			});
+
+			expect(logged).not.toHaveBeenCalled();
+			expect(host.textContent).not.toContain('Labrador');
+			host.remove();
+		});
+	},
+);
 
 const typeAnimal = (value: string) => userEvent.fill(screen.getByRole('textbox', { name: 'Animal' }), value);
 

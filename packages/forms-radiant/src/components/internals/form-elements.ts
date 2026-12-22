@@ -8,11 +8,7 @@ import {
 	type NormalizedElementConfig,
 } from '@schema-engine/forms';
 import { FormElement } from './field-renderer.js';
-import {
-	peekOwningConstraintValues,
-	peekOwningInitialValues,
-	peekOwningRowIds,
-} from '../../contexts/form-engine-owner.js';
+import { peekRenderScope } from '../../contexts/form-engine-owner.js';
 import type { ConstraintEvaluationContext } from './render-registered-element.js';
 
 export interface FormElementsProps {
@@ -40,6 +36,7 @@ export function FormElements({
 	instanceId,
 	constraintContext,
 }: FormElementsProps): JsxRenderable {
+	const around = peekRenderScope();
 	const scope: FieldScope = { namePrefix, nameStrategy, instanceId };
 
 	return elements.map((element, index) =>
@@ -47,9 +44,9 @@ export function FormElements({
 			key: composeElementKey(element, index, scope),
 			config: element,
 			constraintContext: constraintContext ?? {
-				values: peekOwningConstraintValues(),
-				initialValues: peekOwningInitialValues(),
-				rowIds: peekOwningRowIds(),
+				values: around.values,
+				initialValues: around.initialValues,
+				rowIds: around.rowIds,
 			},
 			engine,
 			name: composeFieldName(element, scope),

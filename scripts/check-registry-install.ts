@@ -20,13 +20,13 @@ import {
 	addTargets,
 	appDir,
 	catalogVersion,
-	countTypeErrors,
 	dirProblem,
 	overridesYaml,
 	packedFile,
 	parseArgs,
 	passed,
 	pointDependenciesAtFiles,
+	readTypeErrors,
 	smokeOutcome,
 	summarize,
 	type Options,
@@ -123,7 +123,7 @@ function buildCheckout(options: Options): Record<string, string> {
 	shadcn(['build', '-o', registryDir], root);
 	for (const file of readdirSync(registryDir).filter((entry) => entry !== 'registry.json')) {
 		const path = join(registryDir, file);
-		writeFileSync(path, JSON.stringify(pointDependenciesAtFiles(readJson(path), registryDir)));
+		writeFileSync(path, JSON.stringify(pointDependenciesAtFiles(readJson(path), registryDir, tarballs)));
 	}
 	return tarballs;
 }
@@ -133,7 +133,9 @@ function buildCheckout(options: Options): Record<string, string> {
  *
  * @remarks
  * The overrides cover the packages one packed package depends on, and the direct dependencies cover the peers (pnpm 10
- * does not override a peer, and resolves it from the app's own dependencies), so neither alone leaves one copy.
+ * does not override a peer, and resolves it from the app's own dependencies), so neither alone leaves one copy. The app
+ * then has every package whatever an item lists, so an item that forgets one passes here and fails `registry:check`,
+ * which compares the imports of its files with its dependencies.
  */
 function usePackedPackages(app: string, tarballs: Record<string, string>): void {
 	appendFileSync(join(app, 'pnpm-workspace.yaml'), overridesYaml(tarballs));
@@ -170,7 +172,8 @@ function runSmoke(app: string): Pick<Result, 'smokeFailed' | 'smokePassed'> {
  * @remarks
  * Nothing here is a stand-in: the app's `ui` components are the ones shadcn installs, and the registry is added by the
  * shadcn CLI. The type check runs before the smoke test is copied in, so it counts only the files the registry
- * installed, and the smoke test runs even when it fails, so one run reports both. The exit status is 1 when either fails.
+ * installed and shadcn's own, and the smoke test runs even when it fails, so one run reports both. The exit status is 1
+ * when either fails; `KNOWN_TYPE_ERRORS` names the errors of shadcn that do not.
  */
 function main(): number {
 	const print = process.argv.indexOf('--print-version');
@@ -198,7 +201,7 @@ function main(): number {
 	const result: Result = {
 		base: options.base,
 		source: options.source,
-		typeErrors: types.status === 0 ? 0 : Math.max(countTypeErrors(types.output), 1),
+		...readTypeErrors(types.status, types.output, options.base.id),
 		...smoke,
 	};
 

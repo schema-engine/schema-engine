@@ -167,7 +167,7 @@ export interface NamedElementNode<T extends object = object> {
  * Walk named elements depth-first, composing dotted paths the same way
  * fieldsets do at render time (`address.street`). Array indices are not
  * expanded here — consumers expand templates against live values.
- * @param fallbackToId Use authored ids for unnamed constraint hosts.
+ * @param fallbackToId Use authored ids for unnamed constrained elements.
  */
 export function walkNamedElements<T extends object>(
 	elements: readonly T[],

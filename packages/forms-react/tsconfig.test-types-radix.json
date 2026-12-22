@@ -1,0 +1,20 @@
+{
+	"extends": "./tsconfig.test-types.json",
+	"compilerOptions": {
+		"types": ["node", "vite/client", "@vitest/browser-playwright"],
+		"paths": {
+			"@schema-engine/forms-react": ["./src/index.ts"],
+			"@schema-engine/forms-react/*": ["./src/*"],
+			"@/components/ui/schema-engine/components/*": [
+				"../../registry/radix/primitives/*",
+				"../../registry/shared/primitives/*"
+			],
+			"@/components/schema-engine/forms/*": ["../../registry/shared/forms/*"],
+			"@/components/ui/*": ["../../registry/radix/ui/*"],
+			"@/*": ["./src/*"],
+			"@/lib/utils": ["./.storybook/lib/utils.ts"]
+		}
+	},
+	"include": ["test/registry/radix-*.tsx", "vitest.setup.ts"],
+	"exclude": []
+}

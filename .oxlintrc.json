@@ -16,8 +16,7 @@
 		"**/.turbo",
 		"**/storybook-static",
 		"**/public/mockServiceWorker.js",
-		"registry/ui-stubs/**",
-		"registry/*/ui-stubs/**",
+		"registry/*/ui/**",
 		"packages/forms-react/.storybook/ui/**"
 	],
 	"rules": {
@@ -45,8 +44,7 @@
 					"@/lib/form-engine-setup",
 					"./components/form-instance.script.js",
 					"./components/form-step.js",
-					"./components/internals/bound-element.js",
-					"./components/internals/constraint-element.js",
+					"./components/internals/element-host.js",
 					"./components/internals/form-renderer.script.js",
 					"./elements/form-field.js",
 					"../../elements/**",

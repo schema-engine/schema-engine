@@ -43,7 +43,7 @@ const config: StorybookConfig = {
 			resolve: {
 				dedupe: ['react', 'react-dom'],
 				alias: [
-					{ find: '@/lib/utils', replacement: resolve(__dirname, '../../../registry/ui-stubs/lib/utils.ts') },
+					{ find: '@/lib/utils', replacement: resolve(__dirname, './lib/utils.ts') },
 					{
 						find: '@/components/ui/schema-engine/components/combobox',
 						replacement: resolve(__dirname, '../../../registry/base-ui/primitives/combobox.tsx'),
@@ -55,6 +55,10 @@ const config: StorybookConfig = {
 					{
 						find: '@/components/ui/schema-engine/components/multiple-select',
 						replacement: resolve(__dirname, '../../../registry/base-ui/primitives/multiple-select.tsx'),
+					},
+					{
+						find: '@/components/ui/schema-engine/components/slider',
+						replacement: resolve(__dirname, '../../../registry/base-ui/primitives/slider.tsx'),
 					},
 					{
 						find: '@/components/ui/schema-engine/components',

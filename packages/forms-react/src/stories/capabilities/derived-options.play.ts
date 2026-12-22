@@ -24,22 +24,38 @@ async function choose(canvas: Canvas, name: RegExp, option: string): Promise<voi
 	await listGone();
 }
 
-/** The labels of the options a select offers now: opens it, reads the list, closes it. */
-async function optionsOf(canvas: Canvas, name: RegExp): Promise<string[]> {
+async function openSelect(canvas: Canvas, name: RegExp): Promise<HTMLElement> {
 	const select = trigger(canvas, name);
 	await userEvent.click(select);
 	await waitFor(() => expect(select).toHaveAttribute('aria-expanded', 'true'));
-	const labels = within(document.body)
-		.queryAllByRole('option')
-		.map((option) => option.textContent?.trim() ?? '');
+	return select;
+}
+
+async function closeSelect(select: HTMLElement): Promise<void> {
 	await userEvent.keyboard('{Escape}');
 	await waitFor(() => expect(select).toHaveAttribute('aria-expanded', 'false'));
 	await listGone();
+}
+
+const listedOptions = () =>
+	within(document.body)
+		.queryAllByRole('option')
+		.map((option) => option.textContent?.trim() ?? '');
+
+/** The labels of the options a select offers now: opens it, reads the list, closes it. */
+async function optionsOf(canvas: Canvas, name: RegExp): Promise<string[]> {
+	const select = await openSelect(canvas, name);
+	const labels = listedOptions();
+	await closeSelect(select);
 	return labels;
 }
 
-const expectOptions = (canvas: Canvas, name: RegExp, labels: string[]) =>
-	waitFor(async () => expect(await optionsOf(canvas, name)).toEqual(labels), { timeout: 8000 });
+/** Opens a select once and waits until it offers `labels`, so that only the read of the list repeats. */
+async function expectOptions(canvas: Canvas, name: RegExp, labels: string[]): Promise<void> {
+	const select = await openSelect(canvas, name);
+	await waitFor(() => expect(listedOptions()).toEqual(labels), { timeout: 8000 });
+	await closeSelect(select);
+}
 
 export async function breedOptionsFollowAnimalPlay({ canvasElement }: StoryContext): Promise<void> {
 	const canvas = within(canvasElement);

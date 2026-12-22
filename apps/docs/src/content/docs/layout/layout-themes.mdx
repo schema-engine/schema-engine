@@ -172,7 +172,7 @@ The [themed form example](/docs/examples/theming) builds its engine on one compi
 
 ## The neutral hooks
 
-The stylesheet selects `.se-grid`, `.se-grid-item` and `[data-se-theme]`, and the classes `gridElement` adds beside them: `se-grid-hide-<slot>` on an item hidden at a width, and `.se-subgrid` on a subgrid chain. A theme that queries the container adds `.se-grid-container`. There is no alias for another class name.
+The stylesheet selects `.se-grid`, `.se-grid-item` and `[data-se-theme]`, and the classes `gridElement` adds beside them: `se-grid-hide-<slot>` on an item hidden at a width, `.se-subgrid` on a subgrid chain, and `.se-grid-contents` on a host that has no box. A theme that queries the container adds `.se-grid-container`. There is no alias for another class name.
 
 | Hook                 | A renderer puts it on                                                                                                                                     |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -180,6 +180,7 @@ The stylesheet selects `.se-grid`, `.se-grid-item` and `[data-se-theme]`, and th
 | `.se-grid-item`      | Every item placed in a grid: field hosts.                                                                                                                 |
 | `.se-grid-container` | Only with `query: 'container'`: an element around each grid. `GRID_CONTAINER_CLASS` is its name. A media theme has no rule for it and renderers add none. |
 | `[data-se-theme]`    | The form element, each grid, each item and each container, with the theme's `id` as its value.                                                            |
+| `.se-grid-contents`  | A host around an element that has no box of its own. `GRID_CONTENTS_CLASS` is its name. The renderer gives the host `display: contents`.                  |
 
 The forms renderers add these beside their own classes (`se-form-grid se-grid`, `se-form-field se-grid-item`). The forms classes stay as styling hooks of your own; the layout rules never read them.
 

@@ -1,17 +1,8 @@
 import type { JsxRenderable } from '@ecopages/jsx/jsx-runtime';
-import {
-	type NormalizedElementConfig,
-	type FormEngineRuntime as FormEngine,
-	composeParticipationPath,
-	isFieldRequired,
-} from '@schema-engine/forms';
-import { gridElement } from '@schema-engine/layout';
+import type { NormalizedElementConfig, FormEngineRuntime as FormEngine } from '@schema-engine/forms';
 import { renderRegisteredElement } from './render-registered-element.js';
 import { resolveFormEngine } from '../../contexts/resolve-form-engine.js';
-import { peekOwningParticipation } from '../../contexts/form-engine-owner.js';
-import { constraintsFromParticipation, standaloneConstraints } from '../../lib/participation-snapshot.js';
 import type { ConstraintEvaluationContext } from './render-registered-element.js';
-import { ConstraintElement } from './constraint-element.js';
 
 export interface FormElementProps {
 	/**
@@ -52,60 +43,18 @@ export function FormElement({
 		throw new Error(`Cannot render form element '${config.$type}' without a FormEngine.`);
 	}
 
-	const constraints = 'constraints' in config ? config.constraints : undefined;
-	const constraintValues = values ?? constraintContext?.values ?? initialValues ?? {};
-	const fieldConstraintContext: ConstraintEvaluationContext = {
-		values: constraintValues,
-		initialValues: initialValues ?? constraintContext?.initialValues,
-		rowIds: constraintContext?.rowIds,
-		participation: constraintContext?.participation,
-		fieldPath: name ?? constraintContext?.fieldPath,
-		scopePath: scopePath ?? constraintContext?.scopePath,
-	};
-	if (!constraints?.length) {
-		return renderRegisteredElement(
-			config,
-			resolvedEngine,
-			{
-				name,
-				id,
-				instanceId,
-			},
-			fieldConstraintContext,
-		);
-	}
-
-	const baseRequired = isFieldRequired('rules' in config ? config.rules : undefined);
-	const fieldPath = composeParticipationPath(config, name, fieldConstraintContext.fieldPath ?? scopePath);
-	const participation = constraintContext?.participation ?? peekOwningParticipation();
-	const snapshot = participation
-		? constraintsFromParticipation(participation, fieldPath, baseRequired)
-		: standaloneConstraints(config, fieldPath, constraintValues, baseRequired);
-	const { shouldShow } = snapshot;
-	const item = gridElement(resolvedEngine.getLayout(), 'item', {
-		grid: 'grid' in config ? config.grid : undefined,
-		placementOnly: true,
-	});
-
-	return (
-		<ConstraintElement
-			classes={['se-form-field', item.className, 'se-form-constraint', className]}
-			data-se-constraint-field={fieldPath}
-			data-se-theme={item.attributes['data-se-theme']}
-			style={{ ...item.style, ...style }}
-			hidden={!shouldShow}
-		>
-			{renderRegisteredElement(
-				config,
-				resolvedEngine,
-				{
-					name,
-					id,
-					instanceId,
-				},
-				fieldConstraintContext,
-				snapshot,
-			)}
-		</ConstraintElement>
+	return renderRegisteredElement(
+		config,
+		resolvedEngine,
+		{ name, id, instanceId },
+		{
+			values: values ?? constraintContext?.values ?? initialValues ?? {},
+			initialValues: initialValues ?? constraintContext?.initialValues,
+			rowIds: constraintContext?.rowIds,
+			participation: constraintContext?.participation,
+			fieldPath: name ?? constraintContext?.fieldPath,
+			scopePath: scopePath ?? constraintContext?.scopePath,
+		},
+		{ className, style },
 	);
 }

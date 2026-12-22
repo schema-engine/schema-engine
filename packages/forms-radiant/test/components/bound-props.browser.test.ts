@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { createRoot } from '@ecopages/jsx/client';
 import { jsx } from '@ecopages/jsx/jsx-runtime';
@@ -15,10 +15,11 @@ import { FieldSetConfigSchema } from '@schema-engine/forms/default-elements';
 import { FieldGroup } from '@/elements/field-group';
 import { FieldSetRegistration } from '@/elements/inputs/form-fieldset.registration';
 import { resolveFormEngine } from '@/contexts/resolve-form-engine';
-import { SeBoundElement } from '@/components/internals/bound-element';
-import { BOUND_ELEMENT_TAG } from '@/components/internals/bound-props';
+import { LiveElementHost } from '@/components/internals/element-host';
+import { LIVE_ELEMENT_HOST_TAG } from '@/components/internals/element-overlay';
 import type { FormInstanceElement } from '@/components/form-instance.script';
 import { FormRenderer } from '@/components/internals/form-renderer';
+import { FormController } from '@/adapters/radiant/controller';
 import { schemaFormRegistrations } from '@/registrations';
 
 afterEach(() => document.body.replaceChildren());
@@ -118,6 +119,38 @@ const hinted = defineInput({
 		}),
 });
 
+/** How often each counting element has been rendered, by its id. */
+const renders: Record<string, number> = {};
+
+const counting = defineStatic({
+	$type: 'counting',
+	metadata: { name: 'Counting', category: 'content' },
+	schema: z.extend(BaseStaticSchema, { $type: z.literal('counting'), text: z.optional(z.string()) }),
+	bindable: ['text'],
+	render: ({ text, disabled, id }) => {
+		renders[id!] = (renders[id!] ?? 0) + 1;
+		return jsx('output', { 'data-testid': id, 'data-disabled': String(disabled === true), children: text ?? '' });
+	},
+});
+
+const countingInput = defineInput({
+	$type: 'countingInput',
+	metadata: { name: 'Counting input', category: 'input' },
+	schema: z.extend(BaseFieldSchema, { $type: z.literal('countingInput'), hint: z.optional(z.string()) }),
+	bindable: ['hint'],
+	value: () => z.string(),
+	render: (config) => {
+		renders[config.id!] = (renders[config.id!] ?? 0) + 1;
+		return FieldGroup({
+			config,
+			children: [
+				jsx('input', { id: config.id, name: config.name, 'data-rui-control': '' }),
+				jsx('small', { 'data-testid': `${config.id}-hint`, children: config.hint }),
+			],
+		});
+	},
+});
+
 /** A fieldset whose legend is bound, to show that its children, which need the engine that owns the render, survive the host's render. */
 const boundFieldSet = {
 	...FieldSetRegistration,
@@ -125,6 +158,22 @@ const boundFieldSet = {
 	schema: z.extend(FieldSetConfigSchema, { $type: z.literal('boundFieldSet') }),
 	bindable: ['legend'],
 } as const;
+
+/** Fails the first time it is asked, and answers from then on. */
+let flakyAsked = 0;
+const flaky = defineDerivation({
+	$type: 'flaky',
+	metadata: { name: 'Flaky' },
+	schema: z.strictObject({}),
+	input: z.strictObject({ word: z.string().check(z.minLength(1)) }),
+	output: z.string(),
+	async: true,
+	derive: ({ inputs }) =>
+		new Promise<string>((resolve, reject) => {
+			if (++flakyAsked === 1) reject(new Error('down'));
+			else releases.push(() => resolve(inputs.word));
+		}),
+});
 
 const whisper = defineDerivation({
 	$type: 'whisper',
@@ -136,9 +185,9 @@ const whisper = defineDerivation({
 });
 
 const engine = createFormEngine({
-	elements: [...schemaFormRegistrations, readout, hinted, rich, boundFieldSet],
+	elements: [...schemaFormRegistrations, readout, hinted, rich, boundFieldSet, counting, countingInput],
 	layout: { grid: { breakpoints: { md: '60rem' } } },
-	derivations: [shout, echo, counted, whisper],
+	derivations: [shout, echo, counted, flaky, whisper],
 });
 
 function renderForm(elements: unknown[], start: { word?: string; toggle?: string } = {}) {
@@ -150,6 +199,7 @@ function renderForm(elements: unknown[], start: { word?: string; toggle?: string
 			{ $type: 'shout', id: 'loud', inputs: { word: 'word' } },
 			{ $type: 'slow-echo', id: 'slow', inputs: { word: 'word' } },
 			{ $type: 'counted', id: 'count', inputs: { word: 'word' } },
+			{ $type: 'flaky', id: 'flaky', inputs: { word: 'word' } },
 		],
 		steps: [
 			{
@@ -168,7 +218,7 @@ function renderForm(elements: unknown[], start: { word?: string; toggle?: string
 	asked.length = 0;
 	releases.length = 0;
 	const type = async (text: string, name = 'word') => {
-		await customElements.whenDefined(BOUND_ELEMENT_TAG);
+		await customElements.whenDefined(LIVE_ELEMENT_HOST_TAG);
 		await expect.poll(() => host.querySelector(`input[name="${name}"]`)).not.toBeNull();
 		const input = host.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
 		input.value = text;
@@ -178,7 +228,7 @@ function renderForm(elements: unknown[], start: { word?: string; toggle?: string
 }
 
 test('the host of a bound element is defined where the form is', () => {
-	expect(customElements.getName(SeBoundElement)).toBe(BOUND_ELEMENT_TAG);
+	expect(customElements.getName(LiveElementHost)).toBe(LIVE_ELEMENT_HOST_TAG);
 });
 
 test('an element bound to a derivation is idle, then ready, and follows the field', async () => {
@@ -219,6 +269,25 @@ test('an asynchronous answer is pending and busy while it is on its way, then re
 		.toBe('ready');
 	expect(out('later')?.textContent).toBe('hi');
 	expect(out('later')?.hasAttribute('aria-busy')).toBe(false);
+});
+
+test('a failed answer that is asked again is pending, then ready, keeping what the visitor typed', async () => {
+	const { host, out, type } = renderForm([{ $type: 'readout', id: 'later', text: { $from: 'flaky' } }]);
+	await type('hi');
+	await type('kept', 'toggle');
+	await expect.poll(() => out('later')?.dataset.status).toBe('error');
+
+	const stop = new FormController(host.querySelector('rui-form')!).watchRuntime((runtime) =>
+		runtime?.retryDerived?.('flaky'),
+	);
+	onTestFinished(stop);
+
+	await expect.poll(() => out('later')?.dataset.status).toBe('pending');
+	releases.splice(0).forEach((release) => release());
+	await expect.poll(() => out('later')?.dataset.status).toBe('ready');
+	expect(out('later')?.textContent).toBe('hi');
+	expect(host.querySelector<HTMLInputElement>('input[name="word"]')?.value).toBe('hi');
+	expect(host.querySelector<HTMLInputElement>('input[name="toggle"]')?.value).toBe('kept');
 });
 
 const hideWhenToggled = [{ $type: 'hide', field: '$.toggle', operator: 'equals', value: 'x' }];
@@ -301,7 +370,7 @@ test('a host that is new while its element is hidden asks for nothing, as one th
 	await type('a');
 	await new Promise((resolve) => setTimeout(resolve, 50));
 	expect(asked).toHaveLength(0);
-	const stale = host.querySelector(BOUND_ELEMENT_TAG)!;
+	const stale = host.querySelector(LIVE_ELEMENT_HOST_TAG)!;
 	stale.after(stale.cloneNode(true));
 	await new Promise((resolve) => setTimeout(resolve, 100));
 	expect(asked).toHaveLength(0);
@@ -311,7 +380,7 @@ test('a host that is new after the visitor typed renders the answer of what they
 	const { host, out, type } = renderForm([{ $type: 'readout', id: 'out', text: { $from: 'loud', path: 'loud' } }]);
 	await type('first');
 	await expect.poll(() => out('out')?.textContent).toBe('FIRST');
-	const stale = host.querySelector(BOUND_ELEMENT_TAG)!;
+	const stale = host.querySelector(LIVE_ELEMENT_HOST_TAG)!;
 	await type('second');
 	const copy = stale.cloneNode(true) as HTMLElement;
 	copy.querySelector('output')!.textContent = 'STALE';
@@ -339,4 +408,90 @@ test('a host that outlives its runtime reads its element from the config of the 
 		],
 	});
 	await expect.poll(() => out('out')?.textContent).toBe('abc');
+});
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+test('a bound element is rendered again only when what it is given changes', async () => {
+	const { out, type } = renderForm([
+		{
+			$type: 'counting',
+			id: 'static',
+			text: { $from: 'loud', path: 'loud' },
+			constraints: [{ $type: 'disable', field: '$.toggle', operator: 'equals', value: 'x' }],
+		},
+		{ $type: 'countingInput', id: 'own', name: 'own', label: 'Own', hint: { $from: 'loud', path: 'loud' } },
+	]);
+	await type('abc');
+	await expect.poll(() => out('static')?.textContent).toBe('ABC');
+	await expect.poll(() => out('own-hint')?.textContent).toBe('ABC');
+	await settle();
+	const counts = () => ({ static: renders.static!, own: renders.own! });
+	const before = counts();
+
+	for (let edit = 0; edit < 20; edit++) await type(`edit ${edit}`, 'toggle');
+	await settle();
+	expect(counts()).toEqual(before);
+
+	await type('x', 'toggle');
+	await expect.poll(() => out('static')?.dataset.disabled).toBe('true');
+	await settle();
+	expect(counts()).toEqual({ static: before.static + 1, own: before.own });
+
+	await type('typed', 'own');
+	await settle();
+	expect(counts()).toEqual({ static: before.static + 1, own: before.own + 1 });
+
+	await type('abcd');
+	await expect.poll(() => out('own-hint')?.textContent).toBe('ABCD');
+	await settle();
+	expect(counts()).toEqual({ static: before.static + 2, own: before.own + 2 });
+});
+
+test('the overlay of a bound host is not read again at an edit', async () => {
+	const parse = vi.spyOn(JSON, 'parse');
+	const { out, type, host } = renderForm([{ $type: 'readout', id: 'parsed', text: { $from: 'loud', path: 'loud' } }]);
+	await type('abc');
+	await expect.poll(() => out('parsed')?.textContent).toBe('ABC');
+	const overlay = host.querySelector(LIVE_ELEMENT_HOST_TAG)!.getAttribute('data-se-element-overlay')!;
+	const reads = () => parse.mock.calls.filter(([text]) => text === overlay).length;
+	const before = reads();
+	expect(before).toBeGreaterThan(0);
+	for (let edit = 0; edit < 5; edit++) await type(`edit ${edit}`);
+	await expect.poll(() => out('parsed')?.textContent).toBe('EDIT 4');
+	expect(reads()).toBe(before);
+	parse.mockRestore();
+});
+
+test('buttons with no id in a fieldset that is rendered again still follow its constraint, each as written', async () => {
+	const { host, type } = renderForm([
+		{
+			$type: 'boundFieldSet',
+			id: 'group',
+			name: 'group',
+			legend: { $from: 'loud', path: 'loud' },
+			constraints: [{ $type: 'disable', field: '$.toggle', operator: 'equals', value: 'x' }],
+			elements: [
+				{ $type: 'submit', label: 'First' },
+				{ $type: 'submit', label: 'Second' },
+			],
+		},
+	]);
+	const buttons = () =>
+		[...host.querySelectorAll<HTMLButtonElement>('fieldset button[type="submit"]')].map((button) => [
+			button.textContent?.trim(),
+			button.disabled,
+		]);
+	await type('abc');
+	await expect.poll(() => host.querySelector('legend')?.textContent).toBe('ABC');
+	await type('x', 'toggle');
+	await expect.poll(buttons).toEqual([
+		['First', true],
+		['Second', true],
+	]);
+	await type('', 'toggle');
+	await expect.poll(buttons).toEqual([
+		['First', false],
+		['Second', false],
+	]);
 });

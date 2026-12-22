@@ -13,13 +13,11 @@
 			"@/*": ["../../packages/forms-react/src/*"],
 			"@/components/schema-engine/forms/*": ["../shared/forms/*"],
 			"@/components/ui/schema-engine/components/*": ["./primitives/*", "../shared/primitives/*"],
-			"@/components/ui/calendar": ["../../packages/forms-react/.storybook/ui/calendar.tsx"],
-			"@/components/ui/*": ["./ui-stubs/*", "../ui-stubs/*"],
-			"@/lib/utils": ["../ui-stubs/lib/utils.ts"]
+			"@/components/ui/*": ["./ui/*"],
+			"@/lib/utils": ["../../packages/forms-react/.storybook/lib/utils.ts"]
 		}
 	},
 	"include": [
-		"./overlays/**/*.tsx",
 		"./type-tests/**/*.tsx",
 		"./primitives/**/*.tsx",
 		"../shared/forms/**/*.ts",
@@ -27,5 +25,12 @@
 		"../shared/primitives/**/*.ts",
 		"../shared/primitives/**/*.tsx"
 	],
-	"exclude": ["../shared/primitives/popover-button.tsx"]
+	"exclude": [
+		"../shared/forms/registrations.ts",
+		"../shared/forms/**/index.ts",
+		"../shared/forms/**/*.registration.ts",
+		"../shared/forms/recipes/registrations.ts",
+		"../shared/forms/recipes/registrations/**",
+		"../shared/primitives/popover-button.tsx"
+	]
 }

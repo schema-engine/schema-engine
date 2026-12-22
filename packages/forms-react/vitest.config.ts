@@ -1,10 +1,13 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig, type TestProjectInlineConfiguration } from 'vitest/config';
 import { playwright } from '@vitest/browser-playwright';
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import type { Plugin } from 'vite';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tailwindReferencePlugin } from './.storybook/tailwind-reference-plugin.ts';
 import { browserProjectLimits } from '../../scripts/vitest-browser-limits.ts';
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -15,44 +18,45 @@ const formsPackageRoot = path.resolve(dirname, '../forms/src');
  *
  * @remarks
  * `registry/shared/primitives` holds the shared implementations, and `registry/base-ui/primitives` the ones the
- * default (Base UI) port replaces, so a test that renders the registry's combobox, multiple select or number field resolves them
+ * default (Base UI) port replaces, so a test that renders the registry's combobox, multiple select, number field or slider resolves them
  * from there, as the Storybook project does.
  */
-const baseUiPrimitives = ['combobox', 'multiple-select', 'number-field'].map((name) => ({
+const baseUiPrimitives = ['combobox', 'multiple-select', 'number-field', 'slider'].map((name) => ({
 	find: `@/components/ui/schema-engine/components/${name}`,
 	replacement: path.resolve(dirname, `../../registry/base-ui/primitives/${name}.tsx`),
 }));
 
+const registryRoot = path.resolve(dirname, '../../registry');
+
+/** The folders the aliases below resolve to, and the one of a port that holds its version of a file in them. */
+const portFolders = [
+	{ from: path.join(registryRoot, 'shared/forms'), own: 'overlays/forms' },
+	{ from: path.join(registryRoot, 'shared/primitives'), own: 'primitives' },
+	{ from: path.join(registryRoot, 'base-ui/primitives'), own: 'primitives' },
+	{ from: path.resolve(dirname, '.storybook/ui'), own: 'ui' },
+];
+
 /**
- * Resolves what the React Aria port overrides to its own file when a React Aria file imports it, as the registry's
- * catalog selects it for that port.
+ * Gives every file of a test the version an app of `port` installs, whichever file imports it.
  *
  * @remarks
- * The aliases above resolve every import to the Base UI port. `vi.mock` cannot stand in for an override, because a
- * browser-mode mock keeps the export names of the module it replaces, and the React Aria combobox exports more. The
- * date, phone and drop zone primitives, the array and wizard overlays and the shadcn components copied into `registry/aria/ui-stubs` resolve their `@/components/ui`
- * imports to those copies, so a popup renders on React Aria's own `popover`, `button` and `calendar`; the other aria
- * files keep the shared stubs and the mocks of their tests.
+ * The aliases below resolve to the Base UI port and to its shadcn components, the ones Storybook renders. This replaces
+ * each file the port has its own version of, as the registry's catalog selects it, also where a shared file imports its
+ * sibling by a relative path.
  */
-const ariaOverlayPrimitives: Plugin = {
-	name: 'aria-overlay-primitives',
-	enforce: 'pre',
-	resolveId(id, importer) {
-		if (!importer?.includes('/registry/aria/')) return null;
-		const ownPrimitive = /[\\/]primitives[\\/](combobox|date-picker)(?:\.tsx)?$/.exec(id);
-		if (ownPrimitive) return path.resolve(dirname, `../../registry/aria/primitives/${ownPrimitive[1]}.tsx`);
-		const ui = /[\\/](?:registry[\\/]ui-stubs|\.storybook[\\/]ui)[\\/]([a-z-]+)(?:\.tsx)?$/.exec(id);
-		if (
-			ui &&
-			/\/registry\/aria\/(ui-stubs\/|primitives\/(date-picker|date-range-picker|phone-input|drop-zone)\.|overlays\/forms\/(inputs\/form-array-elements|recipes\/))/.test(
-				importer,
-			)
-		) {
-			return path.resolve(dirname, `../../registry/aria/ui-stubs/${ui[1]}.tsx`);
-		}
-		return null;
-	},
-};
+function portResolution(port: 'aria' | 'radix'): Plugin {
+	return {
+		name: `registry-${port}-resolution`,
+		enforce: 'pre',
+		resolveId(id, importer) {
+			const file = id.startsWith('.') && importer ? path.resolve(path.dirname(importer), id) : id;
+			const folder = portFolders.find(({ from }) => file.startsWith(`${from}${path.sep}`));
+			if (!folder) return null;
+			const own = path.join(registryRoot, port, folder.own, path.relative(folder.from, file));
+			return [own, `${own}.tsx`, `${own}.ts`].find((candidate) => existsSync(candidate)) ?? null;
+		},
+	};
+}
 
 const alias = [
 	...baseUiPrimitives,
@@ -73,14 +77,10 @@ const alias = [
 		replacement: `${formsPackageRoot}/lib/normalized-form-config.ts`,
 	},
 	{
-		find: '@/components/ui/calendar',
-		replacement: path.resolve(dirname, '.storybook/ui/calendar.tsx'),
-	},
-	{
 		find: '@/components/ui',
-		replacement: path.resolve(dirname, '../../registry/ui-stubs'),
+		replacement: path.resolve(dirname, '.storybook/ui'),
 	},
-	{ find: '@/lib/utils', replacement: path.resolve(dirname, '../../registry/ui-stubs/lib/utils.ts') },
+	{ find: '@/lib/utils', replacement: path.resolve(dirname, '.storybook/lib/utils.ts') },
 	{ find: '@', replacement: path.resolve(dirname, 'src') },
 	{ find: /^@schema-engine\/forms-react$/, replacement: path.resolve(dirname, 'src/index.ts') },
 	{
@@ -103,6 +103,7 @@ const optimizedDeps = [
 	'@base-ui/react/button',
 	'@base-ui/react/checkbox',
 	'@base-ui/react/dialog',
+	'@base-ui/react/field',
 	'@base-ui/react/input',
 	'@base-ui/react/merge-props',
 	'@base-ui/react/number-field',
@@ -122,6 +123,7 @@ const optimizedDeps = [
 	'input-otp',
 	'libphonenumber-js/min',
 	'lucide-react',
+	'radix-ui',
 	'react',
 	'react-day-picker',
 	'react-dom',
@@ -138,6 +140,52 @@ const optimizedDeps = [
 	'zod/mini',
 ];
 
+/** A project of browser tests over the Base UI port, or over `port`. */
+function browserProject({
+	name,
+	port,
+	include = [
+		'test/**/*.test.tsx',
+		'test/**/*.browser.test.tsx',
+		'test/form-state/action-context.test.ts',
+		'src/stories/**/*.test.{ts,tsx}',
+		'**/*.test-browser.{ts,tsx}',
+	],
+	exclude = [],
+}: {
+	name: string;
+	port?: 'aria' | 'radix';
+	include?: string[];
+	exclude?: string[];
+}): TestProjectInlineConfiguration {
+	return {
+		plugins: [
+			react(),
+			tailwindReferencePlugin({ globalCssPath: path.resolve(dirname, 'src/styles/global.css') }),
+			tailwindcss(),
+			...(port ? [portResolution(port)] : []),
+		],
+		resolve: { alias },
+		cacheDir: path.join(dirname, `node_modules/.vite-${name}`),
+		optimizeDeps: { include: optimizedDeps },
+		test: {
+			name,
+			...browserProjectLimits(1),
+			include,
+			exclude: [...configDefaults.exclude, ...exclude],
+			setupFiles: ['./vitest.setup.ts', './test/helpers/app-styles.ts'],
+			browser: {
+				enabled: true,
+				headless: true,
+				provider: playwright({
+					contextOptions: { permissions: ['clipboard-read', 'clipboard-write'] },
+				}),
+				instances: [{ browser: 'chromium' }],
+			},
+		},
+	};
+}
+
 export default defineConfig({
 	resolve: { alias },
 	test: {
@@ -152,32 +200,9 @@ export default defineConfig({
 					exclude: ['test/form-state/action-context.test.ts'],
 				},
 			},
-			{
-				plugins: [react(), ariaOverlayPrimitives],
-				resolve: { alias },
-				cacheDir: path.join(dirname, 'node_modules/.vite-browser'),
-				optimizeDeps: { include: optimizedDeps },
-				test: {
-					name: 'browser',
-					...browserProjectLimits(1),
-					include: [
-						'test/**/*.test.tsx',
-						'test/**/*.browser.test.tsx',
-						'test/form-state/action-context.test.ts',
-						'src/stories/**/*.test.{ts,tsx}',
-						'**/*.test-browser.{ts,tsx}',
-					],
-					setupFiles: ['./vitest.setup.ts'],
-					browser: {
-						enabled: true,
-						headless: true,
-						provider: playwright({
-							contextOptions: { permissions: ['clipboard-read', 'clipboard-write'] },
-						}),
-						instances: [{ browser: 'chromium' }],
-					},
-				},
-			},
+			browserProject({ name: 'browser', exclude: ['test/registry/{aria,radix}-*'] }),
+			browserProject({ name: 'browser-radix', port: 'radix', include: ['test/registry/radix-*.test.tsx'] }),
+			browserProject({ name: 'browser-aria', port: 'aria', include: ['test/registry/aria-*.test.tsx'] }),
 			{
 				plugins: [react(), storybookTest({ configDir: path.join(dirname, '.storybook') })],
 				resolve: { alias },

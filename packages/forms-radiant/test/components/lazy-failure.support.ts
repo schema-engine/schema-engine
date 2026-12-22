@@ -4,7 +4,7 @@ import { expect, vi } from 'vitest';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormInstanceElement } from '@/components/form-instance.script';
 import { FormStepElement } from '@/components/form-step';
-import { ConstraintElement } from '@/components/internals/constraint-element';
+import { ElementHost } from '@/components/internals/element-host';
 import { FormRendererElement } from '@/components/internals/form-renderer.script';
 import { FormFieldElement } from '@/elements/form-field';
 import { FormCombobox, COMBOBOX_TAG } from '@/elements/inputs/form-combobox.view';
@@ -69,7 +69,7 @@ export const engine = createFormEngine({
 /** The same engine of an app that words no issue: the field is failed and says nothing. */
 export const silentEngine = createFormEngine({ elements });
 
-export const hosts = [FormRendererElement, FormInstanceElement, FormStepElement, ConstraintElement, FormFieldElement];
+export const hosts = [FormRendererElement, FormInstanceElement, FormStepElement, ElementHost, FormFieldElement];
 
 export { loadLazyElements };
 

@@ -620,6 +620,33 @@ const brokenStores: Array<{ name: string; create: FormStateContainerFactory; cau
 			'a rule with severity warning reports advice that never blocks, with the shape and timing of an error',
 		],
 	},
+	{
+		name: 'calls its listeners in one go, so one that throws silences the rest',
+		create: withOverrides((inner) => {
+			const listeners = new Set<() => void>();
+			const fieldListeners = new Set<Parameters<FormStateContainer['subscribeFieldEvents']>[0]>();
+			inner.subscribe(() => {
+				for (const listener of listeners) listener();
+			});
+			inner.subscribeFieldEvents((event) => {
+				for (const listener of fieldListeners) listener(event);
+			});
+			return {
+				subscribe(listener) {
+					listeners.add(listener);
+					return () => listeners.delete(listener);
+				},
+				subscribeFieldEvents(listener) {
+					fieldListeners.add(listener);
+					return () => fieldListeners.delete(listener);
+				},
+			};
+		}),
+		caught: [
+			'a subscriber that throws stops no other subscriber, and its error reaches no command',
+			'a field event listener that throws stops no other listener and drops no command a listener issued',
+		],
+	},
 ];
 
 describe('form state container conformance cases', () => {

@@ -49,7 +49,8 @@ Defaults are cloned (the `defaults` option and `reset(values)`): defaults and li
 The snapshot shows this as flat maps by exact path: `errors`, `warnings`, `touched`, `dirty` and `validating`,
 with `values`, `rowIds`, `isValid` and, while a field with a bound default has been taken over, `owned` (the paths
 of those fields). That is all of it: the defaults are what `reset` restores, and a rule that could not run is logged
-or rejected, never kept in the snapshot.
+or rejected, never kept in the snapshot. A reset also drops the answers the async rules were given, which belong to the
+container.
 
 - **Errors are never inherited.** `errors['contacts']` is the array's own error and `errors['contacts.0.email']`
   the row's; both can be present. The error of a field is the entry for exactly its path.
@@ -334,6 +335,8 @@ it is a programming error, nothing to catch and match on.
   other state (see Hydration).
 - A row operation validates the array's own rules, not its rows, and `reset` gives every row a new id.
 - A command notifies subscribers once, including when it starts a validation.
+- A listener of `subscribe` or `subscribeFieldEvents` that throws is logged and stops nothing: the other listeners are
+  called, a command a listener issued still runs, and `setValue`, `focus`, `blur` and the rest do not throw for it.
 - A write over a whole array takes the facts of the rows it removes with it, even for a field that held no value.
 - A fact reported while a check of its path is running keeps that check from passing the path.
 - A visit commits only when it ends with a value other than the one at its `focus`; a write that is no visit is
@@ -388,3 +391,23 @@ authored, and a late result resolves them against the dependent's path as it was
 reference follows its row and an absolute one stays where it is. The dependency index is cached per container
 and rebuilt only when the row count of any array, nested ones included, changes. Values are null-prototype
 maps inside and frozen plain records in the snapshot.
+
+### Modules
+
+`create-form-state-container.ts` holds the one state and the commands that replace it. Each part around it is given
+only what it reads and writes.
+
+| Module                    | What it does, and what it gets of the container                                                                                                                                                                                      |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `container-state.ts`      | The state: the values and what is held of each field.                                                                                                                                                                                |
+| `validation-run.ts`       | One check from start to outcome. Reads the state (`ValidatedForm`), commits only the pending marks, the findings and the failed and validated marks, and owns the abort signals, the run tracker and the debounce and answer caches. |
+| `run-freshness.ts`        | Which results of a finished check still hold, from the state it started with and the state it ended in. Pure.                                                                                                                        |
+| `stale-results.ts`        | Which check asked for a path last.                                                                                                                                                                                                   |
+| `validation-triggers.ts`  | Which paths a change checks, by the validation modes and dependencies.                                                                                                                                                               |
+| `state-changes.ts`        | What a write, a row operation or a native fact changes in a state. Pure.                                                                                                                                                             |
+| `snapshot-view.ts`        | The snapshot a state reads as, keeping unchanged parts the same objects.                                                                                                                                                             |
+| `config-view.ts`          | What the config says of the values: who takes part, the paths its fields declare and the dependency index, each kept while unchanged.                                                                                                |
+| `field-visits.ts`         | `focus`, `blur`, field events and the commands that wait for a delivery to end. Reads the values, touches a path.                                                                                                                    |
+| `field-array-commands.ts` | The `fieldArray` commands over the rows of a path.                                                                                                                                                                                   |
+| `server-answers.ts`       | A server's errors, placed where their fields are now.                                                                                                                                                                                |
+| `row-paths.ts`            | Which paths a command may name, and where a row operation moves one.                                                                                                                                                                 |

@@ -280,6 +280,13 @@ export const TimeRuleSchema = z.object({
 export const isOwnAsyncPayloadKey = (key: string): boolean =>
 	['value', 'dependsOn'].some((own) => key === own || key.startsWith(`${own}.`));
 
+/**
+ * A rule whose verdict an endpoint gives.
+ *
+ * @remarks
+ * The value is sent as JSON, so the rule cannot check a file's contents: a `File` is sent as `{}`, and the query of a
+ * `GET` leaves it out. A custom rule can, since the check of `createAsyncRuleHandler` receives the `File` itself.
+ */
 export const AsyncRuleSchema = z.object({
 	$type: z.literal('async'),
 	url: z.string(),
@@ -425,6 +432,15 @@ export type RelateRule = z.infer<typeof RelateRuleSchema>;
 export type ValidationRule = z.infer<typeof ValidationRuleSchema>;
 
 /**
+ * The answers the async rules were given, by request.
+ *
+ * @remarks
+ * Its owner decides how long an answer can be reused: a form's runtime keeps one until it is reset, and each
+ * `validateFormValues` call starts with an empty one. The keys and entries are the engine's.
+ */
+export type AsyncAnswerCache = Map<string, unknown>;
+
+/**
  * Everything a validation handler may read beyond the value under test.
  *
  * @remarks
@@ -455,6 +471,8 @@ export interface ValidationContext {
 	readonly dependsOn?: readonly string[];
 	/** Debounced work shared by parses that receive this scope. */
 	readonly debounceScope: DebounceScope;
+	/** Where the async rules keep their answers for the parses that receive this scope; absent, nothing is cached. */
+	readonly answerCache?: AsyncAnswerCache;
 	/**
 	 * Whether the field's element counts `false` as no answer, as a checkbox does: the `required` rule refuses `false`
 	 * when it is set.
@@ -463,8 +481,8 @@ export interface ValidationContext {
 	 */
 	readonly falseIsUnanswered?: boolean;
 	/**
-	 * Aborts when the check this context belongs to is overtaken: a newer check of the same field replaced it, the form was
-	 * reset or the runtime unmounted.
+	 * Aborts when the check this context belongs to is overtaken: a newer check of the same field replaced it while it was
+	 * running, the form was reset or the runtime unmounted.
 	 *
 	 * @remarks
 	 * Absent for a scope built by hand, and for a check nothing can overtake. {@link ValidationContext.fetch} is already

@@ -7,6 +7,8 @@ import { FieldSetRegistration } from '@/components/schema-engine/forms/inputs/fo
 import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
 import { SubmitButton } from '@/components/schema-engine/forms/actions/submit-button';
 import { SubmitButtonElementRegistration } from '@/components/schema-engine/forms/actions/submit-button.registration';
+import { buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 const engine = createFormEngine({
 	elements: [InputElementRegistration, FieldSetRegistration, SubmitButtonElementRegistration],
@@ -53,14 +55,14 @@ describe('the submit button takes its place on the form grid', () => {
 	});
 
 	test.each([
-		['nothing', {}, []],
-		['a class', { className: 'author-submit' }, ['author-submit']],
-		['a style', { style: { '--submit-accent': 'tomato' } }, []],
-	])('is not a grid item with %s and no grid config', async (_case, submit, classes) => {
+		['nothing', {}, undefined],
+		['a class', { className: 'author-submit' }, 'author-submit'],
+		['a style', { style: { '--submit-accent': 'tomato' } }, undefined],
+	])('is not a grid item with %s and no grid config', async (_case, submit, className) => {
 		renderSubmit(submit);
 		await expect.element(button()).toBeVisible();
 
-		expect(button().className.split(' ').filter(Boolean)).toEqual(classes);
+		expect(button().className).toBe(cn(buttonVariants(), className));
 		expect(button()).not.toHaveAttribute('data-se-theme');
 	});
 

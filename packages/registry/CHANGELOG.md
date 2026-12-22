@@ -1,5 +1,11 @@
 # @schema-engine/registry
 
+## 0.11.0
+
+### Patch Changes
+
+- An async rule in the `string`, `date` or `number` category is now asked once per validation and keeps the `params` of its answer ([#765](https://github.com/schema-engine/schema-engine/issues/765)). A Zod schema with an asynchronous check no longer starts it twice each time it is validated, which left an unhandled rejection that could end a Node server. ([#779](https://github.com/schema-engine/schema-engine/pull/779))
+
 ## 0.10.0
 
 ### Minor Changes

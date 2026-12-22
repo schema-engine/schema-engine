@@ -475,6 +475,8 @@ describe('the subgrid flag in the element grid schema', () => {
 
 describe('the subgrid stylesheet rules', () => {
 	const scope = (id: string) => `[data-se-theme="${id}"]`;
+	const plainChildren = (box: string) =>
+		`${box}>:not(.se-grid-item),${box}>:where(.se-grid-contents)>:not(.se-grid-item)`;
 	/** The rules are one per line, so a selector at a line start is that rule and not the end of a longer one. */
 	const body = (stylesheet: string, selector: string) => stylesheet.split(`\n${selector}{`)[1]?.split('}')[0];
 
@@ -482,7 +484,7 @@ describe('the subgrid stylesheet rules', () => {
 		const { css: stylesheet, id } = layout({ query });
 		const selectors = [
 			`.se-subgrid${scope(id)}`,
-			`.se-subgrid${scope(id)}>:not(.se-grid-item)`,
+			plainChildren(`.se-subgrid${scope(id)}`),
 			`.se-grid.se-subgrid${scope(id)}`,
 		];
 		for (const selector of selectors) expect(stylesheet.split(`\n${selector}{`)).toHaveLength(2);
@@ -500,7 +502,7 @@ describe('the subgrid stylesheet rules', () => {
 
 	test('a child that is not an item spans the whole row', () => {
 		const { css: stylesheet, id } = layout();
-		expect(body(stylesheet, `.se-subgrid${scope(id)}>:not(.se-grid-item)`)).toBe('grid-column:1/-1;');
+		expect(body(stylesheet, plainChildren(`.se-subgrid${scope(id)}`))).toBe('grid-column:1/-1;');
 	});
 
 	test('the grid rule takes the subgrid template, the parent gap and the parent default column', () => {
@@ -928,7 +930,10 @@ describe('the query mode of a layout theme', () => {
 			expect(lines.length - kept.length, 'the subgrid rules are three lines').toBe(3);
 			return kept.join('\n');
 		};
-		const original = (stylesheet: string, id: string) => withoutSubgrid(withoutSpan(stylesheet, id), id);
+		const withoutContents = (stylesheet: string) =>
+			stylesheet.replace(/,[^{},]+>:where\(\.se-grid-contents\)>:not\(\.se-grid-item\)/g, '');
+		const original = (stylesheet: string, id: string) =>
+			withoutContents(withoutSubgrid(withoutSpan(stylesheet, id), id));
 		const plain = layout();
 		const ramp = layout(ramped);
 		expect(plain.id).toBe('l1tvu4rv');
@@ -939,8 +944,8 @@ describe('the query mode of a layout theme', () => {
 		expect(fingerprint(original(ramp.css, ramp.id))).toBe(
 			'32be4fec6db2b1caf869a9083a2041e67339974868c1b2826594a7eb059c74f7',
 		);
-		expect(fingerprint(plain.css)).toBe('f08fbdd01c07d8b6ca55f5c7952fddc27c684e9e5eaf5cc7b9bcf9ccceb0f642');
-		expect(fingerprint(ramp.css)).toBe('c82995dfa3900aabd89b3ec0cd12c5b2e7c9983faffda0496cd33cf91399d7c4');
+		expect(fingerprint(plain.css)).toBe('80da1bb9f454785e2c41241d577736364191c5fd96ce1a47a279f26d0ab1a45e');
+		expect(fingerprint(ramp.css)).toBe('0afea8bb1b51eb330951c734e34457c4b3139f29612ad2bce3bfb3de77b1d4a5');
 	});
 
 	test('media is the default, and naming it changes nothing', () => {

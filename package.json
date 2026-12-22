@@ -46,7 +46,7 @@
 		"canary:check": "node scripts/check-canary-plan.ts",
 		"canary:version": "changeset version --snapshot canary",
 		"changeset": "changeset",
-		"version-packages": "changeset version && pnpm install --lockfile-only",
+		"version-packages": "changeset version && pnpm install --lockfile-only && pnpm registry:generate",
 		"release": "changeset publish",
 		"check:dist-types": "node scripts/check-dist-types.ts",
 		"check:dist-exports": "node scripts/check-dist-exports.ts",
@@ -68,7 +68,7 @@
 		"preview:docs": "turbo run @schema-engine/docs#preview",
 		"registry:generate": "node scripts/generate-schema-engine-registry.ts",
 		"registry:check": "node scripts/generate-schema-engine-registry.ts --check",
-		"registry:validate": "node scripts/generate-schema-engine-registry.ts --check && pnpm dlx shadcn@latest registry validate ./registry.json",
+		"registry:validate": "node scripts/generate-schema-engine-registry.ts --check && pnpm dlx shadcn@$(node scripts/check-registry-install.ts --print-version shadcn) registry validate ./registry.json",
 		"start:docs": "turbo run @schema-engine/docs#start",
 		"test:all": "turbo test:all",
 		"test:e2e:docs": "turbo run @schema-engine/docs#test:e2e"
@@ -92,9 +92,7 @@
 	"pnpm": {
 		"overrides": {
 			"react": "^19.3.0",
-			"react-dom": "^19.3.0",
-			"@ecopages/dev-toolbar>@ecopages/jsx": "0.16.0",
-			"@ecopages/dev-toolbar>@ecopages/radiant": "0.16.0"
+			"react-dom": "^19.3.0"
 		},
 		"onlyBuiltDependencies": [
 			"core-js-pure",

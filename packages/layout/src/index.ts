@@ -97,6 +97,7 @@ export type { GridElement, GridRoleConfig, ItemRoleConfig, SubgridRoleConfig } f
 export {
 	GRID_CLASS,
 	GRID_CONTAINER_CLASS,
+	GRID_CONTENTS_CLASS,
 	GRID_ITEM_CLASS,
 	GRID_SUBGRID_CLASS,
 	getGridItemVariables,

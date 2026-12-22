@@ -18,6 +18,7 @@ import { childPath, codedIssue, type FormValidationIssue, type Path } from './is
 import type { ValidateFormOptions } from './options.js';
 import { fromSchemaIssues, schemaIssuePath, unknownElementKeyIssues } from './schema-issues.js';
 import { containerKindOf } from '../container-kind-of.js';
+import { validateSync } from '../validate-once.js';
 import { constraintSchemaIssues } from './constraint-checks.js';
 import type { AnyElementRegistration } from '../../types/registration.js';
 import type { ReadonlyConstraint } from '../../schemas/base-field.js';
@@ -202,8 +203,7 @@ const bindableLookupRegistrations = new WeakMap<AnyElementRegistration, AnyEleme
  * parses a document with is wider than the registration's own, which stays the resolved shape.
  */
 function elementSchema(registration: AnyElementRegistration, support: DerivationSupport | undefined): StandardSchemaV1 {
-	const standard = registration.schema['~standard'];
-	const own: StandardSchemaV1['~standard']['validate'] = (value, options) => standard.validate(value, options);
+	const own: StandardSchemaV1['~standard']['validate'] = (value) => validateSync(registration.schema, value);
 	const validate = support ? support.widenValidate(registration, own) : own;
 	const engineKeys = registration.childPaths === undefined ? ['appearance', ELEMENT_CHILDREN_KEY] : ['appearance'];
 	const reword = (result: StandardSchemaV1.Result<unknown>): StandardSchemaV1.Result<unknown> =>
@@ -211,7 +211,7 @@ function elementSchema(registration: AnyElementRegistration, support: Derivation
 	return {
 		'~standard': {
 			version: 1,
-			vendor: standard.vendor,
+			vendor: registration.schema['~standard'].vendor,
 			validate: (node, options) => {
 				const value = typeof node === 'object' && node !== null ? authoredElement(node) : node;
 				const input =

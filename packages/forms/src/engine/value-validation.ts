@@ -19,15 +19,16 @@ import {
 	getValidationRulesForElement,
 	isFieldRequired,
 } from '../schemas/validation/utils.js';
-import type { BaseValidationRule, CheckSignal, RequiredRule } from '../schemas/validation/types.js';
+import type { AsyncAnswerCache, BaseValidationRule, CheckSignal, RequiredRule } from '../schemas/validation/types.js';
 import type { ValidationRegistry } from '../schemas/validation/validation-registry.js';
-import type { DebounceScope } from '../lib/debounce.js';
+import { debounceApart, type DebounceScope } from '../lib/debounce.js';
 import {
 	REPORTED_PARAMS,
 	REPORTED_TEXT,
 	ValidationSuperseded,
 	ValidationUnavailable,
 } from '../schemas/validation/errors.js';
+import { validateOnce } from '../lib/validate-once.js';
 import * as z from 'zod/mini';
 
 /** The read-only element shape used to resolve participation and validate values. */
@@ -75,6 +76,8 @@ export interface ValidateFieldValueInput extends EffectiveRulesInput {
 	 * @remarks Required: a fresh scope per call delays debounced rules without coalescing them.
 	 */
 	debounceScope: DebounceScope;
+	/** The answers of the async rules for this caller's form lifetime; an empty one when omitted. */
+	answerCache?: AsyncAnswerCache;
 	/**
 	 * Ends the check's requests when it aborts: see {@link ValidationContext.signal}.
 	 *
@@ -97,7 +100,13 @@ export interface ValidateFormValuesInput {
 	names?: readonly string[];
 	/** Match `names` as whole paths: a field below a named container is not validated. */
 	exactNames?: boolean;
-	/** Keyed async validation state for this caller's form lifetime; see `ValidateFieldValueInput`. */
+	/**
+	 * Keyed async validation state for this caller's form lifetime; see `ValidateFieldValueInput`.
+	 *
+	 * @remarks
+	 * Calls given one scope never share an answer: a call replaces the debounced checks an earlier one still waits for,
+	 * whose fields are then `superseded`. A server makes a scope for each request, so no request replaces another's.
+	 */
 	debounceScope: DebounceScope;
 }
 
@@ -329,7 +338,7 @@ async function checkValueSchema(
 		if (ceiling !== undefined && Array.isArray(value) && value.length > ceiling) {
 			return Object.freeze({ type: VALUE_MISMATCH, severity: 'error' as const });
 		}
-		const result = await schema['~standard'].validate(value);
+		const result = await validateOnce(schema, value);
 		if (result.issues === undefined) return undefined;
 		const [first] = result.issues;
 		const params = (first as { readonly params?: unknown } | undefined)?.params;
@@ -365,6 +374,7 @@ export async function validateFieldValue({
 	fieldPath,
 	registry,
 	debounceScope,
+	answerCache,
 	inheritedRequired,
 	requiredByConstraint,
 	bound,
@@ -383,6 +393,7 @@ export async function validateFieldValue({
 		values,
 		fieldPath,
 		debounceScope,
+		answerCache,
 		falseIsUnanswered: countsFalseAsUnanswered(element),
 		signal: typeof signal === 'function' ? () => (made ??= signal()) : signal,
 	});
@@ -644,10 +655,13 @@ export async function runValidationPlan(
 	{
 		registry,
 		debounceScope,
+		answerCache = new Map(),
 		bound,
 		signalFor,
 		signal,
 	}: Pick<ValidateFormValuesInput, 'registry' | 'debounceScope'> & {
+		/** The answers of the async rules; this run's own, shared by its fields, when omitted. */
+		answerCache?: AsyncAnswerCache;
 		/** Ends the whole run: once it aborts, no further batch of a list's rows is started. */
 		signal?: CheckSignal;
 		/** The derivations the form's elements bind props to, which the fields of an element that binds some are checked against. */
@@ -702,6 +716,7 @@ export async function runValidationPlan(
 					fieldPath,
 					registry,
 					debounceScope,
+					answerCache,
 					inheritedRequired,
 					requiredByConstraint,
 					bound,
@@ -846,5 +861,8 @@ function compareRows(left: readonly ListRow[], right: readonly ListRow[]): numbe
  * are not validated.
  */
 export async function validateFormValues(input: ValidateFormValuesInput): Promise<FormValidationOutcome> {
-	return runValidationPlan(planFormValidation(input), input);
+	return runValidationPlan(planFormValidation(input), {
+		...input,
+		debounceScope: debounceApart(input.debounceScope),
+	});
 }
