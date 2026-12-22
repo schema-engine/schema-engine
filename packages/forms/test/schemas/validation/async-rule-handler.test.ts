@@ -9,7 +9,7 @@ import {
 } from '@/schemas/validation/async/handler';
 import { REPORTED_TEXT, ValidationSuperseded, ValidationUnavailable } from '@/schemas/validation/errors';
 import { createValidationRegistry } from '@/schemas/validation/validation-registry';
-import { validateFieldValue } from '@/engine/value-validation';
+import { validateFieldValue, validateFormValues } from '@/engine/value-validation';
 import { markNormalizedElementConfig } from '@/lib/normalized-form-config';
 import { createValidationContext } from '@/schemas/validation/utils';
 import { createFormEngine } from '@/engine/create-form-engine';
@@ -539,6 +539,94 @@ describe('a value with no exact key', () => {
 			vi.useRealTimers();
 		}
 	});
+});
+
+describe('checks that share a debounce scope', () => {
+	const username = (check: () => Promise<boolean>) => ({
+		$type: 'username',
+		category: 'generic' as const,
+		metadata: { name: 'Username' },
+		schema: z.looseObject({ $type: z.literal('username') }),
+		handler: createAsyncRuleHandler(check, { debounce: 10 }),
+	});
+	const steps = [
+		{
+			id: 's',
+			title: 'S',
+			elements: [
+				markNormalizedElementConfig({ $type: 'input', name: 'username', rules: [{ $type: 'username' }] }),
+			],
+		},
+	];
+
+	test('for two validateFormValues calls never share a verdict: the older one has none', async () => {
+		const check = vi.fn(async () => true);
+		const registry = createValidationRegistry([username(check)]);
+		const debounceScope = createDebounceScope();
+		const validate = () => validateFormValues({ steps, values: { username: 'ada' }, registry, debounceScope });
+
+		const [alice, bob] = await Promise.all([validate(), validate()]);
+
+		expect(alice.superseded).toEqual(['username']);
+		expect(bob).toMatchObject({ superseded: [], issues: {}, failures: {} });
+		expect(check).toHaveBeenCalledOnce();
+	});
+
+	test('of one form share the request for the very same file', async () => {
+		const check = vi.fn(async () => true);
+		const run = parse(check, { debounce: 10 }, { debounceScope: createDebounceScope() });
+		const file = new File(['x'], 'a.pdf');
+
+		const results = await Promise.all([run(file), run(file)]);
+
+		expect(results).toMatchObject([{ success: true }, { success: true }]);
+		expect(check).toHaveBeenCalledOnce();
+	});
+
+	test('in two rows with the same value each ask, though the rule has no exact key', async () => {
+		const check = vi.fn(async () => true);
+		const handler = createAsyncRuleHandler<{ $type: 'username'; allowed: Set<string> }>(check, { debounce: 10 });
+		const rule = { $type: 'username' as const, allowed: new Set(['a']) };
+		const shared = { debounceScope: createDebounceScope(), answerCache: new Map<string, unknown>() };
+		const row = (fieldPath: string) =>
+			handler(rule, {
+				...createValidationContext({ ...shared, fieldPath }),
+				fetch: freshFetch(),
+			}).safeParseAsync('ada');
+
+		await expect(Promise.all([row('rows.0.name'), row('rows.1.name')])).resolves.toHaveLength(2);
+
+		expect(check).toHaveBeenCalledTimes(2);
+	});
+});
+
+test('a rule with an option left undefined is still answered from the cache', async () => {
+	const check = vi.fn(async () => true);
+	const handler = createAsyncRuleHandler<UsernameRule>(check);
+	const context = { ...createValidationContext({ fieldPath: 'username' }), fetch: freshFetch() };
+
+	await handler({ $type: 'username', message: undefined }, context).safeParseAsync('ada');
+	await handler({ $type: 'username' }, context).safeParseAsync('ada');
+
+	expect(check).toHaveBeenCalledOnce();
+});
+
+test('an overtaken check that answers late never replaces the newer answer', async () => {
+	const answers: ((valid: boolean) => void)[] = [];
+	const check = vi.fn(() => new Promise<boolean>((resolve) => answers.push(resolve)));
+	const run = parse(check, {});
+	const overtaken = new AbortController();
+
+	const older = run('ada', { signal: overtaken.signal });
+	overtaken.abort();
+	const newer = run('ada');
+	answers[1](true);
+	await expect(newer).resolves.toMatchObject({ success: true });
+	answers[0](false);
+	await expect(older).rejects.toBeInstanceOf(ValidationSuperseded);
+
+	await expect(run('ada')).resolves.toMatchObject({ success: true });
+	expect(check).toHaveBeenCalledTimes(2);
 });
 
 describe('onUnavailable pass with dependencies', () => {

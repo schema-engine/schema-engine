@@ -201,6 +201,10 @@ describe('the cache of a derivation', () => {
 		['a member that is undefined', { n: undefined }],
 		['a function', { f: () => 1 }],
 		['a symbol', { s: Symbol('s') }],
+		['a symbol key', { [Symbol('approved')]: true }],
+		['a hidden member', Object.defineProperty({}, 'approved', { value: true })],
+		['a list with a hole', { list: Array(1) }],
+		['a list with a named property', { list: Object.assign([1], { approved: true }) }],
 		['one in a list', { list: [1, new Map()] }],
 	])('has no key for %s, which JSON would write as something else, so it is never cached', (_name, inputs) => {
 		expect(inputsKey(inputs)).toBeUndefined();

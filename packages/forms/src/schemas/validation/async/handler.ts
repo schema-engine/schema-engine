@@ -5,7 +5,7 @@ import { fetchUntil, unbound } from '../../../lib/form-fetch.js';
 import { asyncRequestKey, readAnswer, writeAnswer, type AsyncValidationRequest } from './cache.js';
 import { isOwnAsyncPayloadKey, type AsyncRule, type ValidationContext } from '../types.js';
 import { isEmpty } from '../empty.js';
-import { exactKey } from '../../../lib/exact-key.js';
+import { exactKey, identityText } from '../../../lib/exact-key.js';
 import { REPORTED_PARAMS, REPORTED_TEXT, ValidationSuperseded, ValidationUnavailable } from '../errors.js';
 
 /**
@@ -201,7 +201,7 @@ interface AnswerRequest<TAnswer, TRead> {
  * `fetch` and `signal` go to `ask` for the check that makes the request. A debounced request is not ended by the
  * check that started it alone: it is ended when every check waiting for it has been overtaken, so a replaced check
  * of the same value never cancels the request a later one still waits for. A request ended that way throws
- * `ValidationSuperseded`, whatever `ask` threw.
+ * `ValidationSuperseded`, whatever `ask` threw or answered, so a late answer never replaces a newer cached one.
  */
 async function answered<TAnswer, TRead>(
 	context: ValidationContext,
@@ -218,12 +218,15 @@ async function answered<TAnswer, TRead>(
 
 	const ask = async (fetch: FormFetch, signal: AbortSignal | undefined): Promise<TAnswer> => {
 		if (signal?.aborted) throw new ValidationSuperseded();
+		let answer: TAnswer;
 		try {
-			return await request.ask(fetch, signal);
+			answer = await request.ask(fetch, signal);
 		} catch (error) {
 			if (signal?.aborted) throw new ValidationSuperseded();
 			throw error;
 		}
+		if (signal?.aborted) throw new ValidationSuperseded();
+		return answer;
 	};
 	let answer: TAnswer;
 	if (!request.debounce || request.debounce <= 0) {
@@ -345,19 +348,10 @@ export interface AsyncRuleOptions {
 }
 
 let handlerCount = 0;
-let unkeyedCount = 0;
-const unkeyedRules = new WeakMap<object, string>();
 
-/** The name of a rule in a debounce key: its exact key, else one of its own, so two such rules never replace each other. */
-function ruleName(rule: object, key: string | undefined): string {
-	if (key !== undefined) return key;
-	let name = unkeyedRules.get(rule);
-	if (name === undefined) {
-		name = `unkeyed:${++unkeyedCount}`;
-		unkeyedRules.set(rule, name);
-	}
-	return name;
-}
+/** `record` without the members that are `undefined`: an option or a dependency that is not given. */
+const withoutAbsent = (record: object): Record<string, unknown> =>
+	Object.fromEntries(Object.entries(record).filter(([, member]) => member !== undefined));
 
 /**
  * Builds the `handler` of a custom async rule from a function that checks one value.
@@ -373,8 +367,8 @@ function ruleName(rule: object, key: string | undefined): string {
  * Each handler has its own entries, and a check that answers with `params` reports them on the issue.
  *
  * When the rule, the value or a dependency is not plain JSON data (a `File`, a `Set`, a `Map`, a `Date`, a `BigInt`,
- * `NaN`), it has no exact key: no cached answer is read or written and no debounced request is shared, though the
- * debounce still waits and a newer check still replaces the older one.
+ * `NaN`), it has no exact key: no cached answer is read or written. The debounce still waits and a newer check still
+ * replaces the older one, whose request it shares only for the very same object.
  */
 export function createAsyncRuleHandler<TRule extends { $type: string }>(
 	check: (value: unknown, context: AsyncCheckContext<TRule>) => Promise<AsyncCheckAnswer> | AsyncCheckAnswer,
@@ -388,24 +382,17 @@ export function createAsyncRuleHandler<TRule extends { $type: string }>(
 				const dependsOn = Object.fromEntries(
 					(context.dependsOn ?? []).map((reference) => [reference, context.resolve(reference)] as const),
 				);
-				const ruleKey = exactKey(rule);
-				const dependencyKey = exactKey(
-					Object.fromEntries(Object.entries(dependsOn).filter(([, dependency]) => dependency !== undefined)),
-				);
-				const valueKey = exactKey(value);
-				const answerKey =
-					ruleKey === undefined || dependencyKey === undefined || valueKey === undefined
-						? undefined
-						: `${dependencyKey}:${valueKey}`;
+				const ruleKey = exactKey(withoutAbsent(rule));
+				const answerKey = [ruleKey, exactKey(withoutAbsent(dependsOn)), exactKey(value)];
 				let verdict: Exclude<AsyncCheckAnswer, boolean>;
 				try {
 					verdict = await answered(context, {
-						cacheKey: answerKey === undefined ? undefined : `async-rule:${id}:${ruleKey}:${answerKey}`,
+						cacheKey: answerKey.includes(undefined) ? undefined : `async-rule:${id}:${answerKey.join(':')}`,
 						cacheTTL,
 						disableCache,
 						debounce,
-						debounceKey: `async-rule:${id}:${ruleName(rule, ruleKey)}:${context.fieldPath}`,
-						debounceInput: answerKey ?? `unshared:${++unkeyedCount}`,
+						debounceKey: `async-rule:${id}:${ruleKey ?? identityText(rule)}:${context.fieldPath}`,
+						debounceInput: JSON.stringify([value, ...Object.values(dependsOn)].map(identityText)),
 						ask: async (fetch, signal) =>
 							check(value, {
 								rule,

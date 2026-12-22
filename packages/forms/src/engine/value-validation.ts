@@ -21,7 +21,7 @@ import {
 } from '../schemas/validation/utils.js';
 import type { AsyncAnswerCache, BaseValidationRule, CheckSignal, RequiredRule } from '../schemas/validation/types.js';
 import type { ValidationRegistry } from '../schemas/validation/validation-registry.js';
-import type { DebounceScope } from '../lib/debounce.js';
+import { debounceApart, type DebounceScope } from '../lib/debounce.js';
 import {
 	REPORTED_PARAMS,
 	REPORTED_TEXT,
@@ -100,7 +100,13 @@ export interface ValidateFormValuesInput {
 	names?: readonly string[];
 	/** Match `names` as whole paths: a field below a named container is not validated. */
 	exactNames?: boolean;
-	/** Keyed async validation state for this caller's form lifetime; see `ValidateFieldValueInput`. */
+	/**
+	 * Keyed async validation state for this caller's form lifetime; see `ValidateFieldValueInput`.
+	 *
+	 * @remarks
+	 * Calls given one scope never share an answer: a call replaces the debounced checks an earlier one still waits for,
+	 * whose fields are then `superseded`. A server makes a scope for each request, so no request replaces another's.
+	 */
 	debounceScope: DebounceScope;
 }
 
@@ -855,5 +861,8 @@ function compareRows(left: readonly ListRow[], right: readonly ListRow[]): numbe
  * are not validated.
  */
 export async function validateFormValues(input: ValidateFormValuesInput): Promise<FormValidationOutcome> {
-	return runValidationPlan(planFormValidation(input), input);
+	return runValidationPlan(planFormValidation(input), {
+		...input,
+		debounceScope: debounceApart(input.debounceScope),
+	});
 }
