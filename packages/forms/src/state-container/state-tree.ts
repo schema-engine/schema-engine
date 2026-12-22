@@ -244,3 +244,7 @@ export function stable<T>(previous: Tree<T>, next: Tree<T>): Tree<T> {
 	}
 	return Object.is(previous.self, next.self) && children === before ? previous : node(next.self, children);
 }
+
+/** Whether `path`, something above it or something below it is marked. */
+export const hasMarkAround = (tree: Tree<true>, path: string): boolean =>
+	coveredAt(tree, path) || nodeAt(tree, path) !== undefined;

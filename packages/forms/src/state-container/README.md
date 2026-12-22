@@ -391,3 +391,21 @@ authored, and a late result resolves them against the dependent's path as it was
 reference follows its row and an absolute one stays where it is. The dependency index is cached per container
 and rebuilt only when the row count of any array, nested ones included, changes. Values are null-prototype
 maps inside and frozen plain records in the snapshot.
+
+### Modules
+
+`create-form-state-container.ts` holds the one state and the commands that replace it. Each part around it is given
+only what it reads and writes.
+
+| Module                    | What it does, and what it gets of the container                                                                                                                                                                                      |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `validation-run.ts`       | One check from start to outcome. Reads the state (`ValidatedForm`), commits only the pending marks, the findings and the failed and validated marks, and owns the abort signals, the run tracker and the debounce and answer caches. |
+| `run-freshness.ts`        | Which results of a finished check still hold, from the state it started with and the state now.                                                                                                                                      |
+| `validation-findings.ts`  | What the rules and native facts of a check report for each path.                                                                                                                                                                     |
+| `validation-triggers.ts`  | Which paths a change checks, by the validation modes and dependencies.                                                                                                                                                               |
+| `state-changes.ts`        | What a write, a row operation or a native fact changes in a state. Pure.                                                                                                                                                             |
+| `snapshot-view.ts`        | The snapshot a state reads as, keeping unchanged parts the same objects.                                                                                                                                                             |
+| `field-visits.ts`         | `focus`, `blur`, field events and the commands that wait for a delivery to end. Reads the values, touches a path.                                                                                                                    |
+| `field-array-commands.ts` | The `fieldArray` commands over the rows of a path.                                                                                                                                                                                   |
+| `server-answers.ts`       | A server's errors, placed where their fields are now.                                                                                                                                                                                |
+| `field-index.ts`          | The paths the fields declare and the cached dependency index.                                                                                                                                                                        |
