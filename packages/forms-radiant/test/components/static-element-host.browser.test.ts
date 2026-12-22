@@ -2,13 +2,44 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { createRoot } from '@ecopages/jsx/client';
 import { page } from 'vitest/browser';
 import { FormRenderer } from '@/components/internals/form-renderer';
-import { createFormEngine } from '@schema-engine/forms';
+import { jsx } from '@ecopages/jsx/jsx-runtime';
+import * as z from 'zod/mini';
+import { BaseStaticSchema, createFormEngine, defineDerivation, defineStatic } from '@schema-engine/forms';
 import { schemaFormRegistrations } from '@/registrations';
 import '@/styles/hosts.css';
 
 afterEach(() => document.body.replaceChildren());
 
-const engine = createFormEngine({ elements: schemaFormRegistrations });
+const shout = defineDerivation({
+	$type: 'shout',
+	metadata: { name: 'Shout' },
+	schema: z.strictObject({}),
+	input: z.strictObject({ word: z.string() }),
+	output: z.string(),
+	derive: ({ inputs }) => inputs.word.toUpperCase(),
+});
+
+const readout = defineStatic({
+	$type: 'readout',
+	metadata: { name: 'Readout', category: 'content' },
+	schema: z.extend(BaseStaticSchema, { $type: z.literal('readout'), text: z.optional(z.string()) }),
+	bindable: ['text'],
+	render: ({ text }) => jsx('output', { children: text ?? '' }),
+});
+
+/** A static that renders no box of its own: text, or several roots. */
+const bare = defineStatic({
+	$type: 'bare',
+	metadata: { name: 'Bare', category: 'content' },
+	schema: z.extend(BaseStaticSchema, { $type: z.literal('bare'), roots: z.number() }),
+	render: ({ roots }) =>
+		roots === 0 ? 'only text' : Array.from({ length: roots }, (_, root) => jsx('p', { children: `root ${root}` })),
+});
+
+const engine = createFormEngine({
+	elements: [...schemaFormRegistrations, readout, bare],
+	derivations: [shout],
+});
 
 async function mount(elements: unknown[], form: Record<string, unknown> = {}) {
 	const host = document.createElement('div');
@@ -97,47 +128,117 @@ describe('the submit button takes its place on the form grid', () => {
 	});
 });
 
-/** The block margins of an element and of every box around it, up to the form grid it is placed on. */
-function marginsOnGrid(element: Element) {
-	let start = 0;
-	let end = 0;
+/** The grid items from `element` up to the form grid it is placed on, itself included. */
+function itemsOnGrid(element: Element) {
+	const items: Element[] = [];
 	for (let node: Element | null = element; node && !node.matches('.se-form-grid'); node = node.parentElement) {
-		const computed = getComputedStyle(node);
-		start += Number.parseFloat(computed.marginTop);
-		end += Number.parseFloat(computed.marginBottom);
+		if (node.matches('.se-grid-item')) items.push(node);
 	}
-	return { start, end };
+	return items;
 }
 
-describe('a constrained element takes the block margins of its grid config once', () => {
-	const constraints = [{ $type: 'hide', field: 'city', operator: 'equals', value: 'never' }];
-	const grid = {
-		marginBlockStart: '32px',
-		marginBlockEnd: '16px',
-		responsive: { md: { marginBlockStart: '48px' } },
-	};
+const never = [{ $type: 'hide', field: 'city', operator: 'equals', value: 'never' }];
+const grid = {
+	marginBlockStart: '32px',
+	marginBlockEnd: '16px',
+	responsive: { md: { marginBlockStart: '48px' } },
+};
 
-	test.each([
-		['the submit button', submit({ constraints, grid }), 'button[type="submit"]'],
-		['a field', { $type: 'input', name: 'street', label: 'Street', constraints, grid }, 'input[name="street"]'],
+describe('an element is one grid box, constrained or not', () => {
+	const elements = [
+		['the submit button', submit({ grid }), 'button[type="submit"]'],
+		['a field', { $type: 'input', name: 'street', label: 'Street', grid }, 'input[name="street"]'],
 		[
-			'a container',
+			'a fieldset',
 			{
 				$type: 'fieldSet',
 				name: 'address',
-				constraints,
 				grid,
 				elements: [{ $type: 'input', name: 'street', label: 'Street' }],
 			},
 			'.se-fieldset',
 		],
-	])('%s', async (_case, element, selector) => {
+		[
+			'an array',
+			{ $type: 'arrayElements', name: 'rows', grid, elements: [{ $type: 'input', name: 'item' }] },
+			'se-form-array',
+		],
+	] as const;
+
+	test.each(
+		elements.flatMap(([name, element, selector]) => [
+			[name, element, selector],
+			[`a constrained ${name.replace(/^(an?|the) /, '')}`, { ...element, constraints: never }, selector],
+		]),
+	)('%s', async (_case, element, selector) => {
 		await page.viewport(1280, 720);
 		const host = await mount([element]);
 		await expect.poll(() => host.querySelector(selector)).toBeTruthy();
-		const target = host.querySelector(selector)!;
-		const item = selector.startsWith('input') ? target.closest('.se-form-field')! : target;
+		const items = itemsOnGrid(host.querySelector(selector)!);
 
-		expect(marginsOnGrid(item)).toEqual({ start: 48, end: 16 });
+		expect(items).toHaveLength(1);
+		const computed = getComputedStyle(items[0]!);
+		expect([computed.marginTop, computed.marginBottom]).toEqual(['48px', '16px']);
+	});
+});
+
+describe('an element inside a host', () => {
+	test.each([
+		['a bound element', { $type: 'readout', id: 'out', text: { $from: 'loud' } }],
+		['a constrained element', { $type: 'readout', id: 'out', text: 'as written', constraints: never }],
+	])('%s with no grid config keeps a full row of a subgrid', async (_case, element) => {
+		const host = await mount(
+			[
+				{
+					$type: 'fieldSet',
+					name: 'address',
+					grid: { subgrid: true },
+					elements: [{ $type: 'input', id: 'street', name: 'street', label: 'Street' }, element],
+				},
+			],
+			{ grid: { columns: 2 }, derivations: [{ $type: 'shout', id: 'loud', inputs: { word: 'city' } }] },
+		);
+		await expect.poll(() => host.querySelector('output')).toBeTruthy();
+		const output = host.querySelector('output')!;
+		const fields = output.closest('.se-fieldset__fields')!;
+
+		expect(output.getBoundingClientRect().width).toBe(fields.getBoundingClientRect().width);
+	});
+
+	test.each([
+		['text', 0],
+		['several roots', 2],
+	])('a constrained element that renders %s hides whole and shows again', async (_case, roots) => {
+		const host = await mount([
+			{
+				$type: 'bare',
+				id: 'bare',
+				roots,
+				constraints: [{ $type: 'hide', field: 'city', operator: 'equals', value: 'x' }],
+			},
+		]);
+		const city = host.querySelector<HTMLInputElement>('input[name="city"]')!;
+		const type = (value: string) => {
+			city.value = value;
+			city.dispatchEvent(new Event('input', { bubbles: true }));
+		};
+		const step = host.querySelector<HTMLElement>('.se-form-grid')!;
+		const shown = () => /only text|root 0/.test(step.innerText);
+		await expect.poll(shown).toBe(true);
+		type('x');
+		await expect.poll(shown).toBe(false);
+		type('');
+		await expect.poll(shown).toBe(true);
+	});
+
+	test('a host that reads no path leaves the hidden the server printed', async () => {
+		const host = await mount([submit({ constraints: never })]);
+		const orphan = document.createElement('se-element');
+		orphan.hidden = true;
+		host.querySelector('.se-form-grid')!.append(orphan);
+		await customElements.whenDefined('se-element');
+		await new Promise((resolve) => setTimeout(resolve, 100));
+
+		expect(orphan.hidden).toBe(true);
 	});
 });

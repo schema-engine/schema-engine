@@ -5,7 +5,7 @@ import { userEvent } from 'vitest/browser';
 import { FormController } from '@/adapters/radiant/controller';
 import { FormInstanceElement } from '@/components/form-instance.script';
 import { FormStepElement } from '@/components/form-step';
-import { ConstraintElement } from '@/components/internals/constraint-element';
+import { ElementHost } from '@/components/internals/element-host';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { FormRendererElement } from '@/components/internals/form-renderer.script';
 import { FormFieldElement } from '@/elements/form-field';
@@ -27,7 +27,7 @@ vi.mock('@/elements/inputs/form-number', async (importOriginal) => {
 	return importOriginal();
 });
 
-const hosts = [FormRendererElement, FormInstanceElement, FormStepElement, ConstraintElement, FormFieldElement];
+const hosts = [FormRendererElement, FormInstanceElement, FormStepElement, ElementHost, FormFieldElement];
 
 test('a number takes what the form holds when its chunk arrives, rendered by the server or in the browser', async () => {
 	expect(hosts.every((host) => customElements.getName(host) !== null)).toBe(true);

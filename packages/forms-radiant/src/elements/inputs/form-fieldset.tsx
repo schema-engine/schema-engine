@@ -27,11 +27,9 @@ function idToken(identity: string): string {
  * @remarks
  * A disabled fieldset, authored or by a constraint, renders its children
  * disabled. A fieldset with a matching `require` constraint, or inside one,
- * renders them with their required marker. Both are what the constraint hosts
- * compose for the children afterwards, and each `se-field` then applies the live rule. A
- * fieldset whose only required source is its own required rule passes nothing
- * down, because no constraint host governs a field without a constraint wrapper
- * around it. Arrays pass both to their rows the same way.
+ * renders them with their required marker. Each `se-field` then applies the live
+ * rule from the same state. A fieldset whose only required source is its own
+ * required rule passes nothing down. Arrays pass both to their rows the same way.
  *
  * With `grid.subgrid` it renders a `div` with `role="group"` and `aria-labelledby` its legend instead of a
  * `<fieldset>`: Chromium lays a fieldset's content out in an anonymous box that is not a grid item, so it cannot

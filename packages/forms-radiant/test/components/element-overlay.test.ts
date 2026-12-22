@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { applyBoundOverlay, overlayOf } from '@/components/internals/bound-props';
+import { applyBoundOverlay, overlayOf } from '@/components/internals/element-overlay';
 
 const authored = { $type: 'hinted', id: 'own', name: 'own', hint: { $from: 'loud' } };
 

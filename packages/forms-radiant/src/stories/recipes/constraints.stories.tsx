@@ -46,8 +46,8 @@ export const ShowsDependentField: Story = {
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		const ticket = canvas.getByLabelText(/support ticket number/i);
-		await expect(ticket.closest('.se-form-constraint')).toHaveAttribute('hidden');
+		await expect(ticket.closest('se-element')).toHaveAttribute('hidden');
 		await playSelectOption(canvasElement, /subject/i, /technical support/i);
-		await expect(ticket.closest('.se-form-constraint')).not.toHaveAttribute('hidden');
+		await expect(ticket.closest('se-element')).not.toHaveAttribute('hidden');
 	},
 };

@@ -31,14 +31,14 @@
 	:where([data-rui-control]:has(> [data-se-control-root])),
 	se-input-otp,
 	se-masked-input,
-	se-submission-alert,
-	.se-form-constraint,
-	se-constraint {
+	se-submission-alert {
 		display: block;
 	}
 
+	/* The element hosts have no box, so what a registration renders is the only box of an element on its grid. */
 	[data-se-control-root],
-	se-bound {
+	se-element,
+	se-live-element {
 		display: contents;
 	}
 
@@ -70,9 +70,9 @@
 		outline-offset: 2px;
 	}
 
-	.se-form-constraint[hidden],
 	se-form-step[hidden],
-	se-constraint[hidden] {
+	se-element[hidden],
+	se-live-element[hidden] {
 		display: none !important;
 	}
 
@@ -105,7 +105,8 @@
 		box-sizing: border-box;
 	}
 
-	.se-form-elements > * {
+	.se-form-elements > *,
+	.se-form-elements > .se-grid-contents > * {
 		min-width: 0;
 	}
 

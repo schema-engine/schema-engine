@@ -12,7 +12,7 @@ export const RENDERER_DATA_ATTRIBUTES = [
 	'step-title',
 	'theme',
 	'theme-css',
-	'constraint-field',
+	'element-path',
 	'constraints',
 	'base-required',
 	'required',
@@ -22,6 +22,6 @@ export const RENDERER_DATA_ATTRIBUTES = [
 	'control-root',
 	'control',
 	'server-error',
-	'bound-id',
-	'bound-overlay',
+	'element-id',
+	'element-overlay',
 ] as const;

@@ -135,8 +135,7 @@ export function constraintHolds(
  *
  * @remarks
  * Renderers need the list separately from evaluation so they can react to exactly
- * those paths: React subscribes to them, and Radiant's `se-constraint` compares only
- * their values to skip evaluation when an unrelated field changes.
+ * those paths, as React does by subscribing to them.
  */
 export function resolveConstraintPaths(constraints: readonly ReadonlyConstraint[] = [], fieldPath?: string): string[] {
 	return constraints.map((constraint) => resolveConstraintPath(constraint.field, fieldPath));

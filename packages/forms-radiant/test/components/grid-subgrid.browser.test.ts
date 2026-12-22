@@ -81,7 +81,7 @@ describe('a subgrid fieldset in a client-rendered Radiant form', () => {
 		const host = await mount(
 			form({ constraints: [{ field: 'first', operator: 'equals', value: 'never', $type: 'hide' }] }),
 		);
-		await expect.poll(() => document.querySelector('se-constraint')).toBeTruthy();
+		await expect.poll(() => document.querySelector('se-element')).toBeTruthy();
 		expect(findSubgridChainBreaks(host)).toEqual([]);
 		expectSubgridOf(document, /Street/, 12);
 		const first = boxOf(document, /First/);

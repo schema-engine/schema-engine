@@ -15,8 +15,8 @@ import { FieldSetConfigSchema } from '@schema-engine/forms/default-elements';
 import { FieldGroup } from '@/elements/field-group';
 import { FieldSetRegistration } from '@/elements/inputs/form-fieldset.registration';
 import { resolveFormEngine } from '@/contexts/resolve-form-engine';
-import { SeBoundElement } from '@/components/internals/bound-element';
-import { BOUND_ELEMENT_TAG } from '@/components/internals/bound-props';
+import { LiveElementHost } from '@/components/internals/element-host';
+import { LIVE_ELEMENT_HOST_TAG } from '@/components/internals/element-overlay';
 import type { FormInstanceElement } from '@/components/form-instance.script';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { schemaFormRegistrations } from '@/registrations';
@@ -200,7 +200,7 @@ function renderForm(elements: unknown[], start: { word?: string; toggle?: string
 	asked.length = 0;
 	releases.length = 0;
 	const type = async (text: string, name = 'word') => {
-		await customElements.whenDefined(BOUND_ELEMENT_TAG);
+		await customElements.whenDefined(LIVE_ELEMENT_HOST_TAG);
 		await expect.poll(() => host.querySelector(`input[name="${name}"]`)).not.toBeNull();
 		const input = host.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
 		input.value = text;
@@ -210,7 +210,7 @@ function renderForm(elements: unknown[], start: { word?: string; toggle?: string
 }
 
 test('the host of a bound element is defined where the form is', () => {
-	expect(customElements.getName(SeBoundElement)).toBe(BOUND_ELEMENT_TAG);
+	expect(customElements.getName(LiveElementHost)).toBe(LIVE_ELEMENT_HOST_TAG);
 });
 
 test('an element bound to a derivation is idle, then ready, and follows the field', async () => {
@@ -333,7 +333,7 @@ test('a host that is new while its element is hidden asks for nothing, as one th
 	await type('a');
 	await new Promise((resolve) => setTimeout(resolve, 50));
 	expect(asked).toHaveLength(0);
-	const stale = host.querySelector(BOUND_ELEMENT_TAG)!;
+	const stale = host.querySelector(LIVE_ELEMENT_HOST_TAG)!;
 	stale.after(stale.cloneNode(true));
 	await new Promise((resolve) => setTimeout(resolve, 100));
 	expect(asked).toHaveLength(0);
@@ -343,7 +343,7 @@ test('a host that is new after the visitor typed renders the answer of what they
 	const { host, out, type } = renderForm([{ $type: 'readout', id: 'out', text: { $from: 'loud', path: 'loud' } }]);
 	await type('first');
 	await expect.poll(() => out('out')?.textContent).toBe('FIRST');
-	const stale = host.querySelector(BOUND_ELEMENT_TAG)!;
+	const stale = host.querySelector(LIVE_ELEMENT_HOST_TAG)!;
 	await type('second');
 	const copy = stale.cloneNode(true) as HTMLElement;
 	copy.querySelector('output')!.textContent = 'STALE';
@@ -416,7 +416,7 @@ test('the overlay of a bound host is read once while it does not change', async 
 	const { out, type, host } = renderForm([{ $type: 'readout', id: 'parsed', text: { $from: 'loud', path: 'loud' } }]);
 	await type('abc');
 	await expect.poll(() => out('parsed')?.textContent).toBe('ABC');
-	const overlay = host.querySelector(BOUND_ELEMENT_TAG)!.getAttribute('data-se-bound-overlay')!;
+	const overlay = host.querySelector(LIVE_ELEMENT_HOST_TAG)!.getAttribute('data-se-element-overlay')!;
 	for (let edit = 0; edit < 5; edit++) await type(`edit ${edit}`, 'toggle');
 	await settle();
 	expect(parse.mock.calls.filter(([text]) => text === overlay)).toHaveLength(1);

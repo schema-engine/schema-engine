@@ -104,7 +104,7 @@ describe('what a Radiant app bundles from dist', () => {
 			'form-renderer.script',
 			'form-instance.script',
 			'form-step',
-			'constraint-element',
+			'element-host',
 			'form-field',
 		]) {
 			expect(bundled(report.modules, host), host).toBe(true);

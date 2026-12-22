@@ -10,6 +10,7 @@ import {
 	getValueAtPath,
 	resolveBoundProps,
 } from '@schema-engine/forms';
+import { GRID_CONTENTS_CLASS } from '@schema-engine/layout';
 import {
 	renderWithOwningFormEngine,
 	renderWithConstraintValues,
@@ -29,8 +30,8 @@ import {
 	standaloneConstraints,
 	type RenderedConstraints,
 } from '../../lib/participation-snapshot.js';
-import { SeBoundElement } from './bound-element.js';
-import { applyBoundOverlay, noDerived, overlayOf, withoutFormState } from './bound-props.js';
+import { ElementHost, LiveElementHost } from './element-host.js';
+import { applyBoundOverlay, noDerived, overlayOf, withoutFormState } from './element-overlay.js';
 import { ElementError } from './element-error.js';
 import { isRenderedRequired } from '../../lib/field-rules.js';
 
@@ -63,6 +64,25 @@ function addArrayInitialValues(
 	};
 }
 
+/** The class and style a renderer of the element adds to what its config says. */
+export interface ElementPresentation {
+	readonly className?: string;
+	readonly style?: Record<string, string | number | undefined>;
+}
+
+function addPresentation(
+	config: NormalizedElementConfig,
+	{ className, style }: ElementPresentation,
+): NormalizedElementConfig {
+	if (!className && !style) return config;
+	const authored = config as { readonly className?: string; readonly style?: ElementPresentation['style'] };
+	return {
+		...config,
+		...(className ? { className: [authored.className, className].filter(Boolean).join(' ') } : {}),
+		...(style ? { style: { ...authored.style, ...style } } : {}),
+	} as NormalizedElementConfig;
+}
+
 /**
  * @remarks
  * The form's start values replace the field's own `defaultValue`, an absent one included: a field the start values
@@ -80,14 +100,21 @@ function addFieldInitialValue(
 	return { ...config, defaultValue: value } as NormalizedElementConfig;
 }
 
+/** An element with a prop or default bound to a derivation, as a render prints it. */
+interface BoundRendering {
+	readonly rendered: JsxRenderable;
+	/** What the host that renders it again is told, for an element one can find again. */
+	readonly live?: { readonly 'data-se-element-id': string; readonly 'data-se-element-overlay': string };
+}
+
 /**
  * An element that binds a prop to a derivation, for a renderer to print.
  *
  * @remarks
- * An element none of whose bound keys holds a reference renders as it is, with no results (`derived` is empty), and has
- * no host. One that holds a reference is the element as the results the render has give it, inside the host that
- * renders it again with each result: the server's results are those of {@link peekOwningDerivedReader}, and a render
- * without them prints the element before any result is there. The host is told only what it cannot read from the
+ * An element none of whose bound keys holds a reference renders as it is, with no results (`derived` is empty), and needs
+ * no host to render it again. One that holds a reference is the element as the results the render has give it, inside the
+ * host that renders it again with each result: the server's results are those of {@link peekOwningDerivedReader}, and a
+ * render without them prints the element before any result is there. The host is told only what it cannot read from the
  * runtime: which element it is, where it is, and what this render added to its props. A host finds its element again by
  * `id`, or a field with a bound default, which needs none, by its path in its step; a validated form has no other element
  * without one.
@@ -100,25 +127,42 @@ function renderBound(
 	registration: { readonly bindable?: readonly string[]; readonly render: (config: never) => unknown },
 	config: NormalizedElementConfig,
 	renderConfig: NormalizedElementConfig,
-	fieldPath: string,
 	state: Pick<RenderedConstraints, 'shouldDisable' | 'isRequired'>,
-): JsxRenderable {
+): BoundRendering {
 	const resolved = resolveBoundProps(engine, config, peekOwningDerivedReader() ?? noDerived);
 	const read = Object.keys((resolved as { derived?: object }).derived ?? {});
-	if (read.length === 0) return registration.render({ ...renderConfig, derived: {} } as never) as JsxRenderable;
+	if (read.length === 0) {
+		return { rendered: registration.render({ ...renderConfig, derived: {} } as never) as JsxRenderable };
+	}
 	const overlay = overlayOf(
 		config as Readonly<Record<string, unknown>>,
 		renderConfig as Readonly<Record<string, unknown>>,
 		read.filter((key) => key !== 'defaultValue'),
 	);
 	const rendered = registration.render(applyBoundOverlay(resolved, overlay) as never) as JsxRenderable;
-	if (!config.id && !read.includes('defaultValue')) return rendered;
-	return jsx(SeBoundElement, {
-		'data-se-bound-id': config.id ?? '',
-		'data-se-constraint-field': fieldPath,
-		'data-se-bound-overlay': JSON.stringify(withoutFormState(overlay, state)),
-		children: rendered,
-	});
+	if (!config.id && !read.includes('defaultValue')) return { rendered };
+	return {
+		rendered,
+		live: {
+			'data-se-element-id': config.id ?? '',
+			'data-se-element-overlay': JSON.stringify(withoutFormState(overlay, state)),
+		},
+	};
+}
+
+/**
+ * The host around a rendered element, when it needs one: a live one to render it again, else one to hide it when it is
+ * constrained.
+ */
+function printHost(
+	{ rendered, live }: BoundRendering,
+	constrained: boolean,
+	fieldPath: string,
+	hidden: boolean,
+): JsxRenderable {
+	if (!live && !constrained) return rendered;
+	const host = { class: GRID_CONTENTS_CLASS, 'data-se-element-path': fieldPath, hidden, children: rendered };
+	return live ? jsx(LiveElementHost, { ...host, ...live }) : jsx(ElementHost, host);
 }
 
 /**
@@ -133,36 +177,43 @@ function renderBound(
  * registration renders, not into `config`, which a bound default is read from. A copy a custom render made carries
  * none of what the engine marked, so whether an element is an array is asked of its registration.
  *
- * A hidden element renders like any other. Visibility belongs to the `se-constraint` host `FormElement` puts around
- * a constrained element, which hides the element and everything inside it. Nothing renders an element again once it
- * shows, so one left out here would never appear.
+ * A hidden element renders like any other. Visibility belongs to the host printed here around a constrained element,
+ * which hides the element and everything inside it. Nothing renders an element again once it shows, so one left out here
+ * would never appear.
  */
 export function renderRegisteredElement(
 	config: NormalizedElementConfig,
 	engine: CoreFormEngine,
 	overlays?: FieldOverlay,
 	constraintContext?: ConstraintEvaluationContext,
-	snapshot?: RenderedConstraints,
+	presentation: ElementPresentation = {},
 ): JsxRenderable {
 	const participation = constraintContext?.participation ?? peekOwningParticipation();
 	const fieldErrors = peekOwningFieldErrors();
 	const fieldPath = constraintContext?.fieldPath ?? ('name' in config ? config.name : undefined);
 	const baseRequired = isFieldRequired('rules' in config ? config.rules : undefined);
-	const { shouldDisable, isRequired } =
-		snapshot ??
-		(participation && fieldPath !== undefined
-			? constraintsFromParticipation(participation, fieldPath, baseRequired)
-			: standaloneConstraints(config, fieldPath ?? '', constraintContext?.values ?? {}, baseRequired));
+	const constrained = Boolean('constraints' in config && config.constraints?.length);
+	const hostPath = composeParticipationPath(
+		config,
+		overlays?.name,
+		constraintContext?.fieldPath ?? constraintContext?.scopePath,
+	);
+	const statePath = constrained ? hostPath : fieldPath;
+	const { shouldShow, shouldDisable, isRequired } =
+		participation && statePath !== undefined
+			? constraintsFromParticipation(participation, statePath, baseRequired)
+			: standaloneConstraints(config, statePath ?? '', constraintContext?.values ?? {}, baseRequired);
 
 	const { $type } = config;
 	const elementRegistration = engine.elements.get($type);
 
 	if (!elementRegistration) {
-		return jsx(ElementError, {
+		const error = jsx(ElementError, {
 			title: 'Component not found',
 			message: `The component type "${$type}" is not registered in the form engine.`,
 			componentType: $type,
 		});
+		return printHost({ rendered: error }, constrained, hostPath, !shouldShow);
 	}
 
 	const container = peekOwningContainerState();
@@ -174,7 +225,7 @@ export function renderRegisteredElement(
 		},
 		overlays,
 	);
-	const renderConfig =
+	const fieldConfig =
 		elementRegistration.kind === 'input' && elementRegistration.containerKind === 'array'
 			? addArrayInitialValues(
 					enhancedConfig,
@@ -186,6 +237,7 @@ export function renderRegisteredElement(
 					constraintContext?.initialValues,
 					constraintContext?.fieldPath ?? ('name' in config ? config.name : undefined),
 				);
+	const renderConfig = addPresentation(fieldConfig, presentation);
 
 	const render = () =>
 		renderWithConstraintValues(constraintContext?.values, () =>
@@ -198,20 +250,17 @@ export function renderRegisteredElement(
 									? fieldErrors[fieldPath]
 									: undefined,
 								() =>
-									resolveBoundProps(engine, config, noDerived) !== config
-										? renderBound(
-												engine,
-												elementRegistration,
-												config,
-												renderConfig,
-												composeParticipationPath(
-													config,
-													overlays?.name,
-													constraintContext?.scopePath,
-												),
-												{ shouldDisable, isRequired },
-											)
-										: (elementRegistration.render(renderConfig) as JsxRenderable),
+									printHost(
+										resolveBoundProps(engine, config, noDerived) !== config
+											? renderBound(engine, elementRegistration, config, renderConfig, {
+													shouldDisable,
+													isRequired,
+												})
+											: { rendered: elementRegistration.render(renderConfig) as JsxRenderable },
+										constrained,
+										hostPath,
+										!shouldShow,
+									),
 							),
 						),
 					),

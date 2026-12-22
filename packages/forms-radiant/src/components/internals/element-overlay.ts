@@ -4,8 +4,11 @@ import type { RenderedConstraints } from '../../lib/participation-snapshot.js';
 /** What the form's state says of a field, as a render composes it. */
 type FormState = Pick<RenderedConstraints, 'shouldDisable' | 'isRequired'>;
 
-/** The tag of the host that renders an element with a prop bound to a derivation. */
-export const BOUND_ELEMENT_TAG = 'se-bound';
+/** The tag of the host that shows or hides an element. */
+export const ELEMENT_HOST_TAG = 'se-element';
+
+/** The tag of the host that also renders its element again when what it was given changes. */
+export const LIVE_ELEMENT_HOST_TAG = 'se-live-element';
 
 /**
  * What a renderer adds to an element's authored props when it renders it: a rendered name, id and row identity, the
