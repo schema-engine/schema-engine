@@ -65,10 +65,10 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 		'radiant app: input, select, submit',
 		{
 			minified: 544_200,
-			gzip: 177_200,
+			gzip: 175_200,
 			brotli: 149_000,
 			totalMinified: 548_500,
-			totalGzip: 178_800,
+			totalGzip: 176_700,
 			totalBrotli: 150_300,
 		},
 	],
