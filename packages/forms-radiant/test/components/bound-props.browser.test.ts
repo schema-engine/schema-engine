@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { createRoot } from '@ecopages/jsx/client';
 import { jsx } from '@ecopages/jsx/jsx-runtime';
@@ -19,6 +19,7 @@ import { LiveElementHost } from '@/components/internals/element-host';
 import { LIVE_ELEMENT_HOST_TAG } from '@/components/internals/element-overlay';
 import type { FormInstanceElement } from '@/components/form-instance.script';
 import { FormRenderer } from '@/components/internals/form-renderer';
+import { FormController } from '@/adapters/radiant/controller';
 import { schemaFormRegistrations } from '@/registrations';
 
 afterEach(() => document.body.replaceChildren());
@@ -158,6 +159,22 @@ const boundFieldSet = {
 	bindable: ['legend'],
 } as const;
 
+/** Fails the first time it is asked, and answers from then on. */
+let flakyAsked = 0;
+const flaky = defineDerivation({
+	$type: 'flaky',
+	metadata: { name: 'Flaky' },
+	schema: z.strictObject({}),
+	input: z.strictObject({ word: z.string().check(z.minLength(1)) }),
+	output: z.string(),
+	async: true,
+	derive: ({ inputs }) =>
+		new Promise<string>((resolve, reject) => {
+			if (++flakyAsked === 1) reject(new Error('down'));
+			else releases.push(() => resolve(inputs.word));
+		}),
+});
+
 const whisper = defineDerivation({
 	$type: 'whisper',
 	metadata: { name: 'Whisper' },
@@ -170,7 +187,7 @@ const whisper = defineDerivation({
 const engine = createFormEngine({
 	elements: [...schemaFormRegistrations, readout, hinted, rich, boundFieldSet, counting, countingInput],
 	layout: { grid: { breakpoints: { md: '60rem' } } },
-	derivations: [shout, echo, counted, whisper],
+	derivations: [shout, echo, counted, flaky, whisper],
 });
 
 function renderForm(elements: unknown[], start: { word?: string; toggle?: string } = {}) {
@@ -182,6 +199,7 @@ function renderForm(elements: unknown[], start: { word?: string; toggle?: string
 			{ $type: 'shout', id: 'loud', inputs: { word: 'word' } },
 			{ $type: 'slow-echo', id: 'slow', inputs: { word: 'word' } },
 			{ $type: 'counted', id: 'count', inputs: { word: 'word' } },
+			{ $type: 'flaky', id: 'flaky', inputs: { word: 'word' } },
 		],
 		steps: [
 			{
@@ -251,6 +269,25 @@ test('an asynchronous answer is pending and busy while it is on its way, then re
 		.toBe('ready');
 	expect(out('later')?.textContent).toBe('hi');
 	expect(out('later')?.hasAttribute('aria-busy')).toBe(false);
+});
+
+test('a failed answer that is asked again is pending, then ready, keeping what the visitor typed', async () => {
+	const { host, out, type } = renderForm([{ $type: 'readout', id: 'later', text: { $from: 'flaky' } }]);
+	await type('hi');
+	await type('kept', 'toggle');
+	await expect.poll(() => out('later')?.dataset.status).toBe('error');
+
+	const stop = new FormController(host.querySelector('rui-form')!).watchRuntime((runtime) =>
+		runtime?.retryDerived?.('flaky'),
+	);
+	onTestFinished(stop);
+
+	await expect.poll(() => out('later')?.dataset.status).toBe('pending');
+	releases.splice(0).forEach((release) => release());
+	await expect.poll(() => out('later')?.dataset.status).toBe('ready');
+	expect(out('later')?.textContent).toBe('hi');
+	expect(host.querySelector<HTMLInputElement>('input[name="word"]')?.value).toBe('hi');
+	expect(host.querySelector<HTMLInputElement>('input[name="toggle"]')?.value).toBe('kept');
 });
 
 const hideWhenToggled = [{ $type: 'hide', field: '$.toggle', operator: 'equals', value: 'x' }];
