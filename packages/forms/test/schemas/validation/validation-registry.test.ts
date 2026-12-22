@@ -62,6 +62,16 @@ describe('ValidationRegistry', () => {
 			expect(stringValidations.every((v) => v.category === 'string')).toBe(true);
 		});
 
+		it('builds a rule without reading the values of a scope whose handler never reads them', () => {
+			const registry = createValidationRegistry([registration('own', { handler: () => z.string() })]);
+			const values = vi.fn(() => ({}));
+			const scope = Object.defineProperty({ ...createValidationContext() }, 'values', { get: values });
+
+			registry.createSchema({ $type: 'own' }, scope);
+
+			expect(values).not.toHaveBeenCalled();
+		});
+
 		it('has no way to register, unregister or clear after it is built', () => {
 			const registry = createValidationRegistry([registration('temp')]);
 

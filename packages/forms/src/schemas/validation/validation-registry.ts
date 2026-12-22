@@ -36,7 +36,9 @@ import { createValidationContext } from './utils.js';
 function withBoundFetch(context: ValidationScope, fetch: FormFetch, dependsOn: readonly string[]): ValidationContext {
 	let bound: FormFetch | undefined;
 	return {
-		values: context.values,
+		get values() {
+			return context.values;
+		},
 		fieldPath: context.fieldPath,
 		resolve: context.resolve,
 		debounceScope: context.debounceScope,
