@@ -43,7 +43,7 @@
 		"test:storybook": "vitest run --project storybook"
 	},
 	"devDependencies": {
-		"@base-ui/react": "^1.1.0",
+		"@base-ui/react": "^1.10.0",
 		"@schema-engine/actions": "workspace:*",
 		"@schema-engine/forms": "workspace:*",
 		"@schema-engine/layout": "workspace:*",
