@@ -92,13 +92,15 @@ function useCompactLayout(): boolean {
 }
 
 /**
- * The popup of the range picker: as wide as its content, within the room the page has.
+ * The popup of the range picker: as large as its content, within the room the page has.
  *
  * @remarks
  * The rows of inputs and presets wrap, but only inside a width: unbounded, the popup takes them on one line and runs
- * past a narrow page. Base UI and Radix each say the room left in a variable of their own.
+ * past a narrow page. On a short page it is taller than the room above or below its button, so it scrolls inside that
+ * height. Base UI and Radix each say the room left in variables of their own.
  */
-const POPUP_CLASSES = 'w-auto max-w-[var(--available-width,var(--radix-popover-content-available-width))] p-0';
+const POPUP_CLASSES =
+	'w-auto max-w-[var(--available-width,var(--radix-popover-content-available-width))] max-h-[var(--available-height,var(--radix-popover-content-available-height))] overflow-y-auto p-0';
 
 /**
  * Range picker whose popover edits a draft before committing it.
