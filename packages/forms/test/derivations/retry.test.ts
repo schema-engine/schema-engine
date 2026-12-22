@@ -16,6 +16,8 @@ import {
 	type StartOptions,
 } from './async-fixtures';
 import { insuredSum, pensionProjection, yearsToRetirement } from './fixtures';
+import { startAsyncBound } from './bound-default-fixtures';
+import { choiceElements, controlledBreeds } from '../bindable/options';
 
 const { warn } = spyOnWarnings();
 
@@ -43,6 +45,31 @@ async function failed(entry: object = projectionEntry, options: StartOptions = {
 	expect(form.runtime.getDerived('projection')).toMatchObject({ status: 'error' });
 	return form;
 }
+
+/** A mounted form that read `insured`, which reads `years-left`, whose answers the test gives. */
+const chained = () => {
+	const { calls, registration, entry } = controlled();
+	const started = start(
+		[
+			entry,
+			{
+				$type: 'insured-sum',
+				id: 'insured',
+				inputs: { salary: 'salary', years: { $from: 'years-left' } },
+			},
+		],
+		{ registrations: [registration, insuredSum], defaults: { age: 40, salary: 2 } },
+	);
+	started.runtime.getDerived('insured');
+	return { ...started, calls };
+};
+
+/** An insured sum over the salary and the years left. */
+const middle = (id: string) => ({
+	$type: 'insured-sum',
+	id,
+	inputs: { salary: 'salary', years: { $from: 'years-left' } },
+});
 
 describe('retryDerived', () => {
 	test('asks a failed derivation again, keeping every value, and tells the subscribers', async () => {
@@ -223,14 +250,192 @@ describe('retryDerived', () => {
 		expect(server.requests).toHaveLength(2);
 	});
 
-	test('is not what submit does by itself', async () => {
-		const { runtime, requests } = await failed(projectionEntry, {
-			registrations: [pensionProjection, yearsToRetirement],
+	test('is not what submit or validate does by itself, for a field that takes its default from the failed one', async () => {
+		const { runtime, calls } = startAsyncBound({ defaults: { age: 40 } });
+		calls[0]?.reject(new Error('down'));
+		await flush();
+
+		expect(await runtime.container.validate(['years'])).toMatchObject({ outcome: 'passed' });
+		expect(await runtime.submit()).toBe('submitted');
+
+		expect(calls).toHaveLength(1);
+		expect(runtime.getDerived('years-left')).toMatchObject({ status: 'error' });
+	});
+
+	describe('goes by what the derivation is now, not by when it was last read', () => {
+		test('asks again when what it reads failed since', async () => {
+			const { runtime, calls } = chained();
+			calls[0]?.reject(new Error('down'));
+			await flush();
+
+			runtime.retryDerived?.('insured');
+
+			expect(calls).toHaveLength(2);
+			expect(runtime.getDerived('insured')).toMatchObject({ status: 'pending' });
 		});
 
-		await runtime.submit();
-		await runtime.container.validate();
+		test('asks nothing when an input it needs was cleared since', async () => {
+			const { runtime, calls } = chained();
+			calls[0]?.reject(new Error('down'));
+			await flush();
+			expect(runtime.getDerived('insured')).toMatchObject({ status: 'error' });
+			runtime.container.setValue('salary', undefined);
+			const listener = vi.fn();
+			runtime.subscribe(listener);
 
-		expect(requests).toHaveLength(1);
+			runtime.retryDerived?.('insured');
+
+			expect(calls).toHaveLength(1);
+			expect(listener).not.toHaveBeenCalled();
+			expect(runtime.getDerived('insured')).toMatchObject({ status: 'idle', reason: 'absent' });
+			expect(runtime.getDerived('years-left')).toMatchObject({ status: 'error' });
+		});
+	});
+
+	test('asks a derivation that several failed ones read only once', () => {
+		const derive = vi.fn((): number => {
+			throw new Error('down');
+		});
+		const broken = defineDerivation({ ...yearsToRetirement, $type: 'broken', derive });
+		const { runtime } = start(
+			[
+				{ $type: 'broken', id: 'years-left', retirementAge: 65, inputs: { age: 'age' } },
+				middle('left'),
+				middle('right'),
+				{ $type: 'insured-sum', id: 'top', inputs: { salary: { $from: 'left' }, years: { $from: 'right' } } },
+			],
+			{ registrations: [broken, insuredSum], defaults: { age: 40, salary: 2 } },
+		);
+		expect(runtime.getDerived('top')).toMatchObject({ status: 'error' });
+		derive.mockClear();
+
+		runtime.retryDerived?.('top');
+
+		expect(derive).toHaveBeenCalledTimes(1);
+		expect(runtime.getDerived('top')).toMatchObject({ status: 'error' });
+	});
+
+	test('waits for the call in flight of a derive that ignores its signal, then asks for the inputs of now', async () => {
+		const { calls, registration, entry } = controlled();
+		const { runtime } = start([entry], { registrations: [registration], defaults: { age: 40 } });
+		runtime.getDerived('years-left');
+		calls[0]?.reject(new Error('down'));
+		await flush();
+		runtime.retryDerived?.('years-left');
+		runtime.container.setValue('age', 41);
+		runtime.getDerived('years-left');
+		expect(calls).toHaveLength(2);
+
+		calls[1]?.resolve(99);
+		await flush();
+
+		expect(calls.map(({ age }) => age)).toEqual([40, 40, 41]);
+		expect(runtime.getDerived('years-left')).toMatchObject({ status: 'pending' });
+	});
+
+	test('is given up by a reset and by an unmount, whose late answer changes nothing', async () => {
+		const { calls, registration, entry } = controlled();
+		const { runtime, stop } = start([entry], { registrations: [registration], defaults: { age: 40 } });
+		runtime.getDerived('years-left');
+		calls[0]?.reject(new Error('down'));
+		await flush();
+		runtime.retryDerived?.('years-left');
+
+		runtime.container.reset();
+		expect(calls[1]?.signal.aborted).toBe(true);
+		calls[1]?.resolve(99);
+		await flush();
+		expect(runtime.getDerived('years-left')).toEqual({ status: 'pending', value: undefined });
+		calls[2]?.reject(new Error('down'));
+		await flush();
+		runtime.retryDerived?.('years-left');
+		stop();
+		calls[3]?.resolve(99);
+		await flush();
+
+		expect(calls[3]?.signal.aborted).toBe(true);
+		expect(runtime.getDerived('years-left')).toEqual({ status: 'idle', reason: 'unmounted' });
+	});
+
+	test('lets a form submit whose required select had no options, keeping the other fields', async () => {
+		const { calls, registration, entry } = controlledBreeds();
+		const engine = createFormEngine({ elements: choiceElements, derivations: [registration] });
+		const config = engine.validateForm({
+			id: 'retry-select',
+			derivations: [entry],
+			steps: [
+				{
+					id: 'pet',
+					title: 'Pet',
+					elements: [
+						{ $type: 'input', name: 'animal', label: 'Animal' },
+						{ $type: 'input', name: 'owner', label: 'Owner' },
+						{
+							$type: 'select',
+							id: 'breed',
+							name: 'breed',
+							label: 'Breed',
+							options: { $from: 'breeds' },
+							rules: [{ $type: 'required' }],
+						},
+					],
+				},
+			],
+		});
+		const onSubmit = vi.fn();
+		const runtime = createFormRuntime({
+			engine,
+			config,
+			defaults: { animal: 'dog', breed: 'lab' },
+			host: { focus: vi.fn() },
+			onSubmit,
+		});
+		runtime.mount();
+		runtime.getDerived('breeds');
+		calls[0]?.reject(new Error('down'));
+		await flush();
+		runtime.container.setValue('owner', 'Ada');
+		expect(await runtime.submit()).toBe('invalid');
+		expect(calls).toHaveLength(1);
+
+		runtime.retryDerived?.('breeds');
+		const submitted = runtime.submit();
+		await flush();
+		expect(onSubmit).not.toHaveBeenCalled();
+		calls[1]?.resolve();
+
+		expect(await submitted).toBe('submitted');
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ animal: 'dog', owner: 'Ada', breed: 'lab' });
+	});
+
+	test('gives a field its bound default once the answer lands, and a submit waits for it', async () => {
+		const { runtime, calls, value, onSubmit } = startAsyncBound({ defaults: { age: 40 } });
+		calls[0]?.reject(new Error('down'));
+		await flush();
+
+		runtime.retryDerived?.('years-left');
+		const submitted = runtime.submit();
+		await flush();
+		expect(onSubmit).not.toHaveBeenCalled();
+		calls[1]?.resolve(25);
+
+		expect(await submitted).toBe('submitted');
+		expect(value('years')).toBe(25);
+		expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ years: 25 });
+	});
+
+	test('is not needed after a reset or a new mount, which ask again', async () => {
+		const { runtime, requests, stop } = await failed();
+		runtime.container.reset();
+		runtime.getDerived('projection');
+		expect(requests).toHaveLength(2);
+		requests[1]?.respond(answer(0, 503));
+		await flush();
+		stop();
+		runtime.mount();
+
+		runtime.getDerived('projection');
+
+		expect(requests).toHaveLength(3);
 	});
 });

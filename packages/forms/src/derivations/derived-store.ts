@@ -448,19 +448,25 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			onThrow: (error) => thrown.push(error),
 		});
 
+	/** A pass over the form as it is now that changes nothing and starts nothing. */
+	const dryPass = (): Pass => {
+		const { values, participation } = options.read();
+		return {
+			values,
+			fields: participation.fields,
+			results: new Map(),
+			visiting: new Set(),
+			dry: true,
+			wanted: wantedOver(values, participation),
+		};
+	};
+
 	/** The inputs the derivation `id` would be asked now, or `undefined` when it could not run: read with no effect on what is held. */
 	const inputsNow = (id: string): Record<string, unknown> | undefined => {
 		const entry = entries.get(id);
 		if (!entry) return undefined;
-		const source = options.read();
-		const dry: Pass = {
-			values: source.values,
-			fields: source.participation.fields,
-			results: new Map(),
-			visiting: new Set([id]),
-			dry: true,
-			wanted: wantedOver(source.values, source.participation),
-		};
+		const dry = dryPass();
+		dry.visiting.add(id);
 		return plan(entry, dry).inputs;
 	};
 
@@ -778,29 +784,35 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 	};
 
 	/**
-	 * Drops the error held for `id`, after the errors held for the derivations it reads, and asks again; `false` when it
-	 * holds none.
+	 * Drops the error held for `id` and those held for the derivations it reads, and asks again.
 	 *
 	 * @remarks
-	 * What it reads is asked first, so a derivation that only failed with one of them finds it `pending` rather than
-	 * failed. Its own error is dropped before theirs, so a reference that leads back ends there. The wait of a `debounce` is for typing, so a retry ends it at once.
+	 * What counts is the result of now, read in a dry pass: what `id` reads may have failed, or an input been cleared,
+	 * since anybody last read it. The errors are all dropped before any is asked, so a derivation that only failed with one
+	 * of them finds it `pending` rather than failed, and each is asked once however many of them read it. The wait of a
+	 * `debounce` is for typing, so a retry ends it at once.
 	 */
-	const forgetFailure = (id: string): boolean => {
-		if (held.get(id)?.result.status !== 'error') return false;
-		held.delete(id);
-		for (const source of Object.values(entries.get(id)!.inputs)) {
-			if (isDerivedReference(source)) forgetFailure(source.$from);
-		}
-		pass = undefined;
-		get(id);
-		const lane = lanes.get(id);
-		if (lane?.timer !== undefined) endWait(lane);
-		return true;
-	};
-
 	const retry = (id: string): void => {
 		sync();
-		if (forgetFailure(id)) options.onChange();
+		const now = dryPass();
+		if (resolve(id, now)?.status !== 'error') return;
+		const failed = new Set<string>();
+		const collect = (at: string): void => {
+			if (failed.has(at) || now.results.get(at)?.status !== 'error') return;
+			failed.add(at);
+			for (const source of Object.values(entries.get(at)!.inputs)) {
+				if (isDerivedReference(source)) collect(source.$from);
+			}
+		};
+		collect(id);
+		for (const at of failed) held.delete(at);
+		pass = undefined;
+		get(id);
+		for (const at of failed) {
+			const lane = lanes.get(at);
+			if (lane?.timer !== undefined) endWait(lane);
+		}
+		options.onChange();
 	};
 
 	const props = (element: object): Readonly<Record<string, unknown>> | undefined => {
