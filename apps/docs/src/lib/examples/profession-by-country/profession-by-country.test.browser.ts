@@ -38,13 +38,33 @@ const found = <T>(read: () => T | null | undefined | false) =>
 /** How a test drives the form in one renderer: the select with an id, its options as the visitor reads them, and its choice. */
 interface Driver {
 	mount(saved: boolean): Promise<HTMLElement>;
+	/** The options the select offers right now. */
 	options(host: HTMLElement, id: string): Promise<string[]>;
+	/** Opens the select once and waits until it offers `labels`, so that only the read of the list repeats. */
+	offers(host: HTMLElement, id: string, labels: string[], timeout?: number): Promise<void>;
 	choose(host: HTMLElement, id: string, label: string): Promise<void>;
 	/** Chooses several options of a select that takes several, in one visit to its list. */
 	chooseMany(host: HTMLElement, id: string, labels: string[]): Promise<void>;
 	chosen(host: HTMLElement, id: string): string;
 	submit(host: HTMLElement): Promise<void>;
 }
+
+const labelsOf = (options: Iterable<Element> | undefined) =>
+	[...(options ?? [])].map((option) => option.textContent?.trim() ?? '');
+
+const openSelect = async (host: HTMLElement, id: string) => {
+	const trigger = await found(() => host.querySelector<HTMLElement>(`[role="combobox"]#${id}`));
+	await userEvent.click(trigger);
+	return trigger;
+};
+
+const listedBy = (trigger: HTMLElement) =>
+	labelsOf(document.getElementById(trigger.getAttribute('aria-controls') ?? '')?.querySelectorAll('[role="option"]'));
+
+const closeSelect = async (trigger: HTMLElement) => {
+	await userEvent.keyboard('{Escape}');
+	await vi.waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('false'));
+};
 
 const react: Driver = {
 	async mount(saved) {
@@ -56,16 +76,16 @@ const react: Driver = {
 		return host;
 	},
 	async options(host, id) {
-		const trigger = await found(() => host.querySelector<HTMLElement>(`[role="combobox"]#${id}`));
-		await userEvent.click(trigger);
+		const trigger = await openSelect(host, id);
 		await new Promise((resolve) => setTimeout(resolve, 150));
-		const list = document.getElementById(trigger.getAttribute('aria-controls') ?? '');
-		const labels = [...(list?.querySelectorAll('[role="option"]') ?? [])].map(
-			(option) => option.textContent?.trim() ?? '',
-		);
-		await userEvent.keyboard('{Escape}');
-		await vi.waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('false'));
+		const labels = listedBy(trigger);
+		await closeSelect(trigger);
 		return labels;
+	},
+	async offers(host, id, labels, timeout) {
+		const trigger = await openSelect(host, id);
+		await vi.waitFor(() => expect(listedBy(trigger)).toEqual(labels), { timeout });
+		await closeSelect(trigger);
 	},
 	async choose(host, id, label) {
 		const trigger = await found(() => host.querySelector<HTMLElement>(`[role="combobox"]#${id}`));
@@ -108,6 +128,9 @@ const fieldLabelled = (host: HTMLElement, id: string) =>
 		field.querySelector('.rui-label')?.textContent?.trim().toLowerCase().includes(id),
 	);
 
+const optionsIn = (host: HTMLElement, id: string) =>
+	labelsOf(fieldLabelled(host, id)?.querySelectorAll('[role="option"]'));
+
 const radiant: Driver = {
 	async mount(saved) {
 		const host = document.createElement('div');
@@ -116,10 +139,10 @@ const radiant: Driver = {
 		await found(() => fieldLabelled(host, 'profession')?.querySelector('[data-select-trigger]'));
 		return host;
 	},
-	options: async (host, id) =>
-		[...(fieldLabelled(host, id)?.querySelectorAll('[role="option"]') ?? [])].map(
-			(option) => option.textContent?.trim() ?? '',
-		),
+	options: async (host, id) => optionsIn(host, id),
+	async offers(host, id, labels, timeout) {
+		await vi.waitFor(() => expect(optionsIn(host, id)).toEqual(labels), { timeout });
+	},
 	async choose(host, id, label) {
 		const field = fieldLabelled(host, id)!;
 		await userEvent.click(field.querySelector<HTMLElement>('[data-select-trigger]')!);
@@ -160,28 +183,20 @@ describe.each([
 		await driver.choose(host, 'edition', '2025');
 		expect(await driver.options(host, 'profession')).toEqual([]);
 
-		await vi.waitFor(async () => expect(await driver.options(host, 'profession')).toEqual(['Baker', 'Tailor']), {
-			timeout: 8000,
-		});
-		await vi.waitFor(async () => expect(await driver.options(host, 'languages')).toEqual(['Dutch', 'English']), {
-			timeout: 8000,
-		});
+		await driver.offers(host, 'profession', ['Baker', 'Tailor'], 8000);
+		await driver.offers(host, 'languages', ['Dutch', 'English'], 8000);
 	});
 
 	test('refreshes the list when the edition changes, keeps the profession it no longer holds and refuses to save it', async () => {
 		const host = await driver.mount(false);
 		await driver.choose(host, 'country', 'Netherlands');
 		await driver.choose(host, 'edition', '2025');
-		await vi.waitFor(async () => expect(await driver.options(host, 'profession')).toEqual(['Baker', 'Tailor']), {
-			timeout: 8000,
-		});
+		await driver.offers(host, 'profession', ['Baker', 'Tailor'], 8000);
 		await driver.choose(host, 'profession', 'Tailor');
 		expect(driver.chosen(host, 'profession')).toBe('Tailor');
 
 		await driver.choose(host, 'edition', '2026');
-		await vi.waitFor(async () => expect(await driver.options(host, 'profession')).toEqual(['Baker', 'Developer']), {
-			timeout: 8000,
-		});
+		await driver.offers(host, 'profession', ['Baker', 'Developer'], 8000);
 		expect(driver.chosen(host, 'profession')).not.toContain('Tailor');
 		await driver.submit(host);
 		await vi.waitFor(() => expect(host.querySelector('[aria-invalid="true"]')).not.toBeNull());
@@ -193,9 +208,7 @@ describe.each([
 	test('takes several languages from the list of the country', async () => {
 		const host = await driver.mount(false);
 		await driver.choose(host, 'country', 'Germany');
-		await vi.waitFor(async () => expect(await driver.options(host, 'languages')).toEqual(['German', 'English']), {
-			timeout: 8000,
-		});
+		await driver.offers(host, 'languages', ['German', 'English'], 8000);
 		await driver.chooseMany(host, 'languages', ['German', 'English']);
 		await vi.waitFor(() => expect(driver.chosen(host, 'languages')).toContain('German'));
 		expect(driver.chosen(host, 'languages')).toContain('English');
