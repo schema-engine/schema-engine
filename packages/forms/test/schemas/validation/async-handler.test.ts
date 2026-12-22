@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createAsyncValidationHandler } from '../../../src/schemas/validation/async/handler';
 import { createValidationContext } from '../../../src/schemas/validation/utils';
@@ -398,6 +399,13 @@ describe('createAsyncValidationHandler answers', () => {
 		expect((await run({}, 'b')).success).toBe(true);
 		answer({ valid: false, success: true });
 		expect((await run({}, 'c')).success).toBe(false);
+	});
+
+	test('an expected response written in another realm matches the answer', async () => {
+		answer({ valid: true });
+		const expectedResponse = runInNewContext('({ valid: true })') as { valid: boolean };
+
+		expect((await run({ expectedResponse, disableCache: true })).success).toBe(true);
 	});
 
 	test('an expected response is compared structurally, whatever the key order', async () => {

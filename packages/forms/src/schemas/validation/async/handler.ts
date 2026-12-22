@@ -6,7 +6,6 @@ import { asyncRequestKey, readAnswer, writeAnswer, type AsyncValidationRequest }
 import { isOwnAsyncPayloadKey, type AsyncRule, type ValidationContext } from '../types.js';
 import { isEmpty } from '../empty.js';
 import { exactKey } from '../../../lib/exact-key.js';
-import { sameContent } from '../../../lib/same-content.js';
 import { REPORTED_PARAMS, REPORTED_TEXT, ValidationSuperseded, ValidationUnavailable } from '../errors.js';
 
 /**
@@ -54,6 +53,34 @@ function createValidationPayload(
 }
 
 /**
+ * Whether two answers hold the same data, whatever the order of their keys.
+ *
+ * @remarks
+ * Not `sameContent`, which reads an object that is not a plain record of this realm as equal only to itself: an answer
+ * parsed by a custom `fetch`, or an `expectedResponse` written in another realm (an iframe, a `vm` context), holds the
+ * same data.
+ */
+function sameAnswer(a: unknown, b: unknown): boolean {
+	if (Object.is(a, b)) return true;
+	if (Array.isArray(a) || Array.isArray(b)) {
+		return (
+			Array.isArray(a) &&
+			Array.isArray(b) &&
+			a.length === b.length &&
+			a.every((item, i) => sameAnswer(item, b[i]))
+		);
+	}
+	if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+	const left = a as Record<string, unknown>;
+	const right = b as Record<string, unknown>;
+	const keys = Object.keys(left);
+	return (
+		keys.length === Object.keys(right).length &&
+		keys.every((key) => Object.hasOwn(right, key) && sameAnswer(left[key], right[key]))
+	);
+}
+
+/**
  * Whether the answer of the endpoint says the value is valid.
  *
  * @remarks
@@ -62,7 +89,7 @@ function createValidationPayload(
  * `ValidationUnavailable`, so it is never a field error and never cached.
  */
 function isValidationSuccessful(data: unknown, expectedResponse?: AsyncValidationResponse): boolean {
-	if (expectedResponse) return sameContent(data, expectedResponse);
+	if (expectedResponse) return sameAnswer(data, expectedResponse);
 	if (typeof data === 'boolean') return data;
 	if (typeof data === 'object' && data !== null) {
 		const { valid, success } = data as Record<string, unknown>;
