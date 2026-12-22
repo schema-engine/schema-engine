@@ -7,9 +7,10 @@ name: Registry install
 #   the working tree and the workspace packages are packed.
 # - The weekly run installs what a user installs: the real address (the registry on `main`) and the packages on npm.
 #   shadcn changes without this repository, so this run is what notices it. GitHub starts a schedule, and lists
-#   `workflow_dispatch`, only from the default branch (`main`), so both begin when this file reaches `main` with the next
-#   release; until then the job runs on registry pull requests only. The first weekly run is red for Radix until a release
-#   brings the registry fixes of `next` to `main`. A red scheduled run notifies only whoever last edited the cron line.
+#   `workflow_dispatch`, only from the default branch (`main`). A red scheduled run notifies only whoever last edited
+#   the cron line.
+# - A type error of a file shadcn installs fails the run unless `KNOWN_TYPE_ERRORS` of scripts/registry-install.ts names
+#   it, and a listed error that no longer occurs fails it too.
 # - The shadcn CLI and Playwright are pinned in scripts/registry-install.ts. To bump one, change its constant there and run
 #   the check for each base. The base components of the app come live from shadcn, so a red run with no change here means
 #   shadcn changed.
@@ -64,18 +65,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                include:
-                    - base: base
-                      known-failure: false
-                    - base: radix
-                      known-failure: false
-                    # The registry fixes of issue 747 are merged: the React Aria app passes all 19 smoke cases and its type check
-                    # fails on one file only, shadcn's own `ui/label.tsx` (an unused `React` import under the Vite template's
-                    # `noUnusedLocals`). That error breaks a real app, so the check counts it. Set this to false once shadcn's
-                    # label item is fixed, or when the check is changed on purpose to count only the files the registry
-                    # installs. Until then the "Expected failure" step turns the job red the day the base passes.
-                    - base: aria
-                      known-failure: true
+                base: [base, radix, aria]
         steps:
             - uses: actions/checkout@v5
 
@@ -113,12 +103,4 @@ jobs:
               run: pnpm install --frozen-lockfile
 
             - name: Install the registry into a shadcn app
-              id: check
-              continue-on-error: ${{ matrix.known-failure }}
               run: node scripts/check-registry-install.ts --base ${{ matrix.base }} --source "$SOURCE" --dir "$RUNNER_TEMP/registry-install"
-
-            - name: Expected failure
-              if: matrix.known-failure && steps.check.outcome == 'success'
-              run: |
-                  echo "::error::Expected failure: ${{ matrix.base }} passes now, so remove known-failure for it from the matrix; the comment in the matrix says why it was set."
-                  exit 1
