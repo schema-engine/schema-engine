@@ -4,7 +4,7 @@ The registry ships three component-base ports. Pick the aggregate that matches y
 
 Registry field and recipe components are plain React TSX; consumers compile them with their app `jsx` settings (typically `react-jsx`). Shared registry imports resolve `@schema-engine/forms-react` through its package exports, keeping providers and hooks on the same runtime instance.
 
-Form elements and view recipes live in `registry/shared/forms`. Each base only owns Schema Engine primitives and the wrappers it has to override: the Radix slider and seven React Aria overlays. A select of several options is one wrapper over a `multiple-select` primitive in the Base UI and Radix ports, since only Base UI's `ui/select` takes several values itself; the React Aria overlay uses React Aria's own multiple selection.
+Form elements and view recipes live in `registry/shared/forms`. Each base only owns Schema Engine primitives and the wrappers it has to override: the Radix slider and seven React Aria overlays. The shared slider and the Radix one render their library's own parts instead of your `ui/slider`, since shadcn's passes nothing to the thumb a screen reader lands on. A select of several options is one wrapper over a `multiple-select` primitive in the Base UI and Radix ports, since only Base UI's `ui/select` takes several values itself; the React Aria overlay uses React Aria's own multiple selection.
 The generated root `registry.json` lists all three ports and resolves each source path from the repository root. Shared implementations remain in `registry/shared`; the catalog selects a base-specific override where one exists. This keeps every source path inside the registry root for the shadcn CLI.
 
 ## Base UI (default)
@@ -95,23 +95,32 @@ used. Wrappers and primitives each have their own pair of directories.
 An override must genuinely differ from the shared file it shadows. `pnpm run registry:check` fails on any override that
 is byte-identical to its shared original, so a base cannot accumulate copies that silently drift.
 
-All four trees typecheck here. The shadcn primitives these sources import (`@/components/ui/*`, `@/lib/utils`) belong to
-the consumer's install, so `registry/ui-stubs` stands in for them — see its README. A base can override a stub in
-`registry/<base>/ui-stubs` when its wrappers expect a different prop shape, which is why React Aria and Radix have their
-own. Those two are not stubs but shadcn's own components, copied as `shadcn add` installs them, so a prop the real
-component lacks fails the type check here instead of in a consumer's app. The React Aria tree resolves `@/components/ui/*`
-to its copies alone, and it type-checks every override and every shared file the aggregate installs, except the shared
-files an override shadows and the barrels (`registrations.ts`, the `index.ts` files and `recipes/registrations/`): those
-import their siblings relatively, so here they would pull in the shared file an override replaces, and they hold no
-props of a component (`registry/aria/tsconfig.json`). `registry/<base>/type-tests` holds callers written against
-an earlier primitive, which have to keep typechecking.
+All four trees typecheck here against shadcn's own components. The `@/components/ui/*` and `@/lib/utils` these sources
+import belong to the consumer's install, so the repository keeps a copy of what `shadcn add` installs for each base:
+
+| Base       | shadcn components                                                                                        |
+| ---------- | -------------------------------------------------------------------------------------------------------- |
+| Base UI    | Storybook's kit, [`packages/forms-react/.storybook/ui`](../packages/forms-react/.storybook/ui/README.md) |
+| Radix UI   | `registry/radix/ui`                                                                                      |
+| React Aria | `registry/aria/ui`                                                                                       |
+
+`cn` is in `packages/forms-react/.storybook/lib/utils.ts`. The shared sources are checked against the Base UI kit. A
+prop a real component lacks fails the type check here instead of in a consumer's app. The Radix and React Aria trees
+resolve `@/components/ui/*` to their own copies alone, and they type-check every override and every shared file the
+aggregate installs, except the shared files an override shadows and the barrels (`registrations.ts`, the `index.ts` files
+and `recipes/registrations/`): those import their siblings relatively, so here they would pull in the shared file an
+override replaces, and they hold no props of a component (`registry/aria/tsconfig.json`, `registry/radix/tsconfig.json`).
+`registry/<base>/type-tests` holds callers written against an earlier primitive, which have to keep typechecking.
+
+The browser tests, Storybook and the docs render the Base UI kit, and a test of a Radix or React Aria file renders that
+port's components (`packages/forms-react/vitest.config.ts`).
 
 Run `pnpm --filter @schema-engine/registry-files check-types` to check all four
 registry source configurations; Turbo includes this workspace in `check-types`.
 
 Those checks never see the components shadcn installs. `pnpm check:registry-install -- --base <base|radix|aria>` creates a real shadcn app, installs a base from the checkout, type-checks it and fills and submits every input in a browser; CI runs it for the three bases (see [Contributing](../CONTRIBUTING.md#the-registry-install-check)).
 
-Three tests of `packages/forms-react/test/registry/` (`aria-choice-values`, `aria-drop-zone-label` and `aria-popovers`) render
-React Aria files, so the aria configuration typechecks them and forms-react's test configuration leaves them out: their
-`@/components/ui/*` imports only match the files' props through the React Aria copies in `registry/aria/ui-stubs`.
-`aria-popovers` also runs the date, date range and phone popups on those copies in the browser.
+The Radix tests of `packages/forms-react/test/registry/` and three of the React Aria ones (`aria-choice-values`,
+`aria-drop-zone-label` and `aria-popovers`) are typechecked against their port's components, by
+`packages/forms-react/tsconfig.test-types-radix.json` and `registry/aria/tsconfig.json`: the default test configuration
+resolves `@/components/ui/*` to the Base UI kit, whose props differ.

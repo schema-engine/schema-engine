@@ -168,6 +168,12 @@ const BASES: Base[] = [
 				description: 'Base UI number field primitive with stepper buttons used by FormNumber.',
 			},
 		},
+		elementDependencies: {
+			'inputs/form-slider': ['@base-ui/react'],
+		},
+		elementRegistryDependencies: {
+			'inputs/form-slider': [PRIMITIVE_ITEM.field],
+		},
 	},
 	{
 		id: 'radix',

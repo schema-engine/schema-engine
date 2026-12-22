@@ -808,10 +808,10 @@
       "title": "Slider",
       "description": "Schema Engine slider form element.",
       "registryDependencies": [
-        "slider",
         "schema-engine/schema-engine/schema-engine-form-field-primitive#@schema-engine/registry@0.10.0"
       ],
       "dependencies": [
+        "@base-ui/react",
         "@schema-engine/forms-react@^0.10.0",
         "@schema-engine/forms@^0.10.0",
         "@schema-engine/layout@^0.10.0",
