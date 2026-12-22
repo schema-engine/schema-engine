@@ -98,6 +98,8 @@ export function FormSelect({
 			)}
 		</SelectTrigger>
 	);
+	/** A list of other values is mounted anew: Base UI would otherwise change the form's value to fit it. */
+	const listKey = JSON.stringify(config.options.map((option) => option.value));
 	const items = config.options.map((option, index) => {
 		const key = optionKey(option);
 		const isSelected = isHeld(option);
@@ -164,7 +166,9 @@ export function FormSelect({
 					disabled={fieldProps.disabled}
 				>
 					{trigger}
-					<MultipleSelectContent labelId={fieldLabelId}>{items}</MultipleSelectContent>
+					<MultipleSelectContent key={listKey} labelId={fieldLabelId}>
+						{items}
+					</MultipleSelectContent>
 				</MultipleSelect>
 			) : (
 				<Select
@@ -177,7 +181,7 @@ export function FormSelect({
 					disabled={fieldProps.disabled}
 				>
 					{trigger}
-					<SelectContent>{items}</SelectContent>
+					<SelectContent key={listKey}>{items}</SelectContent>
 				</Select>
 			)}
 		</FieldGroup>
