@@ -25,7 +25,7 @@ test('the server prints the fields of hidden containers, hidden', () => {
 	expect(nestedControls.filter((name) => controlOf(app, name))).toEqual(nestedControls);
 	expect(
 		nestedControls.filter((name) => !controlOf(app, name)!.closest('se-element[hidden]')),
-		'every one is inside a hidden constraint host',
+		'every one is inside a hidden element host',
 	).toEqual([]);
 });
 

@@ -195,7 +195,7 @@ function printHost(
  * @remarks
  * `disabled` and `required` compose with the state a container passed down,
  * so a fieldset's or array's own and constraint-driven state reaches the fields
- * inside it at render the way the constraint hosts compose it afterwards. They compose into the config the
+ * inside it at render the way the fields and hosts follow it afterwards. They compose into the config the
  * registration renders, not into `config`, which a bound default is read from. A copy a custom render made carries
  * none of what the engine marked, so whether an element is an array is asked of its registration.
  *

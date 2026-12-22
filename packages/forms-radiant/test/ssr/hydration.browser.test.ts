@@ -189,7 +189,7 @@ test.each([
 	expect(container.getSnapshot().errors[name]?.type).toBe(type);
 });
 
-test('a hydrated constraint host keeps its server node and follows the form values', async () => {
+test('a hydrated element host keeps its server node and follows the form values', async () => {
 	const { root } = mount();
 	const wrapper = root.querySelector<HTMLElement>('se-element[data-se-element-path="vat"]')!;
 	const field = fieldOf(wrapper, 'vat');
