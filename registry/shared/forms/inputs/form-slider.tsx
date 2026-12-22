@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Field } from '@base-ui/react/field';
 import { Slider } from '@base-ui/react/slider';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
@@ -11,8 +12,11 @@ import type { SliderFieldProps } from './form-slider.types';
  * This port does not render the app's `ui/slider`: Base UI takes what describes a slider and its `ref` only from the
  * thumb's own props, and shadcn's `slider` passes none to the thumbs it renders, so the thumb, which is what a screen
  * reader lands on, had no description, was never said to be invalid and was not focused by a failed submit or
- * `setFocus`. The classes are those of shadcn's `slider`; change them here to match your theme. `Field.Root` is how
- * Base UI marks the thumb invalid. Base UI puts no `aria-readonly` on the thumb, so the slider's group carries it.
+ * `setFocus`. The classes are those of shadcn's `slider`, but for the focus ring: what takes the focus is the input
+ * inside the thumb. Change them here to match your theme. `Field.Root` is how Base UI marks the thumb invalid.
+ *
+ * A read-only slider keeps its value but does not say it is read-only: Base UI passes no `aria-readonly` to the input,
+ * and the slider's root is a `group`, a role that takes none.
  */
 export function FormSlider({
 	onChange: propsOnChange,
@@ -28,7 +32,31 @@ export function FormSlider({
 			onBlur: propsOnBlur,
 		});
 
-	const { ref, 'aria-describedby': describedBy, 'aria-invalid': invalid, ...rootProps } = fieldProps;
+	const {
+		ref,
+		'aria-describedby': describedBy,
+		'aria-invalid': invalid,
+		'aria-readonly': _readOnly,
+		...rootProps
+	} = fieldProps;
+	/**
+	 * The slider's root takes `autoFocus` but no focus, so the thumb is focused here. It waits for the first frame,
+	 * because Base UI hides the thumb until it has placed it, after the effects of the mount.
+	 */
+	const thumb = useRef<HTMLElement>(null);
+	const thumbRef = useCallback(
+		(element: HTMLElement | null) => {
+			thumb.current = element;
+			return ref(element);
+		},
+		[ref],
+	);
+	const [autoFocus] = useState(config.autoFocus);
+	useEffect(() => {
+		if (!autoFocus) return;
+		const frame = requestAnimationFrame(() => thumb.current?.focus());
+		return () => cancelAnimationFrame(frame);
+	}, [autoFocus]);
 	const sliderValue = typeof value === 'number' ? value : config.min || 0;
 	const labelId = `${config.id}-label`;
 
@@ -57,7 +85,6 @@ export function FormSlider({
 						value={[sliderValue]}
 						onValueChange={(next) => onChange(Array.isArray(next) ? next[0] : next)}
 						orientation={config.orientation}
-						autoFocus={config.autoFocus}
 						thumbAlignment="edge"
 						className="w-full data-[orientation=vertical]:h-full"
 					>
@@ -72,10 +99,10 @@ export function FormSlider({
 								/>
 							</Slider.Track>
 							<Slider.Thumb
-								inputRef={ref}
+								inputRef={thumbRef}
 								data-slot="slider-thumb"
 								aria-describedby={describedBy}
-								className="relative block size-3 shrink-0 rounded-full border border-ring bg-white ring-ring/50 transition-[color,box-shadow] select-none after:absolute after:-inset-2 hover:ring-3 focus-visible:ring-3 focus-visible:outline-hidden active:ring-3 disabled:pointer-events-none disabled:opacity-50"
+								className="relative block size-3 shrink-0 rounded-full border border-ring bg-white ring-ring/50 transition-[color,box-shadow] select-none after:absolute after:-inset-2 hover:ring-3 has-focus-visible:ring-3 active:ring-3"
 							/>
 						</Slider.Control>
 					</Slider.Root>

@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Slider } from 'radix-ui';
 import { FieldGroup } from '@/components/ui/schema-engine/components/field';
 import { useFormField } from '@schema-engine/forms-react/hooks';
@@ -32,6 +33,24 @@ export function FormSlider({
 		'aria-readonly': readOnly,
 		...rootProps
 	} = fieldProps;
+	/**
+	 * The slider's root takes `autoFocus` but no focus, so the thumb is focused here. It waits for the first frame,
+	 * because Radix hides the thumb until it has placed it, after the effects of the mount.
+	 */
+	const thumb = useRef<HTMLElement>(null);
+	const thumbRef = useCallback(
+		(element: HTMLElement | null) => {
+			thumb.current = element;
+			return ref(element);
+		},
+		[ref],
+	);
+	const [autoFocus] = useState(config.autoFocus);
+	useEffect(() => {
+		if (!autoFocus) return;
+		const frame = requestAnimationFrame(() => thumb.current?.focus());
+		return () => cancelAnimationFrame(frame);
+	}, [autoFocus]);
 	const sliderValue = typeof value === 'number' ? value : config.min || 0;
 	const labelId = `${config.id}-label`;
 
@@ -58,7 +77,6 @@ export function FormSlider({
 					value={[sliderValue]}
 					onValueChange={([next]) => onChange(next as number)}
 					orientation={config.orientation}
-					autoFocus={config.autoFocus}
 					className="relative flex w-full flex-1 touch-none items-center select-none data-[disabled]:opacity-50 data-[orientation=vertical]:h-full data-[orientation=vertical]:min-h-44 data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col"
 				>
 					<Slider.Track
@@ -71,7 +89,7 @@ export function FormSlider({
 						/>
 					</Slider.Track>
 					<Slider.Thumb
-						ref={ref}
+						ref={thumbRef}
 						data-slot="slider-thumb"
 						aria-labelledby={labelId}
 						aria-describedby={describedBy}

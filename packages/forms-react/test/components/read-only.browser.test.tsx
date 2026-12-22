@@ -59,8 +59,8 @@ interface Case {
 	start: unknown;
 	control: () => HTMLElement;
 	focusable?: () => HTMLElement;
-	/** The element that says the field is read-only, where the control's library says it elsewhere. */
-	saysIt?: () => HTMLElement;
+	/** Set where the control's library has no way to say it is read-only. */
+	unannounced?: true;
 	tamper: () => Promise<void>;
 }
 
@@ -121,8 +121,8 @@ const cases: Case[] = [
 		element: { $type: 'slider', min: 0, max: 100 },
 		start: 30,
 		control: () => screen.getByRole('slider'),
-		/* Base UI puts no `aria-readonly` on a thumb, so the slider's group says it. */
-		saysIt: () => screen.getByRole('group', { name: 'Field' }),
+		/* Base UI passes no `aria-readonly` to the input of a thumb. */
+		unannounced: true,
 		tamper: async () => {
 			screen.getByRole('slider').focus();
 			await userEvent.keyboard('{ArrowRight}{ArrowRight}{End}');
@@ -140,45 +140,40 @@ const cases: Case[] = [
 	},
 ];
 
-describe.each(cases)(
-	'a read-only $name',
-	({ element, start, control, focusable = control, saysIt = control, tamper }) => {
-		test('keeps its value when the user tries to change it, says so, stays focusable and submits the value', async () => {
-			picked.mockClear();
-			const onSubmit = vi.fn();
-			const config = spied.validateForm({
-				id: 'read-only',
-				steps: [
-					{
-						id: 'main',
-						title: 'Main',
-						elements: [
-							{ id: 'field', name: 'field', label: 'Field', readOnly: true, ...element },
-							{ $type: 'submit', id: 'send', name: 'send', label: 'Send' },
-						],
-					},
-				],
-			});
-			render(
-				<FormRenderer engine={spied} config={config} defaultValues={{ field: start }} onSubmit={onSubmit} />,
-			);
-
-			/* A Base UI slider shows its thumb once it has measured its track. */
-			await expect.poll(control).toBeVisible();
-			expect(saysIt()).toHaveAttribute('aria-readonly', 'true');
-			expect(focusable()).toBeEnabled();
-			focusable().focus();
-			expect(focusable()).toHaveFocus();
-
-			await tamper();
-			expect(picked).not.toHaveBeenCalled();
-			await userEvent.click(screen.getByRole('button', { name: 'Send' }));
-
-			await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
-			expect(onSubmit.mock.calls[0]?.[0]).toEqual({ field: start });
+describe.each(cases)('a read-only $name', ({ element, start, control, focusable = control, unannounced, tamper }) => {
+	test('keeps its value when the user tries to change it, says so where it can, stays focusable and submits the value', async () => {
+		picked.mockClear();
+		const onSubmit = vi.fn();
+		const config = spied.validateForm({
+			id: 'read-only',
+			steps: [
+				{
+					id: 'main',
+					title: 'Main',
+					elements: [
+						{ id: 'field', name: 'field', label: 'Field', readOnly: true, ...element },
+						{ $type: 'submit', id: 'send', name: 'send', label: 'Send' },
+					],
+				},
+			],
 		});
-	},
-);
+		render(<FormRenderer engine={spied} config={config} defaultValues={{ field: start }} onSubmit={onSubmit} />);
+
+		/* A Base UI slider shows its thumb once it has measured its track. */
+		await expect.poll(control).toBeVisible();
+		if (!unannounced) expect(control()).toHaveAttribute('aria-readonly', 'true');
+		expect(focusable()).toBeEnabled();
+		focusable().focus();
+		expect(focusable()).toHaveFocus();
+
+		await tamper();
+		expect(picked).not.toHaveBeenCalled();
+		await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+		await expect.poll(() => onSubmit.mock.calls.length).toBe(1);
+		expect(onSubmit.mock.calls[0]?.[0]).toEqual({ field: start });
+	});
+});
 
 function SetAgree() {
 	const { setValue } = useFormContext();
