@@ -9,7 +9,7 @@ import { FormRenderer } from '@/components/internals/form-renderer';
 import { FieldGroup } from '@/elements/field-group';
 import { InputFieldExtensionSchema } from '@/elements/inputs/form-input.types';
 import { TextareaFieldExtensionSchema } from '@/elements/inputs/form-textarea.types';
-import { renderWithOwningFormEngine } from '@/contexts/form-engine-owner';
+import { renderInScope } from '@/contexts/form-engine-owner';
 import { schemaFormRegistrations } from '@/registrations';
 import '@/styles/hosts.css';
 import { fieldOf, mountField } from './mount-field';
@@ -76,7 +76,7 @@ test('a class passed to a field group survives on the field host', async () => {
 	const host = document.createElement('div');
 	document.body.append(host);
 	const config = { id: 'class', steps: [{ id: 'main', title: 'Main', elements: [] }] };
-	const field = renderWithOwningFormEngine(engine, () =>
+	const field = renderInScope({ engine }, () =>
 		FieldGroup({
 			config: { name: 'a', label: 'A', className: 'wide' },
 			children: jsx('input', { name: 'a', 'data-rui-control': '' }),
@@ -252,7 +252,7 @@ test('a FieldGroup seeds the default it is given over the config default, hides 
 	const host = document.createElement('div');
 	document.body.append(host);
 	const config = { id: 'seed', steps: [{ id: 'main', title: 'Main', elements: [] }] };
-	const field = renderWithOwningFormEngine(noteEngine, () =>
+	const field = renderInScope({ engine: noteEngine }, () =>
 		FieldGroup({
 			config: { name: 'tags', id: 'tags-id', defaultValue: 'config' },
 			defaultValue: ['one'],

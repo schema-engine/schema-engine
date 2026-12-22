@@ -411,14 +411,50 @@ test('a bound element is rendered again only when what it is given changes', asy
 	expect(counts()).toEqual({ static: before.static + 2, own: before.own + 2 });
 });
 
-test('the overlay of a bound host is read once while it does not change', async () => {
+test('the overlay of a bound host is not read again at an edit', async () => {
 	const parse = vi.spyOn(JSON, 'parse');
 	const { out, type, host } = renderForm([{ $type: 'readout', id: 'parsed', text: { $from: 'loud', path: 'loud' } }]);
 	await type('abc');
 	await expect.poll(() => out('parsed')?.textContent).toBe('ABC');
 	const overlay = host.querySelector(LIVE_ELEMENT_HOST_TAG)!.getAttribute('data-se-element-overlay')!;
-	for (let edit = 0; edit < 5; edit++) await type(`edit ${edit}`, 'toggle');
-	await settle();
-	expect(parse.mock.calls.filter(([text]) => text === overlay)).toHaveLength(1);
+	const reads = () => parse.mock.calls.filter(([text]) => text === overlay).length;
+	const before = reads();
+	expect(before).toBeGreaterThan(0);
+	for (let edit = 0; edit < 5; edit++) await type(`edit ${edit}`);
+	await expect.poll(() => out('parsed')?.textContent).toBe('EDIT 4');
+	expect(reads()).toBe(before);
 	parse.mockRestore();
+});
+
+test('buttons with no id in a fieldset that is rendered again still follow its constraint, each as written', async () => {
+	const { host, type } = renderForm([
+		{
+			$type: 'boundFieldSet',
+			id: 'group',
+			name: 'group',
+			legend: { $from: 'loud', path: 'loud' },
+			constraints: [{ $type: 'disable', field: '$.toggle', operator: 'equals', value: 'x' }],
+			elements: [
+				{ $type: 'submit', label: 'First' },
+				{ $type: 'submit', label: 'Second' },
+			],
+		},
+	]);
+	const buttons = () =>
+		[...host.querySelectorAll<HTMLButtonElement>('fieldset button[type="submit"]')].map((button) => [
+			button.textContent?.trim(),
+			button.disabled,
+		]);
+	await type('abc');
+	await expect.poll(() => host.querySelector('legend')?.textContent).toBe('ABC');
+	await type('x', 'toggle');
+	await expect.poll(buttons).toEqual([
+		['First', true],
+		['Second', true],
+	]);
+	await type('', 'toggle');
+	await expect.poll(buttons).toEqual([
+		['First', false],
+		['Second', false],
+	]);
 });

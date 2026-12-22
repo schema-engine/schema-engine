@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { createFormEngine } from '@schema-engine/forms';
 import { resolveFormEngine } from '@/contexts/resolve-form-engine';
-import { renderWithOwningFormEngine } from '@/contexts/form-engine-owner';
+import { renderInScope } from '@/contexts/form-engine-owner';
 
 afterEach(() => {
 	document.body.replaceChildren();
@@ -53,7 +53,7 @@ test('resolves an explicit engine or the owning render without reporting', () =>
 	document.body.append(host);
 
 	expect(resolveFormEngine(host, engine)).toBe(engine);
-	expect(renderWithOwningFormEngine(engine, () => resolveFormEngine(host))).toBe(engine);
+	expect(renderInScope({ engine }, () => resolveFormEngine(host))).toBe(engine);
 
 	expect(output).not.toHaveBeenCalled();
 });

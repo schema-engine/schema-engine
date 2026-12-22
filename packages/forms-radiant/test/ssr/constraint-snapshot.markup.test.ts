@@ -304,3 +304,35 @@ describe('standalone element constraints', () => {
 		);
 	});
 });
+
+describe('the host of a static element', () => {
+	const rule = ($type: string) => [{ field: 'mode', operator: 'equals', value: 'x', $type }];
+	const inFieldset = (group: Record<string, unknown>, send: Record<string, unknown> = {}) => [
+		{
+			$type: 'fieldSet',
+			id: 'group',
+			name: 'group',
+			...group,
+			elements: [{ $type: 'submit', label: 'Send', ...send }],
+		},
+	];
+
+	test.each([
+		['its container can disable it', inFieldset({ constraints: rule('disable') }), 1],
+		['its container can require it', inFieldset({ constraints: rule('require') }), 1],
+		['its own constraint enables it', inFieldset({}, { id: 'send', constraints: rule('enable') }), 1],
+		['its container only hides', inFieldset({ constraints: rule('hide') }), 0],
+		['its own constraint only shows it', inFieldset({}, { id: 'send', constraints: rule('show') }), 0],
+		['its container is always disabled', inFieldset({ disabled: true }), 0],
+		['it is always disabled', inFieldset({}, { id: 'send', disabled: true }), 0],
+	])('renders it again only when its state can change: %s', (_case, elements, live) => {
+		const engine = createFormEngine({ elements: schemaFormRegistrations });
+		const config = engine.validateForm({ id: 'live', steps: [{ id: 'main', title: 'Main', elements }] });
+		const html = withRadiantServerCustomElementRenderBridge(() =>
+			renderToString(jsx(RecipeRenderer, { config, engine, recipe: undefined }), { mode: 'hydrate' }),
+		);
+
+		expect(html).toContain('Send');
+		expect(html.match(/<se-live-element/g) ?? []).toHaveLength(live);
+	});
+});

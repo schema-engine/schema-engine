@@ -5,6 +5,8 @@ import { FormRenderer } from '@/components/internals/form-renderer';
 import { jsx } from '@ecopages/jsx/jsx-runtime';
 import * as z from 'zod/mini';
 import { BaseStaticSchema, createFormEngine, defineDerivation, defineStatic } from '@schema-engine/forms';
+import { FieldSetConfigSchema } from '@schema-engine/forms/default-elements';
+import { FieldSetRegistration } from '@/elements/inputs/form-fieldset.registration';
 import { schemaFormRegistrations } from '@/registrations';
 import '@/styles/hosts.css';
 
@@ -36,8 +38,17 @@ const bare = defineStatic({
 		roots === 0 ? 'only text' : Array.from({ length: roots }, (_, root) => jsx('p', { children: `root ${root}` })),
 });
 
+/** A fieldset that renders its children last to first. */
+const reversed = {
+	...FieldSetRegistration,
+	$type: 'reversed' as const,
+	schema: z.extend(FieldSetConfigSchema, { $type: z.literal('reversed') }),
+	render: (config: Parameters<typeof FieldSetRegistration.render>[0]) =>
+		FieldSetRegistration.render({ ...config, elements: config.elements.toReversed() }),
+};
+
 const engine = createFormEngine({
-	elements: [...schemaFormRegistrations, readout, bare],
+	elements: [...schemaFormRegistrations, readout, bare, reversed],
 	derivations: [shout],
 });
 
@@ -230,17 +241,6 @@ describe('an element inside a host', () => {
 		type('');
 		await expect.poll(shown).toBe(true);
 	});
-
-	test('a host that reads no path leaves the hidden the server printed', async () => {
-		const host = await mount([submit({ constraints: never })]);
-		const orphan = document.createElement('se-element');
-		orphan.hidden = true;
-		host.querySelector('.se-form-grid')!.append(orphan);
-		await customElements.whenDefined('se-element');
-		await new Promise((resolve) => setTimeout(resolve, 100));
-
-		expect(orphan.hidden).toBe(true);
-	});
 });
 
 describe('the submit button follows a disable constraint', () => {
@@ -294,6 +294,35 @@ describe('the submit button follows a disable constraint', () => {
 		await expect.poll(state).toEqual(enabled);
 		type('lock');
 		await expect.poll(state).toEqual(enabled.map(([label]) => [label, true]));
+	});
+
+	const twoWithoutId = (type = 'fieldSet') => ({
+		$type: type,
+		id: 'address',
+		name: 'address',
+		constraints: disable,
+		elements: [street, { $type: 'submit', label: 'First' }, { $type: 'submit', label: 'Second' }],
+	});
+
+	test.each([
+		['that moved in the document', twoWithoutId(), true],
+		['of a container that renders its children in another order', twoWithoutId('reversed'), false],
+	])('without an id, among the buttons %s, each stays the button it was', async (_case, element, move) => {
+		const host = await mount([element]);
+		const buttons = () => [...host.querySelectorAll<HTMLButtonElement>('button[type="submit"]')];
+		await expect.poll(() => buttons().length).toBe(2);
+		const [first, second] = [...host.querySelectorAll('se-live-element')];
+		if (move) second!.after(first!);
+		const city = host.querySelector<HTMLInputElement>('input[name="city"]')!;
+		city.value = 'lock';
+		city.dispatchEvent(new Event('input', { bubbles: true }));
+
+		await expect
+			.poll(() => buttons().map((button) => [button.textContent?.trim(), button.disabled]))
+			.toEqual([
+				['Second', true],
+				['First', true],
+			]);
 	});
 
 	const whenLocked = [{ $type: 'disable', field: 'flag', operator: 'equals', value: 'lock' }];

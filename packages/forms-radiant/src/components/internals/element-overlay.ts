@@ -1,3 +1,4 @@
+import type { ElementPlace } from '../../contexts/form-engine-owner.js';
 import { isRenderedRequired } from '../../lib/field-rules.js';
 import type { RenderedConstraints } from '../../lib/participation-snapshot.js';
 
@@ -21,6 +22,7 @@ export interface ElementOverlay {
 	readonly unset: readonly string[];
 	/** The disabled and required state the form held for the element in the render that printed its host. */
 	readonly printed?: { readonly disabled: boolean; readonly required: boolean };
+	readonly place?: ElementPlace;
 }
 
 /** Whether `JSON.stringify` and `JSON.parse` give `value` back as it is: plain data of strings, numbers and booleans. */

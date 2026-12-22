@@ -5,29 +5,20 @@ import {
 	getElementChildren,
 	getValueAtPath,
 	isFieldRequired,
-	composeParticipationPath,
 	resolveBoundProps,
 	type BaseValidationRule,
-	type FormEngineRuntime as CoreFormEngine,
 	type FormRuntime,
 } from '@schema-engine/forms';
 import { selectFieldState } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../../contexts/form-instance-context.js';
-import {
-	renderWithConstraintValues,
-	renderWithInitialValues,
-	renderWithOwningFormEngine,
-	renderWithParticipation,
-	renderWithRowIds,
-} from '../../contexts/form-engine-owner.js';
+import { renderInScope } from '../../contexts/form-engine-owner.js';
 import { resolveFormEngine } from '../../contexts/resolve-form-engine.js';
 import { followWhileConnected } from '../../lib/follow-while-connected.js';
-import { constraintsFromParticipation, followsFormState } from '../../lib/participation-snapshot.js';
+import { constraintsFromParticipation } from '../../lib/participation-snapshot.js';
 import {
 	applyElementOverlay,
 	ELEMENT_HOST_TAG,
 	LIVE_ELEMENT_HOST_TAG,
-	noDerived,
 	withFormState,
 	type ElementOverlay,
 } from './element-overlay.js';
@@ -45,8 +36,7 @@ import {
  * evaluates nothing itself, and it agrees with validation and with the other renderer. The view passes whether the
  * element is hidden as the plain `hidden` attribute, which is the one source of truth until the instance has a container:
  * the host writes the native `hidden` property and declares no binding for it, because a `@bindTo` on `hidden` would
- * make the Radiant server bridge drop the attribute whenever the prop is false. A host with no path has no state to
- * read, so it leaves `hidden` as printed.
+ * make the Radiant server bridge drop the attribute whenever the prop is false.
  *
  * @element se-element
  */
@@ -89,7 +79,7 @@ export class ElementHost extends RadiantElement {
 
 	protected apply(): void {
 		const { runtime, fieldPath } = this;
-		if (!runtime || !fieldPath) return;
+		if (!runtime) return;
 		this.hidden = selectFieldState(runtime.container.getSnapshot(), fieldPath).hidden;
 	}
 }
@@ -112,30 +102,13 @@ interface BoundRead {
 const sameGiven = (left: Given, right: Given): boolean =>
 	(Object.keys(right) as (keyof Given)[]).every((key) => Object.is(left[key], right[key]));
 
-/** A path without the row indices a rendered path has, so an element of a row matches the one the config writes. */
-const withoutRows = (path: string): string =>
-	path
-		.split('.')
-		.filter((segment) => !/^\d+$/.test(segment))
-		.join('.');
+/** The children of an element or a step, as the config holds them. */
+const childrenOf = (around: object): readonly object[] =>
+	(getElementChildren(around) as readonly object[] | undefined) ?? [];
 
-/**
- * The elements among `elements` and the children of each that `matches`, which is given the path the participation
- * keys an element by, without row indices.
- */
-function findElements(
-	elements: readonly object[],
-	matches: (element: Readonly<Record<string, unknown>>, path: string) => boolean,
-	scope = '',
-): ReadonlyArray<Readonly<Record<string, unknown>>> {
-	return (elements as ReadonlyArray<Readonly<Record<string, unknown>>>).flatMap((element) => {
-		const name = typeof element.name === 'string' && element.name ? element.name : undefined;
-		const path = name && (scope ? `${scope}.${name}` : name);
-		const children = (getElementChildren(element) as readonly object[] | undefined) ?? [];
-		const found = matches(element, composeParticipationPath(element, path, scope)) ? [element] : [];
-		return [...found, ...findElements(children, matches, path ?? scope)];
-	});
-}
+/** Every element inside `around`, each before its own children. */
+const elementsIn = (around: object): readonly object[] =>
+	childrenOf(around).flatMap((element) => [element, ...elementsIn(element)]);
 
 /**
  * The host of an element that binds a prop or its default to a derivation, or of a static whose disabled or required
@@ -145,13 +118,15 @@ function findElements(
  * @remarks
  * The server prints the element with the props the results it holds give, as children of the host, and the host keeps
  * those nodes until the runtime gives it other props. It recovers the element as the form's config wrote it, from the
- * runtime, by the `id` it carries (a field with a bound default and no `id`, by its path), since a config can hold what
- * attributes cannot (a function, a class instance, a bigint); the attributes carry only what the renderer added to it. It follows the runtime's container and the
- * runtime, since an answer that settles changes no snapshot of the container.
+ * runtime, by its `id`, or by its place in the config when it has none, since a config can hold what attributes cannot
+ * (a function, a class instance, a bigint); the attributes carry only what the renderer added to it. It follows the
+ * runtime's container and the runtime, since an answer that settles changes no snapshot of the container.
  *
  * The element is rendered again only when what it was given changes: the props its results give, the state the form
- * holds for it, or the value of its field. A static that reads no result was printed with what it resolves to now, so
- * the host keeps those nodes until the state changes.
+ * holds for it, or the value of its field. So a host that moves in the document keeps its nodes. A static that reads no
+ * result was printed with what it resolves to now, so while the host shows what the view printed it compares with the
+ * state of that print. What the results were in that print is in no attribute, so an element that reads one is rendered
+ * once when its host first has a runtime.
  *
  * A host reads its results whether or not its element takes part: the runtime starts nothing the form does not want
  * (see `FormRuntime.getDerived`), so the read of a hidden host, which stays in the document, asks for nothing.
@@ -187,33 +162,19 @@ export class LiveElementHost extends ElementHost {
 	@state private props?: unknown;
 	/** The element as the config wrote it, `null` once it was looked for and not found, until then `undefined`. */
 	private authored?: Readonly<Record<string, unknown>> | null;
+	/** What the renderer added, read from {@link overlayJson} when the element is looked for. */
+	private overlay: ElementOverlay = { set: {}, unset: [] };
 	private given?: Given;
-	/** Whether the host has read once what the server or the first client render printed. */
-	private seeded = false;
-	private parsedOverlay?: { readonly json: string; readonly overlay: ElementOverlay };
 
 	@onUpdated(['elementId', 'overlayJson', 'fieldPath'])
 	onElement(): void {
-		this.forgetElement();
+		this.authored = undefined;
+		this.given = undefined;
 		this.apply();
 	}
 
-	private forgetElement(): void {
-		this.authored = undefined;
-		this.given = undefined;
-	}
-
-	/** The overlay attribute, read once for each value it has. */
-	private get overlay(): ElementOverlay {
-		if (this.parsedOverlay?.json !== this.overlayJson) {
-			const overlay: ElementOverlay = this.overlayJson ? JSON.parse(this.overlayJson) : { set: {}, unset: [] };
-			this.parsedOverlay = { json: this.overlayJson, overlay };
-		}
-		return this.parsedOverlay.overlay;
-	}
-
 	protected override observe(runtime: FormRuntime): () => void {
-		this.forgetElement();
+		this.authored = undefined;
 		const stopContainer = super.observe(runtime);
 		const stopRuntime = runtime.subscribe(() => this.apply());
 		return () => {
@@ -227,7 +188,10 @@ export class LiveElementHost extends ElementHost {
 		const { runtime, fieldPath } = this;
 		const engine = resolveFormEngine(this);
 		if (!runtime || !engine) return;
-		if (this.authored === undefined) this.authored = this.findAuthored(runtime, engine);
+		if (this.authored === undefined) {
+			if (this.overlayJson) this.overlay = JSON.parse(this.overlayJson);
+			this.authored = this.findAuthored(runtime);
+		}
 		const { authored } = this;
 		if (!authored) return;
 		const resolved = resolveBoundProps(engine, authored, runtime.getDerived);
@@ -235,20 +199,11 @@ export class LiveElementHost extends ElementHost {
 		const { rules } = authored as { readonly rules?: ReadonlyArray<BaseValidationRule> };
 		const state = constraintsFromParticipation(participation, fieldPath, isFieldRequired(rules));
 		const kind = engine.elements.get(String(authored.$type))?.kind;
-		/**
-		 * A static that reads no result was printed with what it resolves to now, so its server nodes are kept until that
-		 * or its state changes.
-		 */
 		const { printed } = this.overlay;
-		if (
-			!this.seeded &&
-			kind === 'static' &&
-			printed &&
-			!Object.keys((resolved as BoundRead).derived ?? {}).length
-		) {
+		const reads = Object.keys((resolved as BoundRead).derived ?? {}).length > 0;
+		if (this.props === undefined && printed && kind === 'static' && !reads) {
 			this.given = { resolved, ...printed, value: undefined };
 		}
-		this.seeded = true;
 		const given: Given = {
 			resolved,
 			disabled: state.shouldDisable,
@@ -260,52 +215,19 @@ export class LiveElementHost extends ElementHost {
 		this.props = withFormState(applyElementOverlay(resolved, this.overlay), state);
 	}
 
-	/**
-	 * The element as the form's config wrote it.
-	 *
-	 * @remarks An element with no `id`, a static or a field with a bound default, is found by its path among the elements
-	 * of the step around the host. Several at one path there are told apart by their order, which their hosts print in.
-	 * `null` says the config holds no such element, so it is not looked for again; `undefined` that the document does not
-	 * tell them apart yet.
-	 */
-	private findAuthored(
-		runtime: FormRuntime,
-		engine: CoreFormEngine,
-	): Readonly<Record<string, unknown>> | null | undefined {
-		const { elementId, fieldPath } = this;
-		const { steps } = runtime.config;
-		if (elementId) {
-			return (
-				findElements(
-					steps.flatMap((step) => step.elements),
-					(element) => element.id === elementId,
-				)[0] ?? null
-			);
-		}
-		const around = this.closest('[data-se-step]');
-		const configPath = withoutRows(fieldPath);
-		const { participation } = runtime.container.getSnapshot();
-		const found = findElements(
-			steps
-				.filter((step) => !around || step.id === around.getAttribute('data-se-step'))
-				.flatMap((step) => step.elements),
-			(element, path) =>
-				!element.id &&
-				withoutRows(path) === configPath &&
-				(engine.elements.get(String(element.$type))?.kind === 'static'
-					? followsFormState(
-							participation,
-							fieldPath,
-							Boolean((element as { readonly constraints?: readonly unknown[] }).constraints?.length),
-						)
-					: resolveBoundProps(engine, element, noDerived) !== element),
-		);
-		if (found.length <= 1) return found[0] ?? null;
-		const hosts = [...(around?.querySelectorAll(LIVE_ELEMENT_HOST_TAG) ?? [])].filter(
-			(host) =>
-				host.getAttribute('data-se-element-path') === fieldPath && !host.getAttribute('data-se-element-id'),
-		);
-		return hosts.length === found.length ? found[hosts.indexOf(this)] : undefined;
+	/** The element as the form's config wrote it, `null` when the config holds no such element. */
+	private findAuthored({ config }: FormRuntime): Readonly<Record<string, unknown>> | null {
+		const { elementId } = this;
+		const found = elementId
+			? config.steps
+					.flatMap(elementsIn)
+					.find((element) => (element as { readonly id?: unknown }).id === elementId)
+			: this.overlay.place?.at
+					?.split('.')
+					.reduce<object | undefined>((around, index) => around && childrenOf(around)[Number(index)], {
+						elements: config.steps,
+					});
+		return (found as Readonly<Record<string, unknown>> | undefined) ?? null;
 	}
 
 	override render(): JsxRenderable {
@@ -315,20 +237,19 @@ export class LiveElementHost extends ElementHost {
 		if (props === undefined || !registration || !engine || !runtime) return this.slotted;
 		const { values, rowIds, participation } = runtime.container.getSnapshot();
 		const rendered =
-			registration.kind === 'input' && this.fieldPath
+			registration.kind === 'input'
 				? { ...(props as object), defaultValue: getValueAtPath(values, this.fieldPath) }
 				: props;
-		return renderWithConstraintValues(values, () =>
-			renderWithInitialValues(values, () =>
-				renderWithRowIds(rowIds, () =>
-					renderWithParticipation(participation, () =>
-						renderWithOwningFormEngine(
-							engine,
-							() => registration.render(rendered as never) as JsxRenderable,
-						),
-					),
-				),
-			),
+		return renderInScope(
+			{
+				engine,
+				values,
+				initialValues: values,
+				rowIds,
+				participation,
+				place: { stateful: false, ...this.overlay.place, elements: childrenOf(authored) },
+			},
+			() => registration.render(rendered as never) as JsxRenderable,
 		);
 	}
 }

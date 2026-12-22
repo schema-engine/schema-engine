@@ -16,6 +16,7 @@ import type { RadiantRecipeAdapterPayload } from '../../recipes/types.js';
 import { createFormMeta } from '../../lib/instance-view.js';
 import { FormElements } from './form-elements.js';
 import { GridContainer } from './grid-container.js';
+import { renderInScope } from '../../contexts/form-engine-owner.js';
 import { FormStep } from '../form-step.js';
 
 function LayoutThemeStyle({ themeId, css }: { themeId: string; css: string }): JsxRenderable {
@@ -85,20 +86,27 @@ export function RecipeRenderer({
 									{...grid.attributes}
 									style={grid.style}
 								>
-									<FormElements
-										elements={step.elements}
-										engine={engine}
-										initialValues={values}
-										values={values}
-										constraintContext={{
-											values,
-											initialValues: values,
-											rowIds,
-											participation: participation.skippedSteps.includes(step.id)
-												? resolveParticipation(config.steps, values, { shownStep: step.id })
-												: participation,
-										}}
-									/>
+									{renderInScope(
+										{ place: { at: String(index), elements: step.elements, stateful: false } },
+										() => (
+											<FormElements
+												elements={step.elements}
+												engine={engine}
+												initialValues={values}
+												values={values}
+												constraintContext={{
+													values,
+													initialValues: values,
+													rowIds,
+													participation: participation.skippedSteps.includes(step.id)
+														? resolveParticipation(config.steps, values, {
+																shownStep: step.id,
+															})
+														: participation,
+												}}
+											/>
+										),
+									)}
 								</div>
 							</GridContainer>
 						) : null}
