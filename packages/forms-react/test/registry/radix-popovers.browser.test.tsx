@@ -1,22 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { DatePicker } from '../../../../registry/shared/primitives/date-picker';
 import { DateRangePicker } from '../../../../registry/shared/primitives/date-range-picker';
 import { PhoneInput } from '../../../../registry/shared/primitives/phone-input';
-
-/**
- * A Radix install gets shadcn's Radix `popover` and `button` and the port's own popover button.
- *
- * @remarks The other tests resolve these to Base UI shaped parts, whose triggers take `render`, which Radix's do not.
- */
-vi.mock('@/components/ui/popover', () => import('../../../../registry/radix/ui/popover'));
-vi.mock('@/components/ui/button', () => import('../../../../registry/radix/ui/button'));
-vi.mock(
-	'@/components/ui/schema-engine/components/popover-button',
-	async () => await import('../../../../registry/radix/primitives/popover-button'),
-);
-vi.mock('@/components/ui/command', () => import('../../../../registry/radix/ui/command'));
 
 describe('the popovers of a Radix install', () => {
 	test.each([

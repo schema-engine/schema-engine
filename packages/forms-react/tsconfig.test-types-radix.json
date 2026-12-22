@@ -9,10 +9,10 @@
 				"../../registry/radix/primitives/*",
 				"../../registry/shared/primitives/*"
 			],
-			"@/components/schema-engine/forms/*": ["../../registry/shared/forms/*"],
-			// The shared registrations reach the shared slider wrapper, which the Radix port replaces with its own, so its
-			// `ui/slider` is the one component no Radix app installs.
-			"@/components/ui/slider": ["./.storybook/ui/slider.tsx"],
+			"@/components/schema-engine/forms/*": [
+				"../../registry/radix/overlays/forms/*",
+				"../../registry/shared/forms/*"
+			],
 			"@/components/ui/*": ["../../registry/radix/ui/*"],
 			"@/*": ["./src/*"],
 			"@/lib/utils": ["./.storybook/lib/utils.ts"]

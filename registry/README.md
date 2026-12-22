@@ -4,7 +4,7 @@ The registry ships three component-base ports. Pick the aggregate that matches y
 
 Registry field and recipe components are plain React TSX; consumers compile them with their app `jsx` settings (typically `react-jsx`). Shared registry imports resolve `@schema-engine/forms-react` through its package exports, keeping providers and hooks on the same runtime instance.
 
-Form elements and view recipes live in `registry/shared/forms`. Each base only owns Schema Engine primitives and the wrappers it has to override: the Radix slider and seven React Aria overlays. The shared slider and the Radix one render their library's own parts instead of your `ui/slider`, since shadcn's passes nothing to the thumb a screen reader lands on. A select of several options is one wrapper over a `multiple-select` primitive in the Base UI and Radix ports, since only Base UI's `ui/select` takes several values itself; the React Aria overlay uses React Aria's own multiple selection.
+Form elements and view recipes live in `registry/shared/forms`. Each base only owns Schema Engine primitives and the wrappers it has to override: the Radix slider and seven React Aria overlays. The shared slider and the Radix one render their library's own parts instead of your `ui/slider`, since shadcn's passes nothing to the thumb a screen reader lands on: style those two in the copied `form-slider.tsx`, where your changes to `ui/slider` do not reach. A select of several options is one wrapper over a `multiple-select` primitive in the Base UI and Radix ports, since only Base UI's `ui/select` takes several values itself; the React Aria overlay uses React Aria's own multiple selection.
 The generated root `registry.json` lists all three ports and resolves each source path from the repository root. Shared implementations remain in `registry/shared`; the catalog selects a base-specific override where one exists. This keeps every source path inside the registry root for the shadcn CLI.
 
 ## Base UI (default)
@@ -112,8 +112,9 @@ and `recipes/registrations/`): those import their siblings relatively, so here t
 override replaces, and they hold no props of a component (`registry/aria/tsconfig.json`, `registry/radix/tsconfig.json`).
 `registry/<base>/type-tests` holds callers written against an earlier primitive, which have to keep typechecking.
 
-The browser tests, Storybook and the docs render the Base UI kit, and a test of a Radix or React Aria file renders that
-port's components (`packages/forms-react/vitest.config.ts`).
+The browser tests, Storybook and the docs render the Base UI port. The `radix-*` and `aria-*` tests of
+`packages/forms-react/test/registry` run in a project of their own (`browser-radix`, `browser-aria`), where every import,
+the shared files' included, resolves to what an app of that port installs (`packages/forms-react/vitest.config.ts`).
 
 Run `pnpm --filter @schema-engine/registry-files check-types` to check all four
 registry source configurations; Turbo includes this workspace in `check-types`.

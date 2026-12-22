@@ -28,11 +28,6 @@ import { FormNumber } from '@/components/schema-engine/forms/inputs/form-number'
 import { FormArrayElements } from '../../../../registry/aria/overlays/forms/inputs/form-array-elements';
 import { FormInput } from '@/components/schema-engine/forms/inputs/form-input';
 
-vi.mock(
-	'@/components/ui/schema-engine/components/number-field',
-	() => import('../../../../registry/aria/primitives/number-field'),
-);
-
 const engine = createFormEngine({
 	elements: [
 		defineInput({ ...ArrayElementContract, render: FormArrayElements }),

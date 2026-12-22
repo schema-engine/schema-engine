@@ -7,12 +7,6 @@ import { SliderElementRegistration } from '@/components/schema-engine/forms/inpu
 import { SubmitButtonElementRegistration } from '@/components/schema-engine/forms/actions/submit-button.registration';
 import { FormRenderer } from '@/components/internals/form-renderer';
 
-/** The config alias resolves the form element to the shared one, so the Radix port's override stands in for it, as the catalog selects it. */
-vi.mock(
-	'@/components/schema-engine/forms/inputs/form-slider',
-	async () => await import('../../../../registry/radix/overlays/forms/inputs/form-slider'),
-);
-
 const engine = createFormEngine({ elements: [SliderElementRegistration, SubmitButtonElementRegistration] });
 
 /** Moves focus to the slider from code, as an application does. */
@@ -97,5 +91,11 @@ describe('the Radix slider', () => {
 		await userEvent.click(screen.getByRole('button', { name: 'Focus volume' }));
 
 		expect(screen.getByRole('slider')).toHaveFocus();
+	});
+
+	test('takes focus on its thumb with autoFocus', async () => {
+		renderSlider({ autoFocus: true });
+
+		await expect.poll(() => document.activeElement).toBe(await screen.findByRole('slider'));
 	});
 });
