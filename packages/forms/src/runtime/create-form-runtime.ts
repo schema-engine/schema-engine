@@ -260,6 +260,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 					fetch: engine.fetch,
 					origins: engine.getDerivationOrigins?.() ?? [],
 					read: () => container.getSnapshot(),
+					readServer: () => container.getServerSnapshot(),
 					onChange: () => publish(),
 					unverified: getUnverifiedDerivations(config),
 					configs: getDerivationConfigs(config),
@@ -274,6 +275,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	 * another function could show a list the checks do not judge by.
 	 */
 	const getDerived = derivedResults?.get ?? (() => undefined);
+	const getServerDerived = derivedResults?.getServer ?? (() => undefined);
+	const retryDerived = derivedResults?.retry ?? (() => undefined);
 	let operation: Operation | undefined;
 	const { container, internals } = createRuntimeContainer(
 		{
@@ -347,9 +350,20 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	let triggerAbort = new AbortController();
 	const listeners = new Set<() => void>();
 
+	/**
+	 * Tells the subscribers of the runtime, each on its own.
+	 *
+	 * @remarks A listener that throws is logged, so it keeps neither the others from hearing nor the command that publishes from ending.
+	 */
 	const publish = (): void => {
 		version += 1;
-		for (const listener of listeners) listener();
+		for (const listener of listeners) {
+			try {
+				listener();
+			} catch (error) {
+				logger.error('A subscriber of the form runtime failed.', loggableError(error));
+			}
+		}
 	};
 
 	interface Derived {
@@ -544,6 +558,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		setValue: (name, value) => container.setValue(name, value),
 		getValue: (name) => container.getValue(name),
 		getDerived,
+		retryDerived,
 		validate: () => {
 			host.sync?.();
 			return container.validate();
@@ -1178,7 +1193,11 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		const { values: current } = container.getSnapshot();
 		if (Object.is(reportedValues, current)) return;
 		reportedValues = current;
-		onChange?.(current);
+		try {
+			onChange?.(current);
+		} catch (error) {
+			logger.error('The onChange callback failed.', loggableError(error));
+		}
 	}
 
 	function onContainerChange(): void {
@@ -1225,6 +1244,8 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			};
 		},
 		getDerived,
+		getServerDerived,
+		retryDerived,
 		getSnapshot,
 		getServerSnapshot: () => serverSnapshot,
 		subscribe(listener) {

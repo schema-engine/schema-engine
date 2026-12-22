@@ -21,7 +21,8 @@ const unmount = runtime.mount(); // form_mount once per runtime, and the change 
 runtime.container; // the form state
 runtime.getSnapshot(); // { submission: { status, failures, submitCount }, current, navigating, steps }; `FormWizard` is its `current`, `steps`, `navigating` and `next`/`back`/`goTo`
 runtime.getServerSnapshot();
-runtime.getDerived('years-left'); // the held result of a derivation (idle, pending, ready or error), computed when read; `context.form.getDerived` in an action answers the same; an asynchronous one (`async: true`) is `idle` with reason `unmounted` until `mount()` and tells `subscribe` listeners when it settles
+runtime.getDerived('years-left'); // the held result of a derivation (idle, pending, ready or error), computed when read; `context.form.getDerived` in an action answers the same, and `retryDerived(id)` asks a failed one again; an asynchronous one (`async: true`) is `idle` with reason `unmounted` until `mount()` and tells `subscribe` listeners when it settles
+runtime.getServerDerived('years-left'); // the result before mount, over the server snapshot: a renderer's `getServerSnapshot`
 runtime.subscribe(listener);
 
 await runtime.next(); // NavigationOutcome
@@ -164,6 +165,9 @@ so they cannot go stale.
 
 ## Rules
 
+- **Listeners.** A `subscribe` listener or an `onChange` that throws is logged and stops nothing: the other
+  listeners hear the change, the command ends and a check waiting for a derived answer settles. Neither is awaited, so the
+  rejection of an async one is the application's; the runtime awaits `onSubmit`, `onAction` and `onActionResults`.
 - **One lock.** Navigation and submission share it, so Next and submit cannot interleave. `begin` is
   synchronous: a second command in the same tick is `busy`.
 - **Reset.** The container snapshot's `generation` goes up on every reset. When it changes the runtime revokes

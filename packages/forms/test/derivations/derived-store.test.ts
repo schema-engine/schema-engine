@@ -25,6 +25,7 @@ function store(derivations: Array<{ $type: string; id: string; inputs: Record<st
 		origins: [],
 		onChange: vi.fn(),
 		read: () => source as never,
+		readServer: () => source as never,
 		unverified: new Set(),
 	});
 }
