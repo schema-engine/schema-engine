@@ -247,6 +247,11 @@ describe.each(cases)(
 			await expect.poll(shown).toEqual(expect.arrayContaining(['Siamese', 'Persian']));
 			expect(shown()).not.toContain('Labrador');
 			await close?.();
+
+			await open?.();
+			await expect.poll(shown).toEqual(expect.arrayContaining(['Siamese', 'Persian']));
+			expect(shown(), 'a list opened after the change').not.toContain('Labrador');
+			await close?.();
 		});
 
 		test('keeps a choice the new list does not hold, refuses the submission until the list holds it again', async () => {

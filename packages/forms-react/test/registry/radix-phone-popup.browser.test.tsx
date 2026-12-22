@@ -11,9 +11,9 @@ test('the last country of the Radix phone popup can be reached on a short page',
 	const list = await screen.findByRole('listbox');
 	const last = within(list).getAllByRole('option').at(-1)!;
 
+	await userEvent.wheel(list, { delta: { y: 100_000 } });
 	await expect
-		.poll(async () => {
-			await userEvent.wheel(list, { delta: { y: 5000 } });
+		.poll(() => {
 			const { left, top, height } = last.getBoundingClientRect();
 			return last.contains(document.elementFromPoint(left + 20, top + height / 2));
 		})
