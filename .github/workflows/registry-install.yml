@@ -84,7 +84,6 @@ jobs:
               id: pins
               run: |
                   echo "shadcn=$(node scripts/check-registry-install.ts --print-version shadcn)" >> "$GITHUB_OUTPUT"
-                  echo "playwright=$(node scripts/check-registry-install.ts --print-version playwright)" >> "$GITHUB_OUTPUT"
                   echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
             # The app installs shadcn's dependencies, which the repository's lockfile does not hold. The key holds the shadcn
@@ -95,12 +94,6 @@ jobs:
                   path: ${{ steps.pins.outputs.store }}
                   key: registry-install-store-${{ runner.os }}-${{ steps.pins.outputs.shadcn }}-${{ hashFiles('pnpm-lock.yaml') }}
                   restore-keys: registry-install-store-${{ runner.os }}-${{ steps.pins.outputs.shadcn }}-
-
-            - name: Cache the browsers
-              uses: actions/cache@v4
-              with:
-                  path: ~/.cache/ms-playwright
-                  key: registry-install-browsers-${{ runner.os }}-${{ steps.pins.outputs.playwright }}
 
             # The published run reads nothing of the workspace but the files of the script, so it needs no install.
             - name: Install

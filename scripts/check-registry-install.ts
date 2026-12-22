@@ -152,7 +152,7 @@ function runSmoke(app: string): Pick<Result, 'smokeFailed' | 'smokePassed'> {
 		return `${name}@${version}`;
 	});
 	must('pnpm', ['add', '-D', ...versions, `playwright@${PLAYWRIGHT_VERSION}`], app);
-	must('pnpm', ['exec', 'playwright', 'install', ...(process.env.CI ? ['--with-deps'] : []), 'chromium'], app);
+	must('pnpm', ['exec', 'playwright', 'install', 'chromium'], app);
 
 	mkdirSync(join(app, 'src', 'smoke'), { recursive: true });
 	writeFileSync(join(app, 'vitest.config.ts'), VITEST_CONFIG);
@@ -178,10 +178,8 @@ function runSmoke(app: string): Pick<Result, 'smokeFailed' | 'smokePassed'> {
 function main(): number {
 	const print = process.argv.indexOf('--print-version');
 	if (print !== -1) {
-		const versions: Record<string, string> = { shadcn: SHADCN_VERSION, playwright: PLAYWRIGHT_VERSION };
-		const version = versions[process.argv[print + 1] ?? ''];
-		if (!version) throw new Error(`--print-version takes ${Object.keys(versions).join(' or ')}.`);
-		process.stdout.write(`${version}\n`);
+		if (process.argv[print + 1] !== 'shadcn') throw new Error('--print-version takes shadcn.');
+		process.stdout.write(`${SHADCN_VERSION}\n`);
 		return 0;
 	}
 	const options = parseArgs(process.argv.slice(2), join(tmpdir(), 'schema-engine-registry-install'));
