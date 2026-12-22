@@ -59,6 +59,10 @@ A debounce is owned by the caller: `createDebounceScope()` makes the state, one 
 the same scope, field path and request, whatever the value. The replaced call shares the new call's outcome when the
 value is the same, and resolves `skipped` when it differs.
 
+The answers of the async rules are owned the same way, in a `Map` on the context (`answerCache`): the form state
+container keeps one until a reset, `runValidationPlan` makes one for its run, so each `validateFormValues` call starts
+empty, and `createValidationContext()` makes one unless given one. An answer is never shared between owners.
+
 A check also has a signal, `context.signal`, which aborts when a newer recorded check of the same field replaces it, when
 the form resets and when the runtime unmounts; `createValidationContext({ signal })` sets it, and `createSchema` binds
 `context.fetch` to it. A debounced call is given a signal of its own that aborts only when every call waiting for its

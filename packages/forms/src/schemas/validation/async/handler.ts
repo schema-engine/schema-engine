@@ -2,10 +2,9 @@ import * as z from 'zod/mini';
 import type { FormFetch } from '../../../lib/form-fetch.js';
 import { formDataEntries } from '../../../lib/form-data-entries.js';
 import { fetchUntil, unbound } from '../../../lib/form-fetch.js';
-import { asyncRequestKey, asyncValidationCacheFor, type AsyncValidationRequest } from './cache.js';
+import { asyncRequestKey, readAnswer, writeAnswer, type AsyncValidationRequest } from './cache.js';
 import { isOwnAsyncPayloadKey, type AsyncRule, type ValidationContext } from '../types.js';
 import { isEmpty } from '../empty.js';
-import { isPlainObject } from '../../../lib/is-plain-object.js';
 import { exactKey } from '../../../lib/exact-key.js';
 import { sameContent } from '../../../lib/same-content.js';
 import { REPORTED_PARAMS, REPORTED_TEXT, ValidationSuperseded, ValidationUnavailable } from '../errors.js';
@@ -182,11 +181,12 @@ async function answered<TAnswer, TRead>(
 	request: AnswerRequest<TAnswer, TRead>,
 ): Promise<TRead> {
 	const { cacheKey } = request;
+	const { answerCache } = context;
 	const kept =
-		request.disableCache || cacheKey === undefined
+		request.disableCache || cacheKey === undefined || !answerCache
 			? undefined
-			: { key: cacheKey, cache: asyncValidationCacheFor(context.fetch) };
-	const cached = kept?.cache.get(kept.key, request.cacheTTL);
+			: { cache: answerCache, key: cacheKey };
+	const cached = kept && readAnswer(kept.cache, kept.key, request.cacheTTL);
 	if (cached !== undefined) return request.read(cached as TAnswer);
 
 	const ask = async (fetch: FormFetch, signal: AbortSignal | undefined): Promise<TAnswer> => {
@@ -216,7 +216,7 @@ async function answered<TAnswer, TRead>(
 		answer = outcome.value;
 	}
 	const read = request.read(answer);
-	kept?.cache.set(kept.key, answer, request.cacheTTL);
+	if (kept) writeAnswer(kept.cache, kept.key, answer, request.cacheTTL);
 	return read;
 }
 

@@ -19,7 +19,7 @@ import {
 	getValidationRulesForElement,
 	isFieldRequired,
 } from '../schemas/validation/utils.js';
-import type { BaseValidationRule, CheckSignal, RequiredRule } from '../schemas/validation/types.js';
+import type { AsyncAnswerCache, BaseValidationRule, CheckSignal, RequiredRule } from '../schemas/validation/types.js';
 import type { ValidationRegistry } from '../schemas/validation/validation-registry.js';
 import type { DebounceScope } from '../lib/debounce.js';
 import {
@@ -76,6 +76,8 @@ export interface ValidateFieldValueInput extends EffectiveRulesInput {
 	 * @remarks Required: a fresh scope per call delays debounced rules without coalescing them.
 	 */
 	debounceScope: DebounceScope;
+	/** The answers of the async rules for this caller's form lifetime; an empty one when omitted. */
+	answerCache?: AsyncAnswerCache;
 	/**
 	 * Ends the check's requests when it aborts: see {@link ValidationContext.signal}.
 	 *
@@ -366,6 +368,7 @@ export async function validateFieldValue({
 	fieldPath,
 	registry,
 	debounceScope,
+	answerCache,
 	inheritedRequired,
 	requiredByConstraint,
 	bound,
@@ -384,6 +387,7 @@ export async function validateFieldValue({
 		values,
 		fieldPath,
 		debounceScope,
+		answerCache,
 		falseIsUnanswered: countsFalseAsUnanswered(element),
 		signal: typeof signal === 'function' ? () => (made ??= signal()) : signal,
 	});
@@ -645,10 +649,13 @@ export async function runValidationPlan(
 	{
 		registry,
 		debounceScope,
+		answerCache = new Map(),
 		bound,
 		signalFor,
 		signal,
 	}: Pick<ValidateFormValuesInput, 'registry' | 'debounceScope'> & {
+		/** The answers of the async rules; this run's own, shared by its fields, when omitted. */
+		answerCache?: AsyncAnswerCache;
 		/** Ends the whole run: once it aborts, no further batch of a list's rows is started. */
 		signal?: CheckSignal;
 		/** The derivations the form's elements bind props to, which the fields of an element that binds some are checked against. */
@@ -703,6 +710,7 @@ export async function runValidationPlan(
 					fieldPath,
 					registry,
 					debounceScope,
+					answerCache,
 					inheritedRequired,
 					requiredByConstraint,
 					bound,

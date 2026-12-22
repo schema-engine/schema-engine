@@ -1,6 +1,6 @@
 import * as z from 'zod/mini';
 import type { ParsePayload } from 'zod/v4/core';
-import type { CheckSignal, ValidationScope, ValidationRule, BaseValidationRule } from './types.js';
+import type { AsyncAnswerCache, CheckSignal, ValidationScope, ValidationRule, BaseValidationRule } from './types.js';
 import type { BaseField } from '../base-field.js';
 import type { ValidationRegistry } from './validation-registry.js';
 import { getListBounds, walkLeafFields } from '../../lib/field-scope.js';
@@ -197,6 +197,8 @@ export interface ValidationContextInput {
 	fieldPath?: string;
 	/** Reuse keyed async validation state across calls when the caller owns its lifetime. */
 	debounceScope?: DebounceScope;
+	/** Reuse the answers of the async rules across calls when the caller owns their lifetime: see {@link AsyncAnswerCache}. */
+	answerCache?: AsyncAnswerCache;
 	/** Whether the field's element counts `false` as no answer: see {@link ValidationContext.falseIsUnanswered}. */
 	falseIsUnanswered?: boolean;
 	/** Ends the check's requests when it aborts: see {@link ValidationContext.signal}. A function is called once, when the signal is first read. */
@@ -207,7 +209,7 @@ export interface ValidationContextInput {
  * Builds the context handed to every validation handler.
  *
  * @remarks
- * Both inputs default so a caller with no cross-field rules — a unit test, or a
+ * The values and the field path default so a caller with no cross-field rules — a unit test, or a
  * schema generated without values — can still satisfy the required argument.
  * An empty context resolves every reference to `undefined`, which cross-field
  * rules treat as "not filled in" rather than as a match.
@@ -216,6 +218,7 @@ export function createValidationContext({
 	values = {},
 	fieldPath = '',
 	debounceScope,
+	answerCache,
 	falseIsUnanswered,
 	signal,
 }: ValidationContextInput = {}): ValidationScope {
@@ -224,6 +227,7 @@ export function createValidationContext({
 		fieldPath,
 		resolve: (fieldRef) => getValueAtPath(values, resolveFieldRef(fieldRef, fieldPath)),
 		debounceScope: debounceScope ?? createDebounceScope(),
+		answerCache: answerCache ?? new Map(),
 		...(falseIsUnanswered ? { falseIsUnanswered } : {}),
 		...(typeof signal === 'function' ? {} : signal ? { signal } : {}),
 	};

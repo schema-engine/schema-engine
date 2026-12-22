@@ -203,6 +203,7 @@ export {
 	ValidationRuleSchema,
 } from './schemas/validation/types.js';
 export type {
+	AsyncAnswerCache,
 	AsyncRule,
 	Base64Rule,
 	BaseValidationRule,

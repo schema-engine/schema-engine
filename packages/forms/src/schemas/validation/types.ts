@@ -425,6 +425,15 @@ export type RelateRule = z.infer<typeof RelateRuleSchema>;
 export type ValidationRule = z.infer<typeof ValidationRuleSchema>;
 
 /**
+ * The answers the async rules were given, by request.
+ *
+ * @remarks
+ * Its owner decides how long an answer can be reused: a form's runtime keeps one until it is reset, and each
+ * `validateFormValues` call starts with an empty one. The keys and entries are the engine's.
+ */
+export type AsyncAnswerCache = Map<string, unknown>;
+
+/**
  * Everything a validation handler may read beyond the value under test.
  *
  * @remarks
@@ -455,6 +464,8 @@ export interface ValidationContext {
 	readonly dependsOn?: readonly string[];
 	/** Debounced work shared by parses that receive this scope. */
 	readonly debounceScope: DebounceScope;
+	/** Where the async rules keep their answers for the parses that receive this scope; absent, nothing is cached. */
+	readonly answerCache?: AsyncAnswerCache;
 	/**
 	 * Whether the field's element counts `false` as no answer, as a checkbox does: the `required` rule refuses `false`
 	 * when it is set.

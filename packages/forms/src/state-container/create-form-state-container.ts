@@ -8,6 +8,7 @@ import {
 	runValidationPlan,
 	type ValidationIssue,
 } from '../engine/value-validation.js';
+import type { AsyncAnswerCache } from '../schemas/validation/types.js';
 import { createDebounceScope } from '../lib/debounce.js';
 import { resolveFieldRef } from '../lib/field-ref.js';
 import { loggableError, logger } from '../lib/logger.js';
@@ -520,6 +521,8 @@ export function createRuntimeContainer(
 	const elements = config.steps.flatMap((step) => step.elements);
 	const tracker = createRunTracker();
 	const debounceScope = createDebounceScope();
+	/** Replaced by a reset, not emptied: a check still in flight then writes into the one it started with. */
+	let answerCache: AsyncAnswerCache = new Map();
 	/** The signal of the recorded checks in flight: a reset or an unmount aborts it, and the checks that start after get a new one. */
 	let checks = new AbortController();
 	/** The same for a check that records nothing, which a reset leaves alone: only an unmount aborts it. */
@@ -998,6 +1001,7 @@ export function createRuntimeContainer(
 				runValidationPlan(plan, {
 					registry,
 					debounceScope: mode.record ? debounceScope : createDebounceScope(),
+					answerCache,
 					bound: judged,
 					signal: checkSignal,
 					signalFor: (path) => {
@@ -1879,6 +1883,7 @@ export function createRuntimeContainer(
 			const owned = readOwned(resetOptions?.owned);
 			tracker.reset();
 			abortChecks();
+			answerCache = new Map();
 			latestSubmission = undefined;
 			const kept = defaultHooks?.reset(values, owned);
 			batch(() => {

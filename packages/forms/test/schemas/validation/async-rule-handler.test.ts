@@ -21,7 +21,7 @@ import type { ValidationRegistration } from '@/schemas/validation/types';
 
 type UsernameRule = { $type: 'username'; message?: string };
 
-/** A fresh request function per test: the answer cache belongs to it, so no test reads another's answers. */
+/** A request function of its own, for a test that asserts which one a check is handed. */
 const freshFetch = (): FormFetch => async () => Response.json({});
 
 const parse = (
@@ -31,7 +31,13 @@ const parse = (
 		fetch = freshFetch(),
 		signal,
 		debounceScope,
-	}: { fetch?: FormFetch; signal?: AbortSignal; debounceScope?: ReturnType<typeof createDebounceScope> } = {},
+		answerCache = new Map(),
+	}: {
+		fetch?: FormFetch;
+		signal?: AbortSignal;
+		debounceScope?: ReturnType<typeof createDebounceScope>;
+		answerCache?: Map<string, unknown>;
+	} = {},
 ) => {
 	const handler = createAsyncRuleHandler<UsernameRule>(check, options);
 	return (value: unknown, own: { signal?: AbortSignal } = {}) => {
@@ -39,7 +45,7 @@ const parse = (
 		return handler(
 			{ $type: 'username' },
 			{
-				...createValidationContext({ fieldPath: 'username', signal: checkSignal, debounceScope }),
+				...createValidationContext({ fieldPath: 'username', signal: checkSignal, debounceScope, answerCache }),
 				fetch: checkSignal ? fetchUntil(fetch, checkSignal) : fetch,
 			},
 		).safeParseAsync(value);
@@ -140,13 +146,13 @@ describe('createAsyncRuleHandler', () => {
 			expect(zero).toHaveBeenCalledTimes(2);
 		});
 
-		test('is the handler own: another handler on the same fetch asks for itself', async () => {
-			const fetch = freshFetch();
+		test('is the handler own: another handler on the same cache asks for itself', async () => {
+			const answerCache = new Map<string, unknown>();
 			const first = vi.fn(async () => true);
 			const second = vi.fn(async () => true);
 
-			await parse(first, {}, { fetch })('ada');
-			await parse(second, {}, { fetch })('ada');
+			await parse(first, {}, { answerCache })('ada');
+			await parse(second, {}, { answerCache })('ada');
 
 			expect(first).toHaveBeenCalledOnce();
 			expect(second).toHaveBeenCalledOnce();
@@ -313,15 +319,22 @@ const postcodeRegistry = (
 	return createValidationRegistry([registration], { fetch: freshFetch() });
 };
 
-const validatePostcode = (registry: ReturnType<typeof postcodeRegistry>, values: Record<string, unknown>) =>
-	validateFieldValue({
+/** The answers of the one form each registry stands for. */
+const answersOf = new WeakMap<object, Map<string, unknown>>();
+
+const validatePostcode = (registry: ReturnType<typeof postcodeRegistry>, values: Record<string, unknown>) => {
+	const answerCache = answersOf.get(registry) ?? new Map<string, unknown>();
+	answersOf.set(registry, answerCache);
+	return validateFieldValue({
 		element: markNormalizedElementConfig({ $type: 'input', name: 'postcode', rules: [{ $type: 'postcode' }] }),
 		value: values.postcode,
 		values,
 		fieldPath: 'postcode',
 		registry,
 		debounceScope: createDebounceScope(),
+		answerCache,
 	});
+};
 
 describe('a check that reads another field', () => {
 	test('reads the declared field by its reference, and is called with an empty one', async () => {

@@ -189,7 +189,8 @@ For example, a rule with `url: '/api/check-username?lang=en'`, `dependencies: ['
 
 ### Caching and outages
 
-- Answers are cached for five minutes by default. The key is the request: its method, URL, headers and payload. The cache holds the endpoint's answer, not a verdict, so a rule whose request was already answered reuses that answer, read by its own `expectedResponse`, `message` and `cacheTTL`. Each `fetch` has a cache of its own, so an engine whose `fetch` refuses still calls it when another engine has answered the same request. Engines on the global `fetch` share one; a [CSRF policy](/docs/forms/csrf) wraps the `fetch` per engine, so it gives each engine its own. Expired entries are evicted on cache reads and writes.
+- Answers are cached for five minutes by default. The key is the request: its method, URL, headers and payload. The cache holds the endpoint's answer, not a verdict, so a rule whose request was already answered reuses that answer, read by its own `expectedResponse`, `message` and `cacheTTL`. Expired entries are evicted on cache reads and writes.
+- An answer belongs to one form. Each form runtime has a cache of its own, which `reset` clears, and each `validateFormValues` call starts with an empty one, so two forms, or two users of one server, never share an answer. Call `reset` when what an answer depends on changes without the request changing, such as after a log-in. Schemas built by hand keep answers for as long as their context: `createValidationContext()` starts an empty cache, and `createValidationContext({ answerCache })` reuses a `Map` you own. A custom async rule's answers live in the same cache.
 - A non-ok response or a network failure is not an answer about the value. The rule throws `ValidationUnavailable`, which is reported as a failure to run (`validate()` rejects), and it is never cached.
 
 ## A custom async rule
