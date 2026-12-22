@@ -121,7 +121,8 @@ export function addTargets(options: Options): string[] {
  * @remarks
  * The release ref of an address (`#@schema-engine/registry@<version>`) is dropped: the built file is the working tree,
  * whatever release the ref names. The range of a package is replaced for the same reason: the version it asks for is
- * not on npm until the release this check guards, and pnpm 10 looks a range up before it applies an override.
+ * not on npm until the release this check guards, and pnpm 10 looks a range up before it applies an override. So the
+ * install does not prove the ranges; `registry:check` does, since it compares them with the versions of the packages.
  */
 export function pointDependenciesAtFiles<T extends { registryDependencies?: string[]; dependencies?: string[] }>(
 	item: T,
@@ -137,8 +138,7 @@ export function pointDependenciesAtFiles<T extends { registryDependencies?: stri
 		),
 		dependencies: item.dependencies?.map((dependency) => {
 			const name = dependency.replace(/(?<=.)@.*$/u, '');
-			const tarball = tarballs[name];
-			return tarball ? `${name}@file:${tarball}` : dependency;
+			return Object.hasOwn(tarballs, name) ? `${name}@file:${tarballs[name]}` : dependency;
 		}),
 	};
 }

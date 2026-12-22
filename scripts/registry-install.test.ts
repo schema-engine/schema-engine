@@ -121,6 +121,7 @@ describe('pointDependenciesAtFiles', () => {
 				'@schema-engine/layout',
 				'@base-ui/react',
 				'input-otp@^1.4.0',
+				'constructor',
 			],
 		};
 		const tarballs = { '@schema-engine/forms': '/work/forms.tgz', '@schema-engine/layout': '/work/layout.tgz' };
@@ -130,6 +131,7 @@ describe('pointDependenciesAtFiles', () => {
 			'@schema-engine/layout@file:/work/layout.tgz',
 			'@base-ui/react',
 			'input-otp@^1.4.0',
+			'constructor',
 		]);
 	});
 
