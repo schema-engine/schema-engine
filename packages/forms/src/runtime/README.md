@@ -166,7 +166,8 @@ so they cannot go stale.
 ## Rules
 
 - **Listeners.** A `subscribe` listener or an `onChange` that throws is logged and stops nothing: the other
-  listeners hear the change, the command ends and a check waiting for a derived answer settles.
+  listeners hear the change, the command ends and a check waiting for a derived answer settles. Neither is awaited, so the
+  rejection of an async one is the application's; the runtime awaits `onSubmit`, `onAction` and `onActionResults`.
 - **One lock.** Navigation and submission share it, so Next and submit cannot interleave. `begin` is
   synchronous: a second command in the same tick is `busy`.
 - **Reset.** The container snapshot's `generation` goes up on every reset. When it changes the runtime revokes
