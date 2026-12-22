@@ -213,6 +213,20 @@ const UNMOUNTED: DerivedResult = Object.freeze({ status: 'idle', reason: 'unmoun
 /** The result of an asynchronous derivation that nothing taking part reads, with no settled result for its inputs. */
 const HIDDEN: DerivedResult = Object.freeze({ status: 'idle', reason: 'hidden' });
 
+/**
+ * Tells the application about an answer that was applied, and logs what a listener of it throws.
+ *
+ * @remarks The answer is applied from a promise nobody awaits, so an error left to propagate would be an unhandled rejection
+ * and would skip what comes after: the lane's next run and the checks that wait.
+ */
+const announce = (tell: () => void): void => {
+	try {
+		tell();
+	} catch (error) {
+		logger.error('A subscriber failed while a derived answer was applied.', loggableError(error));
+	}
+};
+
 const sameAs = (previous: DerivedResult, next: DerivedResult): boolean => sameContent(previous, next);
 
 /** A result with no inputs it was computed from, because something it reads decided it before it could run. */
@@ -441,7 +455,13 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		return now !== undefined && sameContent(now, inputs);
 	};
 
-	/** Holds `run` as the one in flight of its lane, and applies its answer when it settles if it is still wanted. */
+	/**
+	 * Holds `run` as the one in flight of its lane, and applies its answer when it settles if it is still wanted.
+	 *
+	 * @remarks
+	 * The bound defaults follow the answer before the waiting checks are woken, since a default it writes may start a
+	 * derivation they have to wait for too. The subscribers are told after the lane is settled and the checks are woken.
+	 */
 	const track = (
 		entry: FormDerivationInput,
 		lane: Lane,
@@ -453,6 +473,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		void outcome.then((answer) => {
 			if (lane.running === run) lane.running = undefined;
 			sync();
+			let applied = false;
 			if (!run.controller.signal.aborted && !stillAsks(entry.id, run.inputs)) {
 				held.delete(entry.id);
 				pass = undefined;
@@ -465,12 +486,17 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 				}
 				logFailure(entry, settled, thrown);
 				pass = undefined;
-				defaults?.follow();
-				options.onChange();
-				recheck();
+				applied = true;
+				announce(() => defaults?.follow());
 			}
 			pump(lane);
 			wake();
+			if (applied) {
+				announce(() => {
+					options.onChange();
+					recheck();
+				});
+			}
 		});
 	};
 
@@ -850,8 +876,8 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 				held.delete(id);
 				pass = undefined;
 			}
-			recheck();
 			wake();
+			recheck();
 		},
 		mount() {
 			mounted = true;

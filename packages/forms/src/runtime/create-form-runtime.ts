@@ -346,9 +346,20 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	let triggerAbort = new AbortController();
 	const listeners = new Set<() => void>();
 
+	/**
+	 * Tells the subscribers of the runtime, each on its own.
+	 *
+	 * @remarks A listener that throws is logged, so it keeps neither the others from hearing nor the command that publishes from ending.
+	 */
 	const publish = (): void => {
 		version += 1;
-		for (const listener of listeners) listener();
+		for (const listener of listeners) {
+			try {
+				listener();
+			} catch (error) {
+				logger.error('A subscriber of the form runtime failed.', loggableError(error));
+			}
+		}
 	};
 
 	interface Derived {
@@ -1177,7 +1188,11 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		const { values: current } = container.getSnapshot();
 		if (Object.is(reportedValues, current)) return;
 		reportedValues = current;
-		onChange?.(current);
+		try {
+			onChange?.(current);
+		} catch (error) {
+			logger.error('The onChange callback failed.', loggableError(error));
+		}
 	}
 
 	function onContainerChange(): void {

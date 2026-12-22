@@ -218,7 +218,11 @@ export interface CreateFormRuntimeOptions<TAction extends FormActionConfig = For
 	host: FormRuntimeHost;
 	/** Called with the values that passed validation and matched the form's value schemas, after the submit actions and before the success trigger. */
 	onSubmit?: (data: TValues, helpers: FormSubmitHelpers) => void | Promise<void>;
-	/** Called when the values change, never for an error, a touch or a validation result. */
+	/**
+	 * Called when the values change, never for an error, a touch or a validation result.
+	 *
+	 * @remarks What it throws is logged, as for a `subscribe` listener, and stops nothing.
+	 */
 	onChange?: (data: FormValues) => void;
 	/** Called with each submit action that succeeded, and the values that passed. Typed by the engine's actions. */
 	onAction?: (action: TAction, data: TValues) => void | Promise<void>;
