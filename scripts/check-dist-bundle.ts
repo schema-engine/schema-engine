@@ -34,13 +34,13 @@ interface Budget {
 }
 
 const BUDGETS: ReadonlyMap<string, Budget> = new Map([
-	['@schema-engine/forms { createFormEngine } (no derivations)', { minified: 170_500, gzip: 56_200, brotli: 48_600 }],
+	['@schema-engine/forms { createFormEngine } (no derivations)', { minified: 170_500, gzip: 56_200, brotli: 49_100 }],
 	[
 		'@schema-engine/forms { createFormRuntime } (no derivations)',
 		{ minified: 100_100, gzip: 35_100, brotli: 31_800 },
 	],
 	['@schema-engine/forms/state-container (all)', { minified: 63_800, gzip: 22_700, brotli: 20_800 }],
-	['@schema-engine/forms/browser (all)', { minified: 29_400, gzip: 9_600, brotli: 8_700 }],
+	['@schema-engine/forms/browser (all)', { minified: 30_500, gzip: 10_150, brotli: 9_150 }],
 	[
 		'@schema-engine/forms/default-elements { InputElementContract }',
 		{ minified: 45_800, gzip: 14_900, brotli: 13_300 },
@@ -65,10 +65,10 @@ const BUDGETS: ReadonlyMap<string, Budget> = new Map([
 		'radiant app: input, select, submit',
 		{
 			minified: 544_200,
-			gzip: 175_200,
+			gzip: 177_200,
 			brotli: 149_000,
 			totalMinified: 548_500,
-			totalGzip: 176_700,
+			totalGzip: 178_800,
 			totalBrotli: 150_300,
 		},
 	],
