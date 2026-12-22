@@ -51,6 +51,47 @@
 			"dependsOn": ["^build:lib"],
 			"persistent": true
 		},
+		"@schema-engine/forms-react#check-types": {
+			"dependsOn": ["build:lib", "^check-types", "^build:lib"],
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/registry.json",
+				"$TURBO_ROOT$/registry/**",
+				"$TURBO_ROOT$/scripts/**",
+				"$TURBO_ROOT$/test-utils/**"
+			]
+		},
+		"@schema-engine/forms-react#test:all": {
+			"dependsOn": ["build:lib", "^build:lib"],
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/registry.json",
+				"$TURBO_ROOT$/registry/**",
+				"$TURBO_ROOT$/scripts/**",
+				"$TURBO_ROOT$/test-utils/**"
+			]
+		},
+		"@schema-engine/forms-react#test:storybook": {
+			"dependsOn": ["^build:lib"],
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/registry.json",
+				"$TURBO_ROOT$/registry/**",
+				"$TURBO_ROOT$/scripts/**",
+				"$TURBO_ROOT$/test-utils/**"
+			]
+		},
+		"@schema-engine/forms-react#build-storybook": {
+			"dependsOn": ["^build:lib"],
+			"outputs": ["storybook-static/**"],
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/registry.json",
+				"$TURBO_ROOT$/registry/**",
+				"$TURBO_ROOT$/scripts/**",
+				"$TURBO_ROOT$/test-utils/**"
+			]
+		},
 		"@schema-engine/registry-files#check-types": {
 			"dependsOn": ["build:lib", "^check-types", "^build:lib"],
 			"inputs": [
