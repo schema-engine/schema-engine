@@ -1,6 +1,6 @@
+import { safeParseStandardSchema } from '@schema-engine/registry';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { FormFetch } from '../lib/form-fetch.js';
-import { safeParseOnce } from '../lib/validate-once.js';
 import { DerivationRequestError } from './origin-fetch.js';
 import type {
 	AnyDerivationRegistration,
@@ -81,9 +81,9 @@ export function prepareInputs(
 	inputs: Readonly<Record<string, unknown>>,
 ): PreparedInputs {
 	if (Object.values(inputs).some(isAbsent)) return { ready: false, result: ABSENT };
-	let parsed: ReturnType<typeof safeParseOnce>;
+	let parsed: ReturnType<typeof safeParseStandardSchema>;
 	try {
-		parsed = safeParseOnce(registration.input, inputs);
+		parsed = safeParseStandardSchema(registration.input, inputs);
 	} catch {
 		return { ready: false, result: schemaThrew('inputSchema', derivation) };
 	}
@@ -163,9 +163,9 @@ function answer(
 		return { status: 'error', value: undefined, issues: [failureIssue(derivation, error)] };
 	};
 	const checked = (value: unknown): DerivedResult => {
-		let output: ReturnType<typeof safeParseOnce>;
+		let output: ReturnType<typeof safeParseStandardSchema>;
 		try {
-			output = safeParseOnce(registration.output, value);
+			output = safeParseStandardSchema(registration.output, value);
 		} catch {
 			return schemaThrew('outputSchema', derivation);
 		}

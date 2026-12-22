@@ -213,7 +213,9 @@ describe('an asynchronous value schema of a Zod element', () => {
 		});
 		const { engine, config } = elementWith(schema);
 
-		expect(() => engine.submissionSchema(config)['~standard'].validate({ handle: 'ada' })).toThrow('synchronously');
+		expect(() => engine.submissionSchema(config)['~standard'].validate({ handle: 'ada' })).toThrow(
+			'Async Standard Schema',
+		);
 		expect(check).toHaveBeenCalledOnce();
 	});
 });
@@ -238,6 +240,28 @@ describe('an asynchronous schema of the application or of a derivation', () => {
 		expect(check).toHaveBeenCalledOnce();
 	});
 
+	test('of the config of an element runs once, and validateForm throws', () => {
+		const { check, schema } = refineOnce(async () => {
+			throw new Error('down');
+		});
+		const note = defineInput({
+			value: anyValue,
+			$type: 'note',
+			schema: z.looseObject({ $type: z.literal('note'), name: z.string(), label: schema }),
+			metadata: { name: 'Note', category: 'input' },
+			render: (_props: Record<string, unknown>) => null,
+		});
+		const engine = createFormEngine({ elements: [note] });
+
+		expect(() =>
+			engine.validateForm({
+				id: 'f',
+				steps: [{ id: 's', title: 'S', elements: [{ $type: 'note', name: 'n', label: 'ada' }] }],
+			}),
+		).toThrow('Async Standard Schema');
+		expect(check).toHaveBeenCalledOnce();
+	});
+
 	test.each(['input', 'output'] as const)('as the %s of a derivation runs once, and is an error', (side) => {
 		const { check, schema } = refineOnce(async () => {
 			throw new Error('down');
@@ -259,22 +283,26 @@ describe('an asynchronous schema of the application or of a derivation', () => {
 });
 
 describe('a rule whose schema transforms asynchronously', () => {
-	test('is still awaited by the wrapper of a format rule', async () => {
+	test('runs once and is awaited by the wrapper of a format rule', async () => {
+		const later = vi.fn(async (value: string, context: { issues: unknown[] }) => {
+			await Promise.resolve();
+			context.issues.push({ code: 'custom', input: value, message: 'refused later' });
+			return value;
+		});
 		const registry = createValidationRegistry([
 			{
 				$type: 'later',
 				category: 'string',
 				metadata: { name: 'Later' },
 				schema: z.looseObject({ $type: z.literal('later') }),
-				handler: () =>
-					z.pipe(
-						z.string(),
-						z.transform(async (value) => value),
-					),
+				handler: () => z.pipe(z.string(), z.transform(later as never)),
 			},
 		]);
 		const schema = createZodSchemaFromRules([{ $type: 'later' }], createValidationContext(), registry);
 
-		await expect(schema.safeParseAsync('a')).resolves.toEqual({ success: true, data: 'a' });
+		const result = await schema.safeParseAsync('a');
+
+		expect(result.error?.issues).toMatchObject([{ message: 'refused later' }]);
+		expect(later).toHaveBeenCalledOnce();
 	});
 });
