@@ -1,5 +1,21 @@
 # @schema-engine/forms-radiant
 
+## 0.11.0
+
+### Minor Changes
+
+- Breaking: a constrained or bound element now has one host with no box, so `se-constraint`, `.se-form-constraint` and `se-bound` are replaced by `se-element` and `se-live-element`, `data-se-constraint-field` by `data-se-element-path`, `data-se-bound-id` by `data-se-element-id` and `data-se-bound-overlay` by `data-se-element-overlay`; search your CSS, tests and scripts for `se-constraint`, `se-form-constraint`, `se-bound`, `data-se-constraint` and `data-se-bound`. A custom element whose `render` ignores `config.grid` is no longer placed by a wrapper when it is constrained. ([#779](https://github.com/schema-engine/schema-engine/pull/779))
+
+### Patch Changes
+
+- An element with a bound prop or default renders again only when what it was given changes, not on every edit of the form. ([#779](https://github.com/schema-engine/schema-engine/pull/779))
+- A constrained or bound element takes one box on its grid, so a bound plain element spans its row, and the `class` and `style` of `FormElement` and `FormElements` reach unconstrained elements too. ([#779](https://github.com/schema-engine/schema-engine/pull/779))
+- A static element, the submit button included, follows a `disable` constraint on it or on a container around it after the form has rendered. ([#779](https://github.com/schema-engine/schema-engine/pull/779))
+- Updated dependencies [[`93d89e3`](https://github.com/schema-engine/schema-engine/commit/93d89e311e284a2c1c69929f63ad9890f867823c), [`8258141`](https://github.com/schema-engine/schema-engine/commit/825814144dab73b9f9721706a5d9533394a8a4b1), [`8f40922`](https://github.com/schema-engine/schema-engine/commit/8f409225307af8e827ce563e75c3142ef3cdea8c), [`ac48d5d`](https://github.com/schema-engine/schema-engine/commit/ac48d5dce33de396493d425303b916544c54c8aa), [`d3485ea`](https://github.com/schema-engine/schema-engine/commit/d3485ea93384438a5622ec18bee9649ea19772d6), [`0c907ee`](https://github.com/schema-engine/schema-engine/commit/0c907eef05ffbc6208eacdf01252ddb43a7d5312), [`acf766a`](https://github.com/schema-engine/schema-engine/commit/acf766a72b44a8116d5f67e59614ac29b50a6c81), [`4961940`](https://github.com/schema-engine/schema-engine/commit/496194027fdef9430aab146df11c785e1275e569), [`ce1e0ce`](https://github.com/schema-engine/schema-engine/commit/ce1e0cebdd8140cf7dd310b41194ec34bc3be05a)]:
+    - @schema-engine/forms@0.11.0
+    - @schema-engine/registry@0.11.0
+    - @schema-engine/layout@0.11.0
+
 ## 0.10.0
 
 ### Minor Changes
