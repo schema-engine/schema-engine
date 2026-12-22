@@ -43,7 +43,7 @@ test('a form moved in the document keeps following its constraints and its rows'
 	const form = new FormController(host.querySelector('rui-form')!);
 	await expect.poll(() => form.container).toBeTruthy();
 	const container = containerOf(form.host);
-	const vatHidden = () => host.querySelector<HTMLElement>('[data-se-constraint-field="people.0.vat"]')?.hidden;
+	const vatHidden = () => host.querySelector<HTMLElement>('[data-se-element-path="people.0.vat"]')?.hidden;
 	await expect.poll(vatHidden).toBe(true);
 
 	host.remove();

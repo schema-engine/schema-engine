@@ -453,6 +453,16 @@ export const GRID_CLASS = 'se-grid';
 export const GRID_ITEM_CLASS = 'se-grid-item';
 
 /**
+ * Class of a host that has no box of its own, and the stylesheet's hook for seeing through it. See {@link GRID_CLASS}.
+ *
+ * @remarks
+ * A renderer that wraps an element in a host (a custom element) adds this class and gives the host
+ * `display: contents`: the class sets no `display`. The rules for a grid's plain children then apply to the host's
+ * children, which are the boxes the grid lays out, and `findSubgridChainBreaks` does not count the host as a box.
+ */
+export const GRID_CONTENTS_CLASS = 'se-grid-contents';
+
+/**
  * Class an item carries at each slot its config hides it, and the stylesheet's hook for its `display: none`.
  *
  * @remarks
@@ -682,6 +692,12 @@ function gateResets(themeId: string, table: string, properties: readonly Respons
 		.join('');
 }
 
+/** The children of `scope` that are no item of its grid, those a {@link GRID_CONTENTS_CLASS} host stands for included. */
+function plainChildren(scope: string): string {
+	const notItem = `:not(.${GRID_ITEM_CLASS})`;
+	return `${scope}>${notItem},${scope}>:where(.${GRID_CONTENTS_CLASS})>${notItem}`;
+}
+
 /**
  * Generates the theme-scoped stylesheet.
  *
@@ -720,8 +736,8 @@ export function getGridThemeCss(theme: NormalizedGridTheme, themeId: string): st
 				]
 			: []),
 		`${subgridScope}{display:grid;grid-template-columns:subgrid;column-gap:normal;align-content:start;}`,
-		`${gridScope}>:not(.${GRID_ITEM_CLASS}){grid-column:var(${DEFAULT_COLUMN_VARIABLE},auto);}`,
-		`${subgridScope}>:not(.${GRID_ITEM_CLASS}){grid-column:1/-1;}`,
+		`${plainChildren(gridScope)}{grid-column:var(${DEFAULT_COLUMN_VARIABLE},auto);}`,
+		`${plainChildren(subgridScope)}{grid-column:1/-1;}`,
 		`${gridScope}{${container ? gateResets(themeId, 'g', GRID_PROPERTIES) : ''}${inheritanceResets(GRID_PROPERTIES, true)}${inheritanceResets(GRID_ALIGNMENT_PROPERTIES, false)}${DEFAULT_COLUMN_VARIABLE}:initial;display:grid;${declarations(themeId, 'g', GRID_PROPERTIES)}${flatDeclarations(GRID_ALIGNMENT_PROPERTIES)}}`,
 		`.${GRID_CLASS}${subgridScope}{--se-grid-template:subgrid;--se-grid-gap-x:normal;${DEFAULT_COLUMN_VARIABLE}:inherit;${TRACK_COUNT_VARIABLE}:inherit;}`,
 		`${itemScope}{${container ? gateResets(themeId, 'i', ITEM_PROPERTIES) : ''}${inheritanceResets(ITEM_PROPERTIES, true)}${declarations(themeId, 'i', ITEM_PROPERTIES)}}`,

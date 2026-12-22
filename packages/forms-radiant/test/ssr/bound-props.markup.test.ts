@@ -113,7 +113,7 @@ test('the server prints a literal one as written, without a host', () => {
 	});
 	expect(html).toContain('as written');
 	expect(html).toContain('data-status="literal"');
-	expect(html).not.toContain('<se-bound');
+	expect(html).not.toContain('<se-live-element');
 });
 
 test('the server prints a prop a document cannot hold, a function and a class instance, and keeps the host', () => {
@@ -139,7 +139,7 @@ test('the server prints a prop a document cannot hold, a function and a class in
 		],
 	});
 	expect(html).toContain('&lt;ABC&gt;|1,234|12');
-	expect(html).toContain('<se-bound');
+	expect(html).toContain('<se-live-element');
 });
 
 test('the server prints a bound input with its label, its own error and the result its key is bound to', () => {
@@ -173,7 +173,7 @@ test('the server prints a bound element that has no id without a host, since no 
 		const html = withRadiantServerCustomElementRenderBridge(() =>
 			renderToString(renderRegisteredElement(config, engine), { mode: 'hydrate' }),
 		);
-		expect(html).not.toContain('se-bound');
+		expect(html).not.toContain('se-live-element');
 		expect(html).not.toContain('undefined');
 		expect(html).toContain('<output');
 	}
@@ -218,7 +218,7 @@ test('a literal that has a reference key and others is no reference, so its elem
 			},
 		],
 	});
-	expect(html).not.toContain('<se-bound');
+	expect(html).not.toContain('<se-live-element');
 });
 
 test('the server prints a bound element in an array row with the results the form holds', () => {
@@ -262,5 +262,31 @@ test('an engine with no derivations prints a bindable element as it is, with no 
 	);
 	expect(html).toContain('as written');
 	expect(html).toContain('data-status="literal"');
-	expect(html).not.toContain('se-bound');
+	expect(html).not.toContain('se-live-element');
+});
+
+test('the server prints one host around a bound and constrained element', () => {
+	const html = renderServer({
+		id: 'bound-constrained',
+		derivations: [{ $type: 'shout', id: 'loud', inputs: { word: 'word' } }],
+		steps: [
+			{
+				id: 'main',
+				title: 'Main',
+				elements: [
+					{ $type: 'input', id: 'word', name: 'word', label: 'Word', defaultValue: 'abc' },
+					{
+						$type: 'readout',
+						id: 'out',
+						text: { $from: 'loud' },
+						constraints: [{ $type: 'hide', field: 'word', operator: 'equals', value: 'abc' }],
+					},
+				],
+			},
+		],
+	});
+	const hosts = html.match(/<se-(?:live-)?element[^>]*>/g) ?? [];
+	expect(hosts).toHaveLength(1);
+	expect(hosts[0]).toMatch(/^<se-live-element[^>]* hidden/);
+	expect(hosts[0]).toContain('se-grid-contents');
 });

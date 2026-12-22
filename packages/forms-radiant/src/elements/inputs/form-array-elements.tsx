@@ -8,17 +8,7 @@ import { MapItems } from '@ecopages/jsx/client';
 import { computed, peek, state as createState, type State } from '@ecopages/signals';
 import { FormElements } from '../../components/internals/form-elements.js';
 import { resolveFormEngine } from '../../contexts/resolve-form-engine.js';
-import {
-	peekOwningDerivedReader,
-	peekOwningFieldErrors,
-	peekOwningParticipation,
-	peekOwningRowIds,
-	renderWithContainerState,
-	renderWithDerivedReader,
-	renderWithFieldErrors,
-	renderWithParticipation,
-	renderWithRowIds,
-} from '../../contexts/form-engine-owner.js';
+import { peekRenderScope, renderInScope, type RenderScope } from '../../contexts/form-engine-owner.js';
 import { formEngineContext } from '../../components/provider.js';
 import type { ArrayElementsProps } from './form-array-elements.types.js';
 import {
@@ -151,30 +141,15 @@ interface ArrayContentProps {
 	initialValues: () => Record<string, unknown>;
 	renderValues: Record<string, unknown>;
 	/**
-	 * The text of each server error by field path, for the rows a server renders.
+	 * The scope a row renders in, read when the row renders.
 	 *
-	 * @remarks Captured while the form renders, since the rows render after its scope has closed.
+	 * @remarks
+	 * The server's is captured while the form renders, since the rows render after it has closed: its server errors,
+	 * the results of its derivations, its participation and the row ids of an array inside a row. On the client it is
+	 * the container's participation: without it a row evaluates its constraints on its own, with the values the host
+	 * last rendered, which hold none of a row appended since.
 	 */
-	fieldErrors?: Readonly<Record<string, string>>;
-	/**
-	 * The server's reader of the derivations' results, for a bound element in a row to print them.
-	 *
-	 * @remarks Captured while the form renders, as `fieldErrors` is.
-	 */
-	derived?: ReturnType<typeof peekOwningDerivedReader>;
-	/**
-	 * The participation a row shows, disables and requires its fields by, read when the row renders.
-	 *
-	 * @remarks The server's is captured while the form renders, as `fieldErrors` is. Without it a row evaluates its
-	 * constraints on its own, with the values the host last rendered, which hold none of a row appended since.
-	 */
-	participation: () => ReturnType<typeof peekOwningParticipation>;
-	/**
-	 * The row ids the server's container gave each array, for an array inside a row to render its rows with.
-	 *
-	 * @remarks Captured while the form renders, as `fieldErrors` is.
-	 */
-	rowIds?: ReturnType<typeof peekOwningRowIds>;
+	scope: () => RenderScope;
 	fieldError?: string;
 }
 
@@ -216,10 +191,7 @@ function renderArrayContent({
 	initialValues,
 	renderValues,
 	fieldError,
-	fieldErrors,
-	derived,
-	participation,
-	rowIds,
+	scope: rowScope,
 }: ArrayContentProps) {
 	const count = computed(() => rows.get().length);
 	const maxItems = config.maxItems;
@@ -270,12 +242,13 @@ function renderArrayContent({
 							)}
 						</div>
 					);
-					const scopedRow = () =>
-						renderWithContainerState(containerState({ ...config, ...arrayState() }), row);
-					return renderWithRowIds(rowIds, () =>
-						renderWithParticipation(participation(), () =>
-							renderWithDerivedReader(derived, () => renderWithFieldErrors(fieldErrors, scopedRow)),
-						),
+					return renderInScope(
+						{
+							...rowScope(),
+							place: { stateful: false, ...config.place, elements: config.elements },
+							containerState: containerState({ ...config, ...arrayState() }),
+						},
+						row,
 					);
 				}}
 			</MapItems>
@@ -557,7 +530,7 @@ export class SeFormArray extends RadiantElement {
 		return renderArrayContent({
 			config,
 			arrayState: () => this.currentState(),
-			participation: () => this.container?.getSnapshot().participation,
+			scope: () => ({ participation: this.container?.getSnapshot().participation }),
 			rows: this.rows,
 			initialValues: () => this.rowInitialValues(),
 			renderValues,
@@ -584,7 +557,7 @@ export function FormArrayElements(config: ArrayElementsProps) {
 		ssrRowIds: ssrRowIds ?? [],
 		initialFormValues,
 	};
-	const participation = peekOwningParticipation();
+	const { fieldErrors, derived, participation, rowIds } = peekRenderScope();
 	const children = engine
 		? renderArrayContent({
 				config: arrayConfig,
@@ -594,10 +567,7 @@ export function FormArrayElements(config: ArrayElementsProps) {
 				),
 				initialValues: () => initialValues,
 				renderValues: initialValues,
-				fieldErrors: peekOwningFieldErrors(),
-				derived: peekOwningDerivedReader(),
-				participation: () => participation,
-				rowIds: peekOwningRowIds(),
+				scope: () => ({ fieldErrors, derived, participation, rowIds }),
 			})
 		: null;
 

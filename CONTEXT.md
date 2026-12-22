@@ -447,8 +447,13 @@ container, authored or by a constraint, disables them, and a disabled array
 disables its add and remove buttons too. All of this is the container's: `resolveParticipation` evaluates every
 constraint once, in order, and the snapshot's `participation` (`skippedSteps` and the `fields` states) reaches the
 renderers through `selectFieldState(snapshot, path)`, which says `hidden`, `disabled` and `required` with the
-ancestors folded in. React's `FormElement` and `useFormField`, Radiant's `se-constraint` and `se-field`, validation
+ancestors folded in. React's `FormElement` and `useFormField`, Radiant's element hosts and `se-field`, validation
 and the runtime all read it, so show, disable and require cannot disagree.
+In Radiant, an **element host** is the custom element the renderer prints around an element that is constrained or
+bound, or a static whose disabled or required state can change, and there is at most one for each element: `se-element` shows or hides it, and `se-live-element` also renders
+it again when what it was given changes. A host has no box (`display: contents`, class `se-grid-contents`), so what
+the registration renders is the only box on the grid.
+
 One Radiant gap remains: a container that declares any constraint also passes
 its own `required` rule down.
 

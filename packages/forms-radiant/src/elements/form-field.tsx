@@ -15,7 +15,7 @@ import { bindTo, customElement, onEvent, onUpdated, prop, RadiantElement, state 
 import { onContextUpdate } from '@ecopages/radiant/context';
 import { selectFieldState, selectValue, type FormStateContainer } from '@schema-engine/forms/state-container';
 import { formInstanceContext, type FormInstanceContextValue } from '../contexts/form-instance-context.js';
-import { peekOwningFieldError } from '../contexts/form-engine-owner.js';
+import { peekRenderScope } from '../contexts/form-engine-owner.js';
 import { formEngineContext } from '../components/provider.js';
 import { isOwnInput, ownInputs } from '../lib/own-inputs.js';
 import { followWhileConnected } from '../lib/follow-while-connected.js';
@@ -341,7 +341,8 @@ export function FormField({
 	style?: Record<string, string | number | undefined>;
 }) {
 	const fieldHost = mergeFieldGridHost(grid, style);
-	const serverError = props.error === undefined && props.invalid === undefined ? peekOwningFieldError() : undefined;
+	const serverError =
+		props.error === undefined && props.invalid === undefined ? peekRenderScope().fieldError : undefined;
 
 	return (
 		<FormFieldElement

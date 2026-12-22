@@ -55,6 +55,9 @@ export interface ItemRoleConfig {
 	/**
 	 * Leaves out the block margins of `grid`, for a box that only places an element whose own host takes `grid` as
 	 * well: margins on both would add up. Defaults to `false`.
+	 *
+	 * @deprecated Give the host `display: contents` and `GRID_CONTENTS_CLASS` instead, so the element it holds is the
+	 * only grid box. It is removed in a later breaking release.
 	 */
 	readonly placementOnly?: boolean | undefined;
 }

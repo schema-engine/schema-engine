@@ -23,7 +23,7 @@ import {
 	type FormStateHydration,
 	type FormStateSnapshot,
 } from '@schema-engine/forms/state-container';
-import { renderWithDerivedReader, renderWithFieldErrors } from '../contexts/form-engine-owner.js';
+import { renderInScope } from '../contexts/form-engine-owner.js';
 
 /** Registers `<se-form-instance>` when this view is imported. */
 import { FormInstanceElement } from './form-instance.script.js';
@@ -166,37 +166,30 @@ export function FormInstance<TValues extends FormValues = FormValues>({
 		serverErrors,
 	);
 	const fieldErrors = fieldErrorTexts(server, formatIssue ?? engine.getIssueFormatter());
-	return renderWithDerivedReader(derived, () =>
-		renderWithFieldErrors(fieldErrors, () => (
-			<FormInstanceElement
-				config={config}
-				defaultValues={defaultValues}
-				engine={engine}
-				hydration={hydration}
-				serverErrors={serverErrors}
-				ref={(instance) => {
-					if (instance)
-						feedInstanceCallbacks(instance, { onSubmit, onChange, onAction, onActionResults, navigate });
-				}}
-			>
-				<ConfiguredRuiForm
+	return renderInScope({ derived, fieldErrors }, () => (
+		<FormInstanceElement
+			config={config}
+			defaultValues={defaultValues}
+			engine={engine}
+			hydration={hydration}
+			serverErrors={serverErrors}
+			ref={(instance) => {
+				if (instance)
+					feedInstanceCallbacks(instance, { onSubmit, onChange, onAction, onActionResults, navigate });
+			}}
+		>
+			<ConfiguredRuiForm config={config} layoutThemeId={engine.getLayout().id} action={action} method={method}>
+				<RecipeRenderer
 					config={config}
-					layoutThemeId={engine.getLayout().id}
-					action={action}
-					method={method}
+					engine={engine}
+					recipe={getViewRecipe(engine, config)}
+					initialValues={(derived && server?.values) || (snapshot?.values ?? initialValues)}
+					rowIds={hydration?.rowIds}
+					themeStyle={themeStyle}
 				>
-					<RecipeRenderer
-						config={config}
-						engine={engine}
-						recipe={getViewRecipe(engine, config)}
-						initialValues={(derived && server?.values) || (snapshot?.values ?? initialValues)}
-						rowIds={hydration?.rowIds}
-						themeStyle={themeStyle}
-					>
-						{children}
-					</RecipeRenderer>
-				</ConfiguredRuiForm>
-			</FormInstanceElement>
-		)),
-	);
+					{children}
+				</RecipeRenderer>
+			</ConfiguredRuiForm>
+		</FormInstanceElement>
+	));
 }

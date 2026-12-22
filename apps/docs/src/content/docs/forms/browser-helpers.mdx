@@ -1,12 +1,20 @@
 ---
 title: 'Browser helpers'
-description: 'Consent for drafts and analytics events that run in the browser.'
+description: 'Consent for drafts, analytics events and step focus that run in the browser.'
 order: 14
 ---
 
 # Browser helpers
 
-These helpers live in `@schema-engine/forms/browser`. They run in the browser and are not tied to a renderer. The browser actions of [Actions in forms](/docs/forms/actions) use them.
+These helpers live in `@schema-engine/forms/browser`. They run in the browser and are not tied to a renderer.
+
+The browser actions of [Actions in forms](/docs/forms/actions) use the consent and analytics helpers.
+
+## Step focus
+
+`focusStep(root, stepId)` moves focus to the step the user arrived on, once the renderer has drawn the element with
+`data-se-step="<stepId>"` inside `root`. It leaves focus alone when the user is outside `root` or already in the step.
+Both renderers call it; a renderer of your own passes it as its runtime host's `focusStep`.
 
 ## Consent for drafts
 

@@ -5,7 +5,7 @@ import { ChildGrid } from '../../components/internals/child-grid.js';
 import { resolveFormEngine } from '../../contexts/resolve-form-engine.js';
 import type { FieldSetProps } from './form-fieldset.types.js';
 import { objectFieldScope } from '@schema-engine/forms';
-import { renderWithContainerState } from '../../contexts/form-engine-owner.js';
+import { renderInScope } from '../../contexts/form-engine-owner.js';
 import { containerState } from '../../lib/field-rules.js';
 import './form-fieldset.css';
 
@@ -27,11 +27,9 @@ function idToken(identity: string): string {
  * @remarks
  * A disabled fieldset, authored or by a constraint, renders its children
  * disabled. A fieldset with a matching `require` constraint, or inside one,
- * renders them with their required marker. Both are what the constraint hosts
- * compose for the children afterwards, and each `se-field` then applies the live rule. A
- * fieldset whose only required source is its own required rule passes nothing
- * down, because no constraint host governs a field without a constraint wrapper
- * around it. Arrays pass both to their rows the same way.
+ * renders them with their required marker. Each `se-field` then applies the live
+ * rule from the same state. A fieldset whose only required source is its own
+ * required rule passes nothing down. Arrays pass both to their rows the same way.
  *
  * With `grid.subgrid` it renders a `div` with `role="group"` and `aria-labelledby` its legend instead of a
  * `<fieldset>`: Chromium lays a fieldset's content out in an anonymous box that is not a grid item, so it cannot
@@ -44,7 +42,7 @@ function idToken(identity: string): string {
 export function FormFieldSet(config: FieldSetProps) {
 	const scope = objectFieldScope(config.name, config);
 	const fieldHost = mergeFieldGridHost(config.grid, config.style);
-	const fields = renderWithContainerState(containerState(config), () => (
+	const fields = renderInScope({ containerState: containerState(config) }, () => (
 		<FormElements
 			elements={config.elements}
 			engine={resolveFormEngine()}
