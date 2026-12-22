@@ -28,9 +28,9 @@ const UNMOUNTED = 'unmounted';
 /** How one check runs. */
 export interface ValidationMode {
 	/** Writes the result, tracks it against later requests and marks its paths pending; a silent check does none of that. */
-	readonly record: boolean;
+	readonly record?: boolean;
 	/** Starts re-validation by `reValidateMode` for the paths when they fail. */
-	readonly markFailed: boolean;
+	readonly markFailed?: boolean;
 	/** Match `names` as exact paths, not as prefixes. */
 	readonly exact?: boolean;
 	/** Run once more over the same rows when the result was overtaken; a second overtaking is `'overtaken'`. */
@@ -44,6 +44,9 @@ export interface ValidationMode {
 	/** Waits for the derivations that write a checked field before it reads the values. */
 	readonly settle?: boolean;
 }
+
+/** A check the application asked for and awaits. */
+export const EXPLICIT: ValidationMode = { record: true, markFailed: true, retry: true, reject: true, settle: true };
 
 /** What a check reads of the form it validates, and what it writes there. */
 export interface ValidatedForm {
@@ -164,7 +167,7 @@ function createCheckSignals() {
 	}
 	return {
 		abort,
-		rootOf: (record: boolean): AbortSignal => (record ? recorded : silent).signal,
+		rootOf: (record: boolean | undefined): AbortSignal => (record ? recorded : silent).signal,
 		/** Takes `paths` over from the checks in flight that have them, and gives one check what ends each. */
 		claim(paths: readonly string[]): ReadonlyMap<string, AbortController> {
 			const claimed = new Map<string, AbortController>();
@@ -462,7 +465,7 @@ export function createValidator(form: ValidatedForm): Validator {
 	function recheck(paths: readonly string[]): Promise<unknown> {
 		return run(
 			paths.filter((path) => !selfAt(state().validating, path)),
-			{ record: true, markFailed: false, reject: true },
+			{ record: true, reject: true },
 		);
 	}
 
@@ -470,7 +473,7 @@ export function createValidator(form: ValidatedForm): Validator {
 		run,
 		recheck,
 		check(names, exact) {
-			run(names, { record: true, markFailed: false, exact }).catch((error: unknown) => {
+			run(names, { record: true, exact }).catch((error: unknown) => {
 				logger.error('A validation the form state container started on its own failed.', {
 					error: loggableError(error),
 				});

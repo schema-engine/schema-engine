@@ -38,7 +38,7 @@ import type {
 	FormValueRefusal,
 	NativeValidity,
 } from './types.js';
-import { createValidator } from './validation-run.js';
+import { createValidator, EXPLICIT } from './validation-run.js';
 import { createValidationTriggers, wasChecked, type ChangedPath } from './validation-triggers.js';
 import { isWithin, toInternalRecord, toPlain, type NullMap } from './value-tree.js';
 
@@ -418,14 +418,7 @@ export function createRuntimeContainer(
 		paths: readonly string[] | undefined,
 		signal?: AbortSignal,
 	): Promise<FormValidateResult> => ({
-		outcome: await validator.run(paths, {
-			record: true,
-			markFailed: true,
-			retry: true,
-			reject: true,
-			settle: true,
-			signal,
-		}),
+		outcome: await validator.run(paths, { ...EXPLICIT, signal }),
 	});
 
 	async function submit(
@@ -441,15 +434,7 @@ export function createRuntimeContainer(
 			}
 			latestSubmission = record;
 			commit({ server: undefined });
-			return validator.run(undefined, {
-				record: true,
-				markFailed: true,
-				retry: values === undefined,
-				reject: true,
-				submission: record,
-				settle: true,
-				signal,
-			});
+			return validator.run(undefined, { ...EXPLICIT, retry: values === undefined, submission: record, signal });
 		});
 		if (latestSubmission !== record || outcome === 'overtaken') return { outcome: 'overtaken' };
 		const stripped = strict ? refusedKeys(record) : [];
@@ -535,8 +520,7 @@ export function createRuntimeContainer(
 			});
 		},
 		validate,
-		checkValidity: async (paths) =>
-			(await validator.run(paths, { record: false, markFailed: false, reject: true, settle: true })) === 'passed',
+		checkValidity: async (paths) => (await validator.run(paths, { reject: true, settle: true })) === 'passed',
 		submit,
 		fieldArray,
 	};
