@@ -196,6 +196,7 @@ describe.each([
 		await driver.choose(host, 'animal', 'Cat');
 		expect(await driver.options(host, 'breed')).toEqual(['Labrador', 'Pug']);
 		await driver.offers(host, 'breed', ['Siamese', 'Persian'], 5000);
+		expect(await driver.options(host, 'breed'), 'opened after the answer').toEqual(['Siamese', 'Persian']);
 		expect(breedsServer.requests.map(({ animal }) => animal)).toEqual(['dog', 'cat']);
 	});
 
