@@ -4,8 +4,10 @@ Import from `@schema-engine/forms/browser` for integrations that use browser
 storage or analytics globals. The package root remains safe for server-side
 and runtime-neutral engine use.
 
-This entry point exports the consent and GTM tools, a localStorage adapter, and
-preconfigured auto-save, reset, and GTM action registrations. Auto-save requires
+This entry point exports the consent and GTM tools, a localStorage adapter,
+preconfigured auto-save, reset, and GTM action registrations, and
+`focusStep(root, stepId)`, which a renderer passes as its runtime host's
+`focusStep`. Auto-save requires
 consent before writing. Auto-save and reset use the shared
 `autosave_<formId>` storage key, or the key of the `getStorageKey(formId)` option
 of the factory, which both receive, and revoking consent removes those drafts.

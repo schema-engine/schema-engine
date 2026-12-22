@@ -35,7 +35,7 @@ import { formInstanceContext, type FormInstanceContextValue } from '../contexts/
 import { resolveFormEngine } from '../contexts/resolve-form-engine.js';
 import { formEngineContext } from './provider.js';
 import { FormStore, type RuiFormElement, type RuiFormSubmitContext } from '@ecopages/radiant-ui/form';
-import { focusStep } from '../lib/focus-step.js';
+import { focusStep } from '@schema-engine/forms/browser';
 import { formHooks } from '../lib/form-hooks.js';
 import { createFormMeta, initialSteps, type FormMeta } from '../lib/instance-view.js';
 import { logger } from '../lib/logger.js';
