@@ -231,7 +231,8 @@ function startRecorded(
  *
  * A check that waits for derived defaults waits until no derivation it needs is running, since what it waited for may
  * have been asked again by the time it resumes, and is `'overtaken'` when a reset came or `mode.signal` aborted
- * meanwhile. A check whose signal aborts ends at once: it releases its `validating` marks, records nothing, whatever its
+ * meanwhile. It reads the state in the turn of its last look at them, with no `await` between: a change that came in
+ * between would be read before the defaults have followed it. A check whose signal aborts ends at once: it releases its `validating` marks, records nothing, whatever its
  * rules answer afterwards, and is not run again.
  *
  * The rules of a field are given a signal that aborts when the check is overtaken (a recorded check of the same field
@@ -249,36 +250,21 @@ export function createValidator(form: ValidatedForm): Validator {
 	/** Replaced by a reset, not emptied: a check still in flight then writes into the one it started with. */
 	let answerCache: AsyncAnswerCache = new Map();
 
-	/**
-	 * What a check waits for until the derived defaults it needs are in, resolving whether it may go on: no reset, abort
-	 * or unmount came meanwhile. `undefined` when there is nothing to wait for, so the values are read at the call.
-	 */
-	function waitForDefaults(
-		names: readonly string[] | undefined,
-		mode: ValidationMode,
-		root: AbortSignal,
-	): Promise<boolean> | undefined {
-		const waiting = () => form.settleDefaults(names, mode.exact === true, mode.signal);
-		const first = waiting();
-		if (!first) return undefined;
-		const { generation } = form.state();
-		return (async () => {
-			for (let settling: Promise<unknown> | undefined = first; settling; settling = waiting()) {
+	async function run(names: readonly string[] | undefined, mode: ValidationMode): Promise<Outcome> {
+		if (names?.length === 0) return 'passed';
+		const root = signals.rootOf(mode.record);
+		if (mode.settle) {
+			const { generation } = form.state();
+			const waiting = () => form.settleDefaults(names, mode.exact === true, mode.signal);
+			for (let settling = waiting(); settling; settling = waiting()) {
 				const settled = await settling.then(
 					() => true,
 					() => false,
 				);
-				if (!settled || form.state().generation !== generation) return false;
+				if (!settled || form.state().generation !== generation) return 'overtaken';
 			}
-			return root.reason !== UNMOUNTED;
-		})();
-	}
-
-	async function run(names: readonly string[] | undefined, mode: ValidationMode): Promise<Outcome> {
-		if (names?.length === 0) return 'passed';
-		const root = signals.rootOf(mode.record);
-		const waiting = mode.settle ? waitForDefaults(names, mode, root) : undefined;
-		if (waiting && !(await waiting)) return 'overtaken';
+			if (root.reason === UNMOUNTED) return 'overtaken';
+		}
 		const start = form.state();
 		const startIndex = mode.record ? form.dependencyIndex() : undefined;
 		const lists = boundLists(form.bound, mode.signal);

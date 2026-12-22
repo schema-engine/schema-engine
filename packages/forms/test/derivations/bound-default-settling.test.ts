@@ -50,6 +50,46 @@ describe('a check of a field a pending derivation writes', () => {
 		expect(form.onSubmit).toHaveBeenCalledWith({ age: 40, years: 25 }, expect.anything());
 	});
 
+	/** Runs `work` this many microtasks after the answer 25 is in, to fall between the end of a wait and what follows it. */
+	const afterAnswer = (form: ReturnType<typeof start>, microtasks: number, work: () => void) => {
+		let done = false;
+		form.runtime.container.subscribe(() => {
+			if (done || form.value('years') !== 25) return;
+			done = true;
+			let after = Promise.resolve();
+			for (let count = 0; count < microtasks; count += 1) after = after.then(() => undefined);
+			void after.then(work);
+		});
+	};
+
+	test('a change of what a default is derived from, however soon after the answer, is never submitted with the old default', async () => {
+		for (let microtasks = 0; microtasks < 12; microtasks += 1) {
+			const form = start();
+			afterAnswer(form, microtasks, () => form.set('age', 45));
+			const submitting = form.runtime.submit();
+			form.calls[0]!.resolve(25);
+			await flush();
+			form.calls[1]?.resolve(20);
+			await submitting;
+			const submitted = form.onSubmit.mock.calls[0]?.[0];
+			expect(submitted, `${microtasks} microtasks after`).toEqual(
+				submitted?.age === 45 ? { age: 45, years: 20 } : { age: 40, years: 25 },
+			);
+		}
+	});
+
+	test.each([0, 1, 2, 3])(
+		'a reset %i microtasks after the answer overtakes a check that was waiting for it',
+		async (microtasks) => {
+			const form = start();
+			afterAnswer(form, microtasks, () => form.runtime.container.reset());
+			const checking = form.runtime.container.validate(['years']);
+			form.calls[0]!.resolve(25);
+
+			expect((await checking).outcome).toBe('overtaken');
+		},
+	);
+
 	test('validate and checkValidity wait, and judge the value that arrived', async () => {
 		const form = start({}, [age, prefilled({ rules: [{ $type: 'required' }] })]);
 		const validating = form.runtime.container.validate(['years']);
