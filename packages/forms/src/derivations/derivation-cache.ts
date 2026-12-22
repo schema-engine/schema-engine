@@ -1,5 +1,3 @@
-export { exactKey as inputsKey } from '../lib/exact-key.js';
-
 /** How many answers the cache keeps for one derivation. */
 export const DERIVATION_CACHE_LIMIT = 32;
 

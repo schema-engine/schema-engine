@@ -14,7 +14,8 @@ import { ValidationSuperseded } from '../schemas/validation/errors.js';
 import { isMarked } from '../state-container/selectors.js';
 import { getValueAtPath } from '../lib/path-values.js';
 import { ABSENT, answerDerivation, derivationIssue, isAbsent, prepareInputs } from './evaluate.js';
-import { createDerivationCache, inputsKey } from './derivation-cache.js';
+import { createDerivationCache } from './derivation-cache.js';
+import { exactKey } from '../lib/exact-key.js';
 import { derivationFetch } from './origin-fetch.js';
 import { sameContent } from '../lib/same-content.js';
 import { isDerivedReference, ownKeysOf, readReferencePath, type FormDerivationInput } from './reference.js';
@@ -695,7 +696,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 			report(result, thrown);
 			return { inputs, result };
 		}
-		const key = inputsKey(inputs);
+		const key = exactKey(inputs);
 		const kept = key === undefined || current.beforeMount ? undefined : cache.read(entry.id, key);
 		if (kept) {
 			drop();
