@@ -280,6 +280,13 @@ export const TimeRuleSchema = z.object({
 export const isOwnAsyncPayloadKey = (key: string): boolean =>
 	['value', 'dependsOn'].some((own) => key === own || key.startsWith(`${own}.`));
 
+/**
+ * A rule whose verdict an endpoint gives.
+ *
+ * @remarks
+ * The value is sent as JSON, so the rule cannot check a file's contents: a `File` is sent as `{}`, and the query of a
+ * `GET` leaves it out. A custom rule can, since the check of `createAsyncRuleHandler` receives the `File` itself.
+ */
 export const AsyncRuleSchema = z.object({
 	$type: z.literal('async'),
 	url: z.string(),

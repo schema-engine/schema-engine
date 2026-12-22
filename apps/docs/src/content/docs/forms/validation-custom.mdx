@@ -165,6 +165,8 @@ export const usernameRule = {
 
 The request goes through the engine's `fetch`. A server that validates form configs it did not write should not let the author choose the address: see [Server use](/docs/forms/engine#server-use).
 
+The value travels as JSON, so this rule cannot check what is inside a file: a `File` is sent as `{}`, and a `GET` query leaves it out. Check a file with [a custom async rule](#a-custom-async-rule), whose function receives the `File` itself and can upload it.
+
 With `debounce`, a newer validation of the same field and request (method, URL, headers, `extraPayload` and dependency values) replaces a pending one and only the latest request is sent. A replaced validation of the same value shares that request's answer and reads it by its own options. One of a different value has no result, neither a pass nor an issue, so a submit-time check superseded by a later edit never passes. Nothing is shown for it while the user types: each renderer shows the result for the latest value. Debouncing replaces pending timers. A request that has started ends when its check is overtaken: a newer check of the field replaces it, the form resets or the runtime unmounts. A check of the same value that is still waiting for it keeps it.
 
 ### Dependencies
@@ -190,7 +192,7 @@ For example, a rule with `url: '/api/check-username?lang=en'`, `dependencies: ['
 ### Caching and outages
 
 - Answers are cached for five minutes by default. The key is the request: its method, URL, headers and payload. The cache holds the endpoint's answer, not a verdict, so a rule whose request was already answered reuses that answer, read by its own `expectedResponse`, `message` and `cacheTTL`. Expired entries are evicted on cache reads and writes.
-- An answer belongs to one form. Each form runtime has a cache of its own, which `reset` clears, and each `validateFormValues` call starts with an empty one, so two forms, or two users of one server, never share an answer. Call `reset` when what an answer depends on changes without the request changing, such as after a log-in. Schemas built by hand keep answers for as long as their context: `createValidationContext()` starts an empty cache, and `createValidationContext({ answerCache })` reuses a `Map` you own. A custom async rule's answers live in the same cache.
+- An answer belongs to one form. Each form runtime has a cache of its own, which `reset` clears, and each `validateFormValues` call starts with an empty one, so two forms, or two `validateFormValues` calls, never share an answer. Give each request of a server its own `createDebounceScope()`: calls that share one still never share an answer, but a newer call replaces a debounced check an older one waits for, and the older reports that field as `superseded`. Call `reset` when what an answer depends on changes without the request changing, such as after a log-in. Schemas built by hand keep answers for as long as their context: `createValidationContext()` starts an empty cache, and `createValidationContext({ answerCache })` reuses a `Map` you own. A custom async rule's answers live in the same cache.
 - A non-ok response or a network failure is not an answer about the value. The rule throws `ValidationUnavailable`, which is reported as a failure to run (`validate()` rejects), and it is never cached.
 
 ## A custom async rule
@@ -283,7 +285,7 @@ const postcode: ValidationRegistration<PostcodeRule> = {
 
 The helper still calls `check` when a dependency is empty, with `undefined` (or an empty text) for it, because what an empty country means is the check's to decide: the built-in `async` rule skips the request, and the example returns `true`, as the `required` rule on the country is what rejects it. Encode what you put in a URL, as the example does with `URLSearchParams`, so a `code` of `12&country=FR` cannot add a parameter.
 
-An answer is cached and shared only when the rule, the value and the dependencies are plain JSON data (text, finite numbers, booleans, `null`, plain lists and objects). A `File`, a `Set`, a `Map`, a `Date`, a `BigInt` or a `NaN` cannot be told exactly from another one, so a check that has one always asks. `debounce` still applies: the check waits, and a newer one replaces it.
+An answer is cached only when the rule, the value and the dependencies are plain JSON data (text, finite numbers, booleans, `null`, plain lists and objects). A `File`, a `Set`, a `Map`, a `Date`, a `BigInt` or a `NaN` cannot be told exactly from another one, so a check that has one always asks. `debounce` still applies: the check waits, and a newer one replaces it. The two share a request only for the very same object, such as one `File` checked twice.
 
 ### Report params
 
