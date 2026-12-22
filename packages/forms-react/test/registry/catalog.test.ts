@@ -189,6 +189,9 @@ describe('schema-engine GitHub registry catalog', () => {
 
 		expect(slider?.files[0]?.path).toBe('registry/shared/forms/inputs/form-slider.tsx');
 		expect(slider?.registryDependencies).not.toContain('slider');
+		expect(slider?.registryDependencies).toContain(
+			`schema-engine/schema-engine/schema-engine-form-slider-primitive${suffix}`,
+		);
 		expect(primitive?.files[0]?.path).toBe(`registry/${port}/primitives/slider.tsx`);
 		expect(primitive?.dependencies).toContain(library);
 		expect(primitive?.registryDependencies).not.toContain('slider');
