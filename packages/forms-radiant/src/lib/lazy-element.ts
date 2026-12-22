@@ -349,9 +349,6 @@ followForms();
  * registration that shares it. Until the widget is defined the form holds the host unavailable, from the moment it
  * binds, or the client renders the field, or the visitor first presses, focuses or submits in it: see {@link holdUnavailable}, and marked failed once
  * the load has failed: see {@link markLoadFailed}.
- *
- * A registration gives `TConfig` as written, its element's config with `ownDisabled`: the named props type of the
- * element is in no entry of the package, so an app that publishes declarations of its own could not name it.
  */
 export function lazyRender<TConfig>(
 	tag: string,

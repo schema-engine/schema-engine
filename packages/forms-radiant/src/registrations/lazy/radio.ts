@@ -1,8 +1,4 @@
-import {
-	RadioElementContract,
-	type ElementBinding,
-	type RadioFieldConfig,
-} from '@schema-engine/forms/default-elements';
+import { RadioElementContract, type ElementBinding } from '@schema-engine/forms/default-elements';
 import { FormRadio, RADIO_GROUP_TAG } from '../../elements/inputs/form-radio.view.js';
 import { lazyRender } from '../../lib/lazy-element.js';
 import { loadWidgets } from './load-widgets.js';
@@ -11,5 +7,5 @@ import { loadWidgets } from './load-widgets.js';
 export const lazyRadio = () =>
 	({
 		...RadioElementContract,
-		render: lazyRender<RadioFieldConfig & { ownDisabled?: boolean }>(RADIO_GROUP_TAG, loadWidgets, FormRadio),
+		render: lazyRender(RADIO_GROUP_TAG, loadWidgets, FormRadio),
 	}) satisfies ElementBinding<typeof RadioElementContract>;

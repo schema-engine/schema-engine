@@ -1,5 +1,4 @@
 import type { NumberFieldConfig } from '@schema-engine/forms/default-elements';
-import type { RendererDisabled } from '../renderer-disabled.types.js';
 
 export {
 	NumberFieldExtensionSchema,
@@ -8,4 +7,4 @@ export {
 } from '@schema-engine/forms/default-elements';
 export type { NumberFieldExtension, NumberFieldConfig } from '@schema-engine/forms/default-elements';
 
-export type NumberFieldProps = NumberFieldConfig & RendererDisabled;
+export type NumberFieldProps = NumberFieldConfig;

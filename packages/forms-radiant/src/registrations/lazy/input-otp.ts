@@ -1,8 +1,4 @@
-import {
-	InputOTPElementContract,
-	type ElementBinding,
-	type InputOTPFieldConfig,
-} from '@schema-engine/forms/default-elements';
+import { InputOTPElementContract, type ElementBinding } from '@schema-engine/forms/default-elements';
 import { FormInputOTP, INPUT_OTP_TAG } from '../../elements/inputs/form-input-otp.view.js';
 import { lazyRender } from '../../lib/lazy-element.js';
 import { loadWidgets } from './load-widgets.js';
@@ -11,5 +7,5 @@ import { loadWidgets } from './load-widgets.js';
 export const lazyInputOTP = () =>
 	({
 		...InputOTPElementContract,
-		render: lazyRender<InputOTPFieldConfig & { ownDisabled?: boolean }>(INPUT_OTP_TAG, loadWidgets, FormInputOTP),
+		render: lazyRender(INPUT_OTP_TAG, loadWidgets, FormInputOTP),
 	}) satisfies ElementBinding<typeof InputOTPElementContract>;

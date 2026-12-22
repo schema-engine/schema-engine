@@ -24,5 +24,4 @@ export const RENDERER_DATA_ATTRIBUTES = [
 	'server-error',
 	'element-id',
 	'element-overlay',
-	'own-disabled',
 ] as const;

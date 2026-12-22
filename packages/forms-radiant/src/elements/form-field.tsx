@@ -67,9 +67,6 @@ export class FormFieldElement extends RuiFieldElement {
 
 	private sawControl = false;
 
-	/** Whether the renderer disables the field whatever the form says: the config's `ownDisabled`. */
-	@prop({ type: Boolean, attribute: 'data-se-own-disabled' }) declaredDisabled = false;
-
 	/**
 	 * Whether the config authors the field required. `required` follows it and the constraints around the field,
 	 * so this keeps what the config said.
@@ -131,7 +128,7 @@ export class FormFieldElement extends RuiFieldElement {
 		this.applyConstraint();
 	}
 
-	@onUpdated(['authoredRequired', 'declaredDisabled', 'readOnly'])
+	@onUpdated(['authoredRequired', 'readOnly'])
 	onAuthoredRequired(): void {
 		this.applyConstraint();
 	}
@@ -264,9 +261,8 @@ export class FormFieldElement extends RuiFieldElement {
 	 * The path is the name its control carries, and `disabled` is written on that control, because Radiant UI's field
 	 * names and disables nothing itself. The state already has the authored `disabled` of the field and of the
 	 * containers around it, and the `require` and `disable` constraints of those containers, folded in by the engine,
-	 * so the field follows it: the control is disabled when the state says so, when the control carries a
-	 * `disabled` of its own ({@link ownDisabled}), or when the renderer declares one ({@link declaredDisabled}), which
-	 * is the only way to tell its `disabled` from that of a constraint active when the field renders. Validating a field whose requirement changed is the state container's.
+	 * so the field follows it: the control is disabled when the state says so, or when the control carries a
+	 * `disabled` of its own ({@link ownDisabled}). Validating a field whose requirement changed is the state container's.
 	 *
 	 * RuiField watches the `name` attribute of its control and moves the registration, and the form publishes when it
 	 * does, which applies the state of the new path. A control that loses its name is released from the state of its old
@@ -288,15 +284,11 @@ export class FormFieldElement extends RuiFieldElement {
 		const state = name ? selectFieldState(container.getSnapshot(), name) : undefined;
 		const disabled = state?.disabled ?? false;
 		if (name && !this.ownDisabled.has(control)) {
-			const rendered = this.sawControl ? false : disabled || this.declaredDisabled;
-			this.ownDisabled.set(control, control.hasAttribute('disabled') && !rendered);
+			this.ownDisabled.set(control, control.hasAttribute('disabled') && !(!this.sawControl && disabled));
 			this.sawControl = true;
 		}
 		if (this.ownDisabled.has(control)) {
-			control.toggleAttribute(
-				'disabled',
-				disabled || this.declaredDisabled || this.ownDisabled.get(control) === true,
-			);
+			control.toggleAttribute('disabled', disabled || this.ownDisabled.get(control) === true);
 		}
 		this.showRequired((state?.required ?? false) || this.authoredRequired);
 		for (const part of readOnlyTargets(control)) {
@@ -334,7 +326,6 @@ export function FormField({
 	required,
 	requiredText,
 	readOnly,
-	ownDisabled,
 	defaultValue,
 	defaultValueData,
 	class: className,
@@ -346,7 +337,6 @@ export function FormField({
 	appearance?: AppearanceSelection;
 	required?: boolean;
 	readOnly?: boolean;
-	ownDisabled?: boolean;
 	grid?: ElementGridConfig;
 	style?: Record<string, string | number | undefined>;
 }) {
@@ -366,7 +356,6 @@ export function FormField({
 			data-se-required={required ? '' : undefined}
 			authoredRequiredText={requiredText}
 			data-se-read-only={readOnly ? '' : undefined}
-			data-se-own-disabled={ownDisabled ? '' : undefined}
 			defaultValue={defaultValue}
 			data={{
 				defaultValue:

@@ -1,5 +1,4 @@
 import type { SliderFieldConfig } from '@schema-engine/forms/default-elements';
-import type { RendererDisabled } from '../renderer-disabled.types.js';
 
 export {
 	SliderFieldExtensionSchema,
@@ -8,4 +7,4 @@ export {
 } from '@schema-engine/forms/default-elements';
 export type { SliderFieldExtension, SliderFieldConfig } from '@schema-engine/forms/default-elements';
 
-export type SliderFieldProps = SliderFieldConfig & RendererDisabled;
+export type SliderFieldProps = SliderFieldConfig;

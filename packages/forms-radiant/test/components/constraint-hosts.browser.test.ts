@@ -1,6 +1,6 @@
 import { expect, onTestFinished, test } from 'vitest';
 import { findFieldControl } from '@ecopages/radiant-ui/form';
-import { jsx, type JsxRenderable } from '@ecopages/jsx/jsx-runtime';
+import { jsx } from '@ecopages/jsx/jsx-runtime';
 import * as z from 'zod/mini';
 import { defineInput, type ConstraintLogic, createFormEngine } from '@schema-engine/forms';
 import type { ElementHost } from '@/components/internals/element-host';
@@ -12,8 +12,6 @@ import { FormField } from '@/elements/form-field';
 import type { SeMaskedInput } from '@/elements/inputs/form-masked-input';
 import { schemaFormRegistrations } from '@/registrations';
 import { anyValue } from '../lib/any-value';
-import { FieldSetRegistration } from '@/elements/inputs/form-fieldset.registration';
-import { InputElementRegistration } from '@/elements/inputs/form-input.registration';
 
 const engine = createFormEngine({ elements: schemaFormRegistrations });
 
@@ -783,70 +781,3 @@ test('an unnamed constrained element in an array row resolves its siblings in th
 		host.remove();
 	}
 });
-
-test.each([
-	['field', 'input', InputElementRegistration],
-	['fieldset', 'fieldSet', FieldSetRegistration],
-])(
-	'a %s its own render disables stays disabled when the constraint active at first render releases',
-	async (_case, $type, registration) => {
-		const locking = createFormEngine({
-			elements: schemaFormRegistrations.map((each) =>
-				each === registration
-					? ({
-							...registration,
-							render: (config: never) =>
-								(registration.render as (locked: object) => JsxRenderable)({
-									...(config as object),
-									disabled: true,
-									ownDisabled: true,
-								}),
-						} as typeof each)
-					: each,
-			),
-		});
-		const host = document.createElement('div');
-		document.body.append(host);
-		const root = createRoot(host);
-		onTestFinished(() => {
-			root.unmount();
-			host.remove();
-		});
-		const lock = [{ $type: 'disable', field: 'mode', operator: 'equals', value: 'lock' }];
-		const inner = [
-			{ $type: 'input', id: 'city', name: 'city', label: 'City' },
-			{ $type: 'submit', id: 'send', name: 'send', label: 'Send' },
-		];
-		const target =
-			$type === 'input'
-				? { $type, id: 'ref', name: 'ref', label: 'Ref', constraints: lock }
-				: { $type, id: 'address', name: 'address', constraints: lock, elements: inner };
-		const config = locking.validateForm({
-			id: 'own-disabled',
-			steps: [
-				{
-					id: 'main',
-					title: 'Main',
-					elements: [{ $type: 'textarea', id: 'mode', name: 'mode', label: 'Mode' }, target],
-				},
-			],
-		});
-		root.render(FormRenderer({ config, engine: locking, defaultValues: { mode: 'lock' } }));
-		const form = new FormController(host.querySelector('rui-form')!);
-		await expect.poll(() => form.container).toBeTruthy();
-		const disabled = () =>
-			$type === 'input'
-				? [host.querySelector<HTMLInputElement>('input[name="ref"]')?.disabled]
-				: [
-						host.querySelector<HTMLInputElement>('input[name="address.city"]')?.disabled,
-						host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled,
-					];
-		const all = Array.from({ length: $type === 'input' ? 1 : 2 }, () => true);
-		await expect.poll(disabled).toEqual(all);
-
-		containerOf(form.host).setValue('mode', '');
-		await new Promise((resolve) => setTimeout(resolve, 50));
-
-		expect(disabled()).toEqual(all);
-	},
-);

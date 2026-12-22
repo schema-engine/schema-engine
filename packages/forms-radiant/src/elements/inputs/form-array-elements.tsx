@@ -120,10 +120,7 @@ interface ArrayState {
 
 /** The state the render put on the config, which holds until a container says otherwise. */
 function renderedState(config: ArrayElementsProps): ArrayState {
-	return {
-		disabled: config.disabled === true || config.ownDisabled === true,
-		required: isRenderedRequired(config),
-	};
+	return { disabled: config.disabled === true, required: isRenderedRequired(config) };
 }
 
 interface ArrayContentProps {
@@ -343,17 +340,15 @@ export class SeFormArray extends RadiantElement {
 	 * array and of the containers around it.
 	 *
 	 * @remarks
-	 * The config carries the state of the render it came from, so its `disabled` is its own when it says so
-	 * (`ownDisabled`), or when the container did not hold it when the config was first seen, as for a control of
-	 * `se-field`.
+	 * The config carries the state of the render it came from, so only a `disabled` that the container did not hold
+	 * when the config was first seen is the config's own, as for a control of `se-field`.
 	 */
 	private currentState(): ArrayState {
 		const { config, container } = this;
 		if (!container) return renderedState(config);
 		const { disabled, required } = selectFieldState(container.getSnapshot(), config.name);
 		if (this.ownDisabled?.config !== config) {
-			const own = config.ownDisabled === true || (config.disabled === true && !disabled);
-			this.ownDisabled = { config, disabled: own };
+			this.ownDisabled = { config, disabled: config.disabled === true && !disabled };
 		}
 		return { disabled: disabled || this.ownDisabled.disabled, required };
 	}

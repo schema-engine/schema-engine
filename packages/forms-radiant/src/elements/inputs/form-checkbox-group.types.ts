@@ -1,5 +1,4 @@
 import type { CheckboxGroupFieldConfig } from '@schema-engine/forms/default-elements';
-import type { RendererDisabled } from '../renderer-disabled.types.js';
 
 export {
 	CheckboxGroupOptionSchema,
@@ -13,4 +12,4 @@ export type {
 	CheckboxGroupFieldConfig,
 } from '@schema-engine/forms/default-elements';
 
-export type CheckboxGroupFieldProps = CheckboxGroupFieldConfig & RendererDisabled;
+export type CheckboxGroupFieldProps = CheckboxGroupFieldConfig;
