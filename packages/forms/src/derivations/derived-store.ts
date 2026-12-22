@@ -477,32 +477,34 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		thrown: readonly unknown[],
 	): void => {
 		lane.running = run;
-		void outcome.then((answer) => {
-			if (lane.running === run) lane.running = undefined;
-			sync();
-			let applied = false;
-			if (!run.controller.signal.aborted && !stillAsks(entry.id, run.inputs)) {
-				held.delete(entry.id);
-				pass = undefined;
-			} else if (!run.controller.signal.aborted) {
-				const settled = withLastValue(entry.id, answer);
-				held.set(entry.id, { inputs: run.inputs, result: settled });
-				if (settled.status === 'ready') {
-					lastValues.set(entry.id, settled.value);
-					if (run.key !== undefined) cache.write(entry.id, run.key, settled.value);
+		outcome
+			.then((answer) => {
+				if (lane.running === run) lane.running = undefined;
+				sync();
+				let applied = false;
+				if (!run.controller.signal.aborted && !stillAsks(entry.id, run.inputs)) {
+					held.delete(entry.id);
+					pass = undefined;
+				} else if (!run.controller.signal.aborted) {
+					const settled = withLastValue(entry.id, answer);
+					held.set(entry.id, { inputs: run.inputs, result: settled });
+					if (settled.status === 'ready') {
+						lastValues.set(entry.id, settled.value);
+						if (run.key !== undefined) cache.write(entry.id, run.key, settled.value);
+					}
+					logFailure(entry, settled, thrown);
+					pass = undefined;
+					applied = true;
+					defaults?.follow();
 				}
-				logFailure(entry, settled, thrown);
-				pass = undefined;
-				applied = true;
-				defaults?.follow();
-			}
-			pump(lane);
-			wake();
-			if (applied) {
-				options.onChange();
-				recheck();
-			}
-		});
+				pump(lane);
+				wake();
+				if (applied) {
+					options.onChange();
+					recheck();
+				}
+			})
+			.catch((error: unknown) => logger.error('Applying a derived answer failed.', loggableError(error)));
 	};
 
 	/** Starts the newest wanted inputs of a lane once nothing runs in it, which keeps the runs of one derivation from overlapping. */

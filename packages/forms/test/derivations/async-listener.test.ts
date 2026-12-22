@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from 'vitest';
+import { standardSchema } from '@schema-engine/registry';
+import { createFormEngine } from '@/engine/create-form-engine';
 import { logger } from '@/lib/logger';
 import { createFormRuntime } from '@/runtime';
+import { animal, choiceElements, controlledBreeds } from '../bindable/options';
 import { controlled, flush, start } from './async-fixtures';
 
 let error: MockInstance<typeof logger.error>;
@@ -95,4 +98,48 @@ describe('a listener that throws when an asynchronous answer lands', () => {
 		expect(await settled(submitted)).toBe('submitted');
 		expect(error).toHaveBeenCalledWith(expect.stringContaining('onChange'), boom);
 	});
+});
+
+test('an element schema that throws for the list an answer gave is reported, and leaves no unhandled rejection', async () => {
+	const { calls, registration, entry } = controlledBreeds();
+	const engine = createFormEngine({
+		derivations: [registration],
+		elements: choiceElements.map((element) =>
+			element.$type === 'radio'
+				? {
+						...element,
+						schema: standardSchema((value) => {
+							if (Array.isArray((value as { options?: unknown }).options)) throw boom;
+							return { value };
+						}),
+					}
+				: element,
+		),
+	});
+	const runtime = createFormRuntime({
+		engine,
+		config: engine.validateForm({
+			id: 'throwing-schema',
+			derivations: [entry],
+			steps: [
+				{
+					id: 'pet',
+					title: 'Pet',
+					elements: [animal, { $type: 'radio', id: 'breed', name: 'breed', options: { $from: 'breeds' } }],
+				},
+			],
+		}),
+		defaults: { animal: 'dog' },
+		host: { focus: vi.fn() },
+	});
+	runtime.mount();
+	const other = vi.fn();
+	runtime.subscribe(other);
+
+	calls[0]?.resolve();
+	await flush();
+
+	expect(runtime.getDerived('breeds')).toMatchObject({ status: 'ready' });
+	expect(other).toHaveBeenCalled();
+	expect(error).toHaveBeenCalledWith(expect.any(String), boom);
 });
