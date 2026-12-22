@@ -180,7 +180,10 @@ interface Pass {
 	readonly visiting: Set<string>;
 	/** A pass that only reads: it holds nothing, releases nothing, logs nothing and starts nothing, so it tells what the inputs are now. */
 	readonly dry: boolean;
-	/** A dry pass over the form as it was before mount: it reads nothing the store has held, cached or answered since. */
+	/**
+	 * A dry pass over the form as it was before mount: it reads nothing the store has held, cached or answered since. It
+	 * does log a failure, as a server render reads by this pass alone.
+	 */
 	readonly beforeMount?: boolean;
 	/** Whether something that takes part reads `id`, so a run of it is worth asking for. */
 	readonly wanted: (id: string) => boolean;
@@ -236,6 +239,9 @@ const announce = (tell: () => void): void => {
 };
 
 const sameAs = (previous: DerivedResult, next: DerivedResult): boolean => sameContent(previous, next);
+
+/** For a pass that starts nothing. */
+const noneWanted = (): boolean => false;
 
 /** A result with no inputs it was computed from, because something it reads decided it before it could run. */
 const blocked = (result: DerivedResult): Held => ({ inputs: undefined, result });
@@ -574,7 +580,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		const registration = options.registry.get(entry.$type);
 		const derivation = { id: entry.id, $type: entry.$type };
 		const report = (result: DerivedResult, thrown: readonly unknown[] = []): void => {
-			if (!current.dry) logFailure(entry, result, thrown);
+			if (!current.dry || current.beforeMount) logFailure(entry, result, thrown);
 		};
 		const drop = (): void => {
 			if (!current.dry) release(entry.id);
@@ -740,7 +746,6 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 		if (!serverPass) {
 			const { values, participation } = options.readServer();
 			const { fields } = participation;
-			const wanted = (): boolean => false;
 			serverPass = {
 				values,
 				fields,
@@ -748,7 +753,7 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 				visiting: new Set(),
 				dry: true,
 				beforeMount: true,
-				wanted,
+				wanted: noneWanted,
 			};
 		}
 		return resolve(id, serverPass);
@@ -777,15 +782,15 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 	 * holds none.
 	 *
 	 * @remarks
-	 * What it reads goes first, so a derivation that only failed with one of them finds it `pending` rather than failed.
-	 * The wait of a `debounce` is for typing, so a retry ends it at once.
+	 * What it reads is asked first, so a derivation that only failed with one of them finds it `pending` rather than
+	 * failed. Its own error is dropped before theirs, so a reference that leads back ends there. The wait of a `debounce` is for typing, so a retry ends it at once.
 	 */
 	const forgetFailure = (id: string): boolean => {
 		if (held.get(id)?.result.status !== 'error') return false;
+		held.delete(id);
 		for (const source of Object.values(entries.get(id)!.inputs)) {
 			if (isDerivedReference(source)) forgetFailure(source.$from);
 		}
-		held.delete(id);
 		pass = undefined;
 		get(id);
 		const lane = lanes.get(id);
