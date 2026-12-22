@@ -1,4 +1,8 @@
-import { DropZoneElementContract, type ElementBinding } from '@schema-engine/forms/default-elements';
+import {
+	DropZoneElementContract,
+	type ElementBinding,
+	type DropZoneFieldConfig,
+} from '@schema-engine/forms/default-elements';
 import { FormDropZone, DROP_ZONE_TAG } from '../../elements/inputs/form-drop-zone.view.js';
 import { lazyRender } from '../../lib/lazy-element.js';
 import { loadWidgets } from './load-widgets.js';
@@ -7,5 +11,5 @@ import { loadWidgets } from './load-widgets.js';
 export const lazyDropZone = () =>
 	({
 		...DropZoneElementContract,
-		render: lazyRender(DROP_ZONE_TAG, loadWidgets, FormDropZone),
+		render: lazyRender<DropZoneFieldConfig & { ownDisabled?: boolean }>(DROP_ZONE_TAG, loadWidgets, FormDropZone),
 	}) satisfies ElementBinding<typeof DropZoneElementContract>;

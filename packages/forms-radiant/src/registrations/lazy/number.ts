@@ -1,4 +1,8 @@
-import { NumberElementContract, type ElementBinding } from '@schema-engine/forms/default-elements';
+import {
+	NumberElementContract,
+	type ElementBinding,
+	type NumberFieldConfig,
+} from '@schema-engine/forms/default-elements';
 import { FormNumber, NUMBER_TAG } from '../../elements/inputs/form-number.view.js';
 import { lazyRender } from '../../lib/lazy-element.js';
 import { loadWidgets } from './load-widgets.js';
@@ -7,5 +11,5 @@ import { loadWidgets } from './load-widgets.js';
 export const lazyNumber = () =>
 	({
 		...NumberElementContract,
-		render: lazyRender(NUMBER_TAG, loadWidgets, FormNumber),
+		render: lazyRender<NumberFieldConfig & { ownDisabled?: boolean }>(NUMBER_TAG, loadWidgets, FormNumber),
 	}) satisfies ElementBinding<typeof NumberElementContract>;

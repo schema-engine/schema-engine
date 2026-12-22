@@ -26,11 +26,13 @@ export function isRenderedRequired(config: object): boolean {
  */
 export function containerState(config: {
 	disabled?: boolean;
+	ownDisabled?: boolean;
 	constraints?: readonly unknown[];
 	rules?: ReadonlyArray<BaseValidationRule>;
 }): ContainerState {
 	return {
-		disabled: config.disabled === true,
+		disabled: config.disabled === true || config.ownDisabled === true,
+		ownDisabled: config.ownDisabled === true,
 		required: isRenderedRequired(config) && (Boolean(config.constraints?.length) || !isFieldRequired(config.rules)),
 	};
 }

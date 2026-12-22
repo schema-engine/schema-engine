@@ -1,4 +1,5 @@
 import type { DropZoneFieldConfig } from '@schema-engine/forms/default-elements';
+import type { RendererDisabled } from '../renderer-disabled.types.js';
 
 export {
 	DropZoneFieldExtensionSchema,
@@ -8,4 +9,4 @@ export {
 } from '@schema-engine/forms/default-elements';
 export type { DropZoneFieldConfig } from '@schema-engine/forms/default-elements';
 
-export type DropZoneFieldProps = DropZoneFieldConfig;
+export type DropZoneFieldProps = DropZoneFieldConfig & RendererDisabled;

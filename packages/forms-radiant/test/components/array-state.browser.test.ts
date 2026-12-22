@@ -112,3 +112,31 @@ test('an array that moves in the document keeps the rows it has', async () => {
 
 	expect(input()).toBe(before);
 });
+
+const ownLockingEngine = createFormEngine({
+	elements: schemaFormRegistrations.map((registration) =>
+		registration === ArrayElementRegistration
+			? {
+					...ArrayElementRegistration,
+					render: (config: Parameters<typeof FormArrayElements>[0]) =>
+						FormArrayElements({ ...config, disabled: true, ownDisabled: true }),
+				}
+			: registration,
+	),
+});
+
+test('an array its own render disables stays disabled, rows included, when the constraint active at first render releases', async () => {
+	const { host, container } = await mount('lock', ownLockingEngine);
+	const disabled = () => [
+		...buttons(host),
+		...['people.0.kind', 'people.0.code', 'people.0.tags.0'].map((name) =>
+			Boolean(host.querySelector<HTMLInputElement>(`input[name="${name}"]`)?.disabled),
+		),
+	];
+	await expect.poll(disabled).toEqual(Array.from({ length: 7 }, () => true));
+
+	container.setValue('mode', '');
+	await new Promise((resolve) => setTimeout(resolve, 50));
+
+	expect(disabled()).toEqual(Array.from({ length: 7 }, () => true));
+});

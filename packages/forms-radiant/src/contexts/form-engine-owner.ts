@@ -174,6 +174,8 @@ export function renderWithDerivedReader<T>(
 /** What a container passes down to the elements it renders as its children. */
 export interface ContainerState {
 	readonly disabled: boolean;
+	/** Whether a renderer of the container disabled it whatever the form says. */
+	readonly ownDisabled?: boolean;
 	readonly required: boolean;
 }
 

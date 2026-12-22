@@ -1,4 +1,8 @@
-import { CheckboxGroupElementContract, type ElementBinding } from '@schema-engine/forms/default-elements';
+import {
+	CheckboxGroupElementContract,
+	type ElementBinding,
+	type CheckboxGroupFieldConfig,
+} from '@schema-engine/forms/default-elements';
 import { FormCheckboxGroup, CHECKBOX_GROUP_TAG } from '../../elements/inputs/form-checkbox-group.view.js';
 import { lazyRender } from '../../lib/lazy-element.js';
 import { loadWidgets } from './load-widgets.js';
@@ -7,5 +11,9 @@ import { loadWidgets } from './load-widgets.js';
 export const lazyCheckboxGroup = () =>
 	({
 		...CheckboxGroupElementContract,
-		render: lazyRender(CHECKBOX_GROUP_TAG, loadWidgets, FormCheckboxGroup),
+		render: lazyRender<CheckboxGroupFieldConfig & { ownDisabled?: boolean }>(
+			CHECKBOX_GROUP_TAG,
+			loadWidgets,
+			FormCheckboxGroup,
+		),
 	}) satisfies ElementBinding<typeof CheckboxGroupElementContract>;

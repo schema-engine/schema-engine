@@ -1,4 +1,5 @@
 import type { InputFieldOutput } from '@schema-engine/forms/default-elements';
+import type { RendererDisabled } from '../renderer-disabled.types.js';
 
 export {
 	InputFieldExtensionSchema,
@@ -8,4 +9,4 @@ export {
 } from '@schema-engine/forms/default-elements';
 export type { InputFieldConfig, InputFieldOutput } from '@schema-engine/forms/default-elements';
 
-export type InputFieldProps = InputFieldOutput;
+export type InputFieldProps = InputFieldOutput & RendererDisabled;

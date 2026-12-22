@@ -5,6 +5,7 @@ import { RuiLabel } from '@ecopages/radiant-ui/label';
 import { isFieldRequired } from '@schema-engine/forms';
 import { type AppearanceSelection, type ElementGridConfig } from '@schema-engine/layout';
 import { isRenderedRequired } from '../lib/field-rules.js';
+import type { RendererDisabled } from './renderer-disabled.types.js';
 
 /**
  * The part of an element's config that {@link FieldGroup} reads: what every element's render receives.
@@ -13,7 +14,7 @@ import { isRenderedRequired } from '../lib/field-rules.js';
  * `required` is the render overlay: a `require` constraint, a fieldset or the element's own rule marks the
  * config required without adding a rule. A config with other keys satisfies it as it is.
  */
-export interface FieldGroupConfig {
+export interface FieldGroupConfig extends RendererDisabled {
 	name: string;
 	id?: string;
 	label?: string;
@@ -30,7 +31,7 @@ export interface FieldGroupConfig {
 }
 
 export interface FieldGroupProps {
-	/** The element config its render receives: name, id, label, description, rules, the required overlay, grid, appearance, className, style, defaultValue, disabled, readOnly. */
+	/** The element config its render receives: name, id, label, description, rules, the required overlay, grid, appearance, className, style, defaultValue, disabled, ownDisabled, readOnly. */
 	config: FieldGroupConfig;
 	/** `before` (default), `after` (a switch) or `none` (a control that renders its own label, the checkbox). */
 	labelPlacement?: 'before' | 'after' | 'none';
@@ -109,6 +110,7 @@ export function FieldGroup(props: FieldGroupProps) {
 		<FormField
 			required={authoredRequired}
 			readOnly={config.readOnly}
+			ownDisabled={config.ownDisabled}
 			defaultValueData={defaultValue !== undefined ? JSON.stringify(defaultValue) : undefined}
 			class={config.className}
 			grid={config.grid}

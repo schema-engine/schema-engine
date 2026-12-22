@@ -242,6 +242,7 @@ export function renderRegisteredElement(
 			...config,
 			disabled: ('disabled' in config ? config.disabled : false) || container?.disabled || shouldDisable,
 			required: isRenderedRequired(config) || container?.required || isRequired,
+			...(container?.ownDisabled ? { ownDisabled: true } : {}),
 		},
 		overlays,
 	);

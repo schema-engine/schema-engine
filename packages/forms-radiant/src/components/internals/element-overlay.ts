@@ -79,7 +79,7 @@ export function withoutFormState(
 	{ shouldDisable, isRequired }: FormState,
 ): ElementOverlay {
 	const kept = { ...set };
-	if (shouldDisable) delete kept.disabled;
+	if (shouldDisable && !kept.ownDisabled) delete kept.disabled;
 	if (isRequired) delete kept.required;
 	return { set: kept, unset, printed: { disabled: shouldDisable, required: isRequired } };
 }
