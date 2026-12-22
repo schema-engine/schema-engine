@@ -1,13 +1,12 @@
 import { isPathExcluded } from '../engine/value-validation.js';
 import { tellListeners } from '../lib/tell-listeners.js';
 import { buildSubmissionShape } from '../lib/submission-shape.js';
+import { createDeclaredPaths, createDependencyIndexCache, createParticipationResolver } from './config-view.js';
 import { arrayIn, readAt, type State } from './container-state.js';
 import { dirtyTree } from './dirty.js';
 import { createFieldArrays } from './field-array-commands.js';
-import { createDeclaredPaths, createDependencyIndexCache } from './field-index.js';
 import { createFieldVisits } from './field-visits.js';
 import { readHydration, readOwned } from './hydration.js';
-import { createParticipationResolver } from './participation-resolver.js';
 import { syncIds } from './row-ids.js';
 import { assertFieldPath, assertWritable, refusedOnWrite } from './row-paths.js';
 import { readServerErrors, serverTree } from './server-answers.js';
@@ -185,7 +184,6 @@ export function createRuntimeContainer(
 		ids: hydrated ? hydrated.ids : syncIds(undefined, initialValues, mintId),
 		participation: initialParticipation,
 		excluded: initialParticipation.excluded,
-		exclusionVersion: 0,
 		generation: 0,
 		owned: hydrated?.owned ?? options.owned,
 	};
@@ -300,7 +298,6 @@ export function createRuntimeContainer(
 				next = {
 					...next,
 					excluded,
-					exclusionVersion: previous.exclusionVersion + 1,
 					validation: dropped.reduce((tree, path) => clearAt(tree, path), next.validation),
 					validating: dropped.reduce((tree, path) => clearAt(tree, path), next.validating),
 				};

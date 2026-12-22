@@ -42,7 +42,7 @@ export interface NativeFact {
  * element of each array and moves with it. `validation` is what the container's own checks recorded,
  * `server` what a host set, `native` what the controls reported with their input. `failed` marks the
  * paths whose check failed and `validated` those a recorded check decided, `''` for the whole form.
- * `validating` marks the paths a check is running for. `excluded` lists the paths that take no part.
+ * `validating` marks the paths a check is running for.
  */
 export interface State {
 	readonly values: NullMap;
@@ -56,10 +56,10 @@ export interface State {
 	readonly validating: Tree<true>;
 	readonly dirty: Tree<true>;
 	readonly ids: IdTree | undefined;
+	/** The paths that take no part: another list whenever they changed. */
 	readonly excluded: readonly string[];
 	/** What the constraints say, in order, as `resolveParticipation` resolved it; the same object while it is unchanged. */
 	readonly participation: Participation;
-	readonly exclusionVersion: number;
 	/** Resets so far. */
 	readonly generation: number;
 	/** The paths of the fields a write from outside has taken over from their bound defaults. */
