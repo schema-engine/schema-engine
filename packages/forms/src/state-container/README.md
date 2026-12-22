@@ -335,6 +335,8 @@ it is a programming error, nothing to catch and match on.
   other state (see Hydration).
 - A row operation validates the array's own rules, not its rows, and `reset` gives every row a new id.
 - A command notifies subscribers once, including when it starts a validation.
+- A listener of `subscribe` or `subscribeFieldEvents` that throws is logged and stops nothing: the other listeners are
+  called, a command a listener issued still runs, and `setValue`, `focus`, `blur` and the rest do not throw for it.
 - A write over a whole array takes the facts of the rows it removes with it, even for a field that held no value.
 - A fact reported while a check of its path is running keeps that check from passing the path.
 - A visit commits only when it ends with a value other than the one at its `focus`; a write that is no visit is

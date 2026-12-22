@@ -225,20 +225,6 @@ const UNMOUNTED: DerivedResult = Object.freeze({ status: 'idle', reason: 'unmoun
 /** The result of an asynchronous derivation that nothing taking part reads, with no settled result for its inputs. */
 const HIDDEN: DerivedResult = Object.freeze({ status: 'idle', reason: 'hidden' });
 
-/**
- * Tells the application about an answer that was applied, and logs what a listener of it throws.
- *
- * @remarks The answer is applied from a promise nobody awaits, so an error left to propagate would be an unhandled rejection
- * and would skip what comes after: the lane's next run and the checks that wait.
- */
-const announce = (tell: () => void): void => {
-	try {
-		tell();
-	} catch (error) {
-		logger.error('A subscriber failed while a derived answer was applied.', loggableError(error));
-	}
-};
-
 const sameAs = (previous: DerivedResult, next: DerivedResult): boolean => sameContent(previous, next);
 
 /** For a pass that starts nothing. */
@@ -508,15 +494,13 @@ export function createDerivedStore(options: DerivedStoreOptions): DerivedStore {
 				logFailure(entry, settled, thrown);
 				pass = undefined;
 				applied = true;
-				announce(() => defaults?.follow());
+				defaults?.follow();
 			}
 			pump(lane);
 			wake();
 			if (applied) {
-				announce(() => {
-					options.onChange();
-					recheck();
-				});
+				options.onChange();
+				recheck();
 			}
 		});
 	};

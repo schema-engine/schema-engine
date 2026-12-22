@@ -16,6 +16,7 @@ import {
 import { runSubmissionLifecycle, type FormActionConfig, type SubmissionActionResult } from './submission-lifecycle.js';
 import { collectStepFieldPaths } from '../engine/value-validation.js';
 import { loggableError, logger } from '../lib/logger.js';
+import { tellListeners } from '../lib/tell-listeners.js';
 import { issuePath } from '../engine/submission-schema.js';
 import { matchesFields } from '../lib/field-pattern.js';
 import { carryValues, checkStartValues, collectStartValues } from './start-values.js';
@@ -350,20 +351,9 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	let triggerAbort = new AbortController();
 	const listeners = new Set<() => void>();
 
-	/**
-	 * Tells the subscribers of the runtime, each on its own.
-	 *
-	 * @remarks A listener that throws is logged, so it keeps neither the others from hearing nor the command that publishes from ending.
-	 */
 	const publish = (): void => {
 		version += 1;
-		for (const listener of listeners) {
-			try {
-				listener();
-			} catch (error) {
-				logger.error('A subscriber of the form runtime failed.', loggableError(error));
-			}
-		}
+		tellListeners(listeners, undefined, 'A subscriber of the form runtime failed.');
 	};
 
 	interface Derived {

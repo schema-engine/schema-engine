@@ -12,6 +12,7 @@ import type { AsyncAnswerCache } from '../schemas/validation/types.js';
 import { createDebounceScope } from '../lib/debounce.js';
 import { resolveFieldRef } from '../lib/field-ref.js';
 import { loggableError, logger } from '../lib/logger.js';
+import { tellListeners } from '../lib/tell-listeners.js';
 import { frozenCopy } from '../lib/frozen-copy.js';
 import { getValueAtPath } from '../lib/path-values.js';
 import { isReservedPathKey } from '../lib/reserved-path-keys.js';
@@ -740,9 +741,7 @@ export function createRuntimeContainer(
 	let defaultHooks: ContainerDefaultHooks | undefined;
 
 	function notify(): void {
-		dispatch(() => {
-			for (const listener of listeners) listener();
-		});
+		dispatch(() => tellListeners(listeners, undefined, 'A subscriber of the form state container failed.'));
 	}
 
 	/**
@@ -1442,26 +1441,15 @@ export function createRuntimeContainer(
 	const waiting: Command[] = [];
 	const running: Command[] = [];
 
-	/**
-	 * Runs `work` as one delivery of notifications; the commands queued while it ran are run when the outermost one has ended.
-	 *
-	 * @remarks A delivery that throws drops the queue, so a command is never run on behalf of a delivery that failed.
-	 */
+	/** Runs `work` as one delivery of notifications; the commands queued while it ran are run when the outermost one has ended. */
 	function dispatch<T>(work: () => T): T {
 		dispatching += 1;
-		let completed = false;
 		try {
-			const result = work();
-			completed = true;
-			return result;
+			return work();
 		} finally {
 			dispatching -= 1;
 			if (dispatching === 0) {
-				if (completed) {
-					while (waiting.length > 0) runCommand(waiting.shift());
-				} else {
-					waiting.length = 0;
-				}
+				while (waiting.length > 0) runCommand(waiting.shift());
 			}
 		}
 	}
@@ -1562,7 +1550,9 @@ export function createRuntimeContainer(
 
 	/** Delivers field events to the listeners, in order, as one delivery. */
 	function publish(events: readonly FormFieldEvent[]): void {
-		for (const event of events) for (const listener of fieldListeners) listener(event);
+		for (const event of events) {
+			tellListeners(fieldListeners, event, 'A field event listener of the form state container failed.');
+		}
 	}
 
 	function focus(path: string, { source }: { readonly source: FormFieldSource }): void {
