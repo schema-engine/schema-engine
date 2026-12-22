@@ -691,15 +691,14 @@ test('a control that loses its name is released from the requirement of its old 
 	expect(control.getAttribute('aria-required')).not.toBe('true');
 });
 
-test('a server-hidden wrapper stays hidden through hydration until values say otherwise', async () => {
-	const hiddenStates: { target: Node; hidden: boolean }[] = [];
+test('a host the first render hides is never shown while the form binds, until values say otherwise', async () => {
+	/** How often the host went from shown to hidden: once, when it is rendered. */
+	let hides = 0;
 	const observer = new MutationObserver((records) => {
-		for (const { target } of records) {
-			if (target.nodeName === 'SE-CONSTRAINT')
-				hiddenStates.push({ target, hidden: (target as HTMLElement).hidden });
-		}
+		hides += records.filter(({ target, oldValue }) => target.nodeName === 'SE-ELEMENT' && oldValue === null).length;
 	});
-	observer.observe(document.body, { attributes: true, subtree: true, attributeFilter: ['hidden'] });
+	observer.observe(document.body, { subtree: true, attributeFilter: ['hidden'], attributeOldValue: true });
+	onTestFinished(() => observer.disconnect());
 	const { form, host } = await mountForm(
 		[
 			{ $type: 'input', id: 'mode', name: 'mode' },
@@ -707,19 +706,13 @@ test('a server-hidden wrapper stays hidden through hydration until values say ot
 		],
 		{ mode: 'hide' },
 	);
-	try {
-		const wrapper = host.querySelector<ElementHost>('se-element')!;
-		await new Promise((resolve) => setTimeout(resolve, 100));
-		expect(wrapper.hidden).toBe(true);
-		expect(hiddenStates.filter(({ target }) => target === wrapper).map(({ hidden }) => hidden)).not.toContain(
-			false,
-		);
+	const wrapper = host.querySelector<ElementHost>('se-element')!;
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	expect(wrapper.hidden).toBe(true);
+	expect(hides).toBeLessThanOrEqual(1);
 
-		containerOf(form.host).setValue('mode', 'show');
-		await expect.poll(() => wrapper.hidden).toBe(false);
-	} finally {
-		observer.disconnect();
-	}
+	containerOf(form.host).setValue('mode', 'show');
+	await expect.poll(() => wrapper.hidden).toBe(false);
 });
 
 test('a server-rendered hidden wrapper keeps its snapshot while no instance publishes values', async () => {

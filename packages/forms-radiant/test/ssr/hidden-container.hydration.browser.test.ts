@@ -40,8 +40,18 @@ test('hydration keeps the server fields hidden until their containers show', asy
 		for (const name of shown(app)) seenShown.add(name);
 	});
 	observer.observe(app, { subtree: true, childList: true, attributes: true });
+	const hiddenHosts = [...app.querySelectorAll('se-element[hidden], se-live-element[hidden]')];
+	const hiddenAgain: string[] = [];
+	const hiddenObserver = new MutationObserver((records) => {
+		for (const { target, oldValue } of records) {
+			if (oldValue === null && hiddenHosts.includes(target as Element))
+				hiddenAgain.push((target as Element).outerHTML);
+		}
+	});
+	hiddenObserver.observe(app, { subtree: true, attributeFilter: ['hidden'], attributeOldValue: true });
 	onTestFinished(() => {
 		observer.disconnect();
+		hiddenObserver.disconnect();
 		app.remove();
 	});
 
@@ -53,6 +63,8 @@ test('hydration keeps the server fields hidden until their containers show', asy
 
 	expect(shown(app)).toEqual([]);
 	expect([...seenShown]).toEqual([]);
+	expect(hiddenHosts.length).toBeGreaterThan(0);
+	expect(hiddenAgain, 'no host shows for a moment and hides again').toEqual([]);
 	expect(nestedControls.map((name) => controlOf(app, name))).toEqual(server);
 
 	container.setValue('people.0.kind', 'org');
