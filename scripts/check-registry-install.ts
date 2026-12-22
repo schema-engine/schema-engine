@@ -123,7 +123,7 @@ function buildCheckout(options: Options): Record<string, string> {
 	shadcn(['build', '-o', registryDir], root);
 	for (const file of readdirSync(registryDir).filter((entry) => entry !== 'registry.json')) {
 		const path = join(registryDir, file);
-		writeFileSync(path, JSON.stringify(pointDependenciesAtFiles(readJson(path), registryDir)));
+		writeFileSync(path, JSON.stringify(pointDependenciesAtFiles(readJson(path), registryDir, tarballs)));
 	}
 	return tarballs;
 }
