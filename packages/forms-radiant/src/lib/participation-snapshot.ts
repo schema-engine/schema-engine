@@ -50,3 +50,24 @@ export function standaloneConstraints(
 	);
 	return constraintsFromParticipation(participation, fieldPath, baseRequired);
 }
+
+/**
+ * Whether a static element's disabled or required state can change: it declares constraints, or its path or that of a
+ * container around it has an entry in the participation.
+ *
+ * @remarks
+ * The participation has an entry for every constrained path whatever its current result, so the server and the client
+ * give the same answer. The path itself counts, since an element with no name and no id is keyed at the path of the
+ * container around it. A container the config disabled has an entry too, which only costs a host that renders nothing.
+ */
+export function followsFormState(
+	participation: Pick<Participation, 'fields'> | undefined,
+	path: string,
+	constrained: boolean,
+): boolean {
+	if (constrained) return true;
+	const segments = path.split('.');
+	return segments.some((_, depth) =>
+		Object.hasOwn(participation?.fields ?? {}, segments.slice(0, depth + 1).join('.')),
+	);
+}

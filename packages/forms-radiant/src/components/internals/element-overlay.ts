@@ -16,9 +16,11 @@ export const LIVE_ELEMENT_HOST_TAG = 'se-live-element';
  *
  * @remarks `unset` names the keys the renderer removed, which JSON cannot carry as `undefined`.
  */
-export interface BoundOverlay {
+export interface ElementOverlay {
 	readonly set: Readonly<Record<string, unknown>>;
 	readonly unset: readonly string[];
+	/** The disabled and required state the form held for the element in the render that printed its host. */
+	readonly printed?: { readonly disabled: boolean; readonly required: boolean };
 }
 
 /** Whether `JSON.stringify` and `JSON.parse` give `value` back as it is: plain data of strings, numbers and booleans. */
@@ -30,7 +32,7 @@ const isJsonValue = (value: unknown): boolean =>
 		Object.values(value).every(isJsonValue));
 
 /**
- * The keys of `rendered` that differ from `authored`, as an overlay for the host of a bound element to apply to the props
+ * The keys of `rendered` that differ from `authored`, as an overlay for a live host to apply to the props
  * it resolves.
  *
  * @remarks
@@ -43,7 +45,7 @@ export function overlayOf(
 	authored: Readonly<Record<string, unknown>>,
 	rendered: Readonly<Record<string, unknown>>,
 	bound: readonly string[],
-): BoundOverlay {
+): ElementOverlay {
 	const set: Record<string, unknown> = {};
 	const unset: string[] = [];
 	for (const key of new Set([...Object.keys(authored), ...Object.keys(rendered)])) {
@@ -55,7 +57,7 @@ export function overlayOf(
 }
 
 /** The props of a bound element with its overlay on top. */
-export function applyBoundOverlay<T extends Readonly<Record<string, unknown>>>(props: T, overlay: BoundOverlay): T {
+export function applyElementOverlay<T extends Readonly<Record<string, unknown>>>(props: T, overlay: ElementOverlay): T {
 	const next: Record<string, unknown> = { ...props, ...overlay.set };
 	for (const key of overlay.unset) delete next[key];
 	return next as T;
@@ -65,18 +67,21 @@ export function applyBoundOverlay<T extends Readonly<Record<string, unknown>>>(p
 export const noDerived = (): undefined => undefined;
 
 /**
- * The overlay without the disabled and required state the form holds for the element, which is what a host of a bound
- * element keeps of its first render.
+ * The overlay without the disabled and required state the form holds for the element, which is what a live host keeps of
+ * its first render, with that state beside it as `printed`.
  *
  * @remarks
  * Kept in the overlay, the state of the first render would disable the element again after the constraint that disabled
  * it cleared, or keep it required. The host composes the state of each render instead ({@link withFormState}).
  */
-export function withoutFormState({ set, unset }: BoundOverlay, { shouldDisable, isRequired }: FormState): BoundOverlay {
+export function withoutFormState(
+	{ set, unset }: ElementOverlay,
+	{ shouldDisable, isRequired }: FormState,
+): ElementOverlay {
 	const kept = { ...set };
 	if (shouldDisable) delete kept.disabled;
 	if (isRequired) delete kept.required;
-	return { set: kept, unset };
+	return { set: kept, unset, printed: { disabled: shouldDisable, required: isRequired } };
 }
 
 /** The props of a bound element with the disabled and required state the form gives it on top of their own. */

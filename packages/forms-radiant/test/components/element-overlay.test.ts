@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { applyBoundOverlay, overlayOf } from '@/components/internals/element-overlay';
+import { applyElementOverlay, overlayOf } from '@/components/internals/element-overlay';
 
 const authored = { $type: 'hinted', id: 'own', name: 'own', hint: { $from: 'loud' } };
 
@@ -21,7 +21,7 @@ test('the overlay keeps plain data, and a bound key stays with the result', () =
 		set: { defaultValue: { rows: [1, 'two', null, true] }, name: 'rows.0.own' },
 		unset: [],
 	});
-	expect(applyBoundOverlay({ ...authored, hint: 'resolved' }, overlay)).toMatchObject({
+	expect(applyElementOverlay({ ...authored, hint: 'resolved' }, overlay)).toMatchObject({
 		hint: 'resolved',
 		name: 'rows.0.own',
 	});

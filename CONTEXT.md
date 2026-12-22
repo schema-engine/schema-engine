@@ -450,7 +450,7 @@ renderers through `selectFieldState(snapshot, path)`, which says `hidden`, `disa
 ancestors folded in. React's `FormElement` and `useFormField`, Radiant's element hosts and `se-field`, validation
 and the runtime all read it, so show, disable and require cannot disagree.
 In Radiant, an **element host** is the custom element the renderer prints around an element that is constrained or
-bound, and there is at most one for each element: `se-element` shows or hides it, and `se-live-element` also renders
+bound, or a static whose disabled or required state can change, and there is at most one for each element: `se-element` shows or hides it, and `se-live-element` also renders
 it again when what it was given changes. A host has no box (`display: contents`, class `se-grid-contents`), so what
 the registration renders is the only box on the grid.
 

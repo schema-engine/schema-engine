@@ -5,6 +5,7 @@ import {
 	getElementChildren,
 	getValueAtPath,
 	isFieldRequired,
+	composeParticipationPath,
 	resolveBoundProps,
 	type BaseValidationRule,
 	type FormEngineRuntime as CoreFormEngine,
@@ -21,14 +22,14 @@ import {
 } from '../../contexts/form-engine-owner.js';
 import { resolveFormEngine } from '../../contexts/resolve-form-engine.js';
 import { followWhileConnected } from '../../lib/follow-while-connected.js';
-import { constraintsFromParticipation } from '../../lib/participation-snapshot.js';
+import { constraintsFromParticipation, followsFormState } from '../../lib/participation-snapshot.js';
 import {
-	applyBoundOverlay,
+	applyElementOverlay,
 	ELEMENT_HOST_TAG,
 	LIVE_ELEMENT_HOST_TAG,
 	noDerived,
 	withFormState,
-	type BoundOverlay,
+	type ElementOverlay,
 } from './element-overlay.js';
 
 /**
@@ -103,29 +104,43 @@ interface Given {
 	readonly value: unknown;
 }
 
+/** The results an element's resolved props read, by bound key. */
+interface BoundRead {
+	readonly derived?: object;
+}
+
 const sameGiven = (left: Given, right: Given): boolean =>
 	(Object.keys(right) as (keyof Given)[]).every((key) => Object.is(left[key], right[key]));
 
+/** A path without the row indices a rendered path has, so an element of a row matches the one the config writes. */
+const withoutRows = (path: string): string =>
+	path
+		.split('.')
+		.filter((segment) => !/^\d+$/.test(segment))
+		.join('.');
+
 /**
- * The elements among `elements` and the children of each that `matches`, which is given the path of an element that has
- * a name.
+ * The elements among `elements` and the children of each that `matches`, which is given the path the participation
+ * keys an element by, without row indices.
  */
 function findElements(
 	elements: readonly object[],
-	matches: (element: Readonly<Record<string, unknown>>, path: string | undefined) => boolean,
+	matches: (element: Readonly<Record<string, unknown>>, path: string) => boolean,
 	scope = '',
 ): ReadonlyArray<Readonly<Record<string, unknown>>> {
 	return (elements as ReadonlyArray<Readonly<Record<string, unknown>>>).flatMap((element) => {
 		const name = typeof element.name === 'string' && element.name ? element.name : undefined;
 		const path = name && (scope ? `${scope}.${name}` : name);
 		const children = (getElementChildren(element) as readonly object[] | undefined) ?? [];
-		return [...(matches(element, path) ? [element] : []), ...findElements(children, matches, path ?? scope)];
+		const found = matches(element, composeParticipationPath(element, path, scope)) ? [element] : [];
+		return [...found, ...findElements(children, matches, path ?? scope)];
 	});
 }
 
 /**
- * The host of an element that binds a prop or its default to a derivation, which renders it again when what it was given
- * changes, and shows or hides it as {@link ElementHost} does.
+ * The host of an element that binds a prop or its default to a derivation, or of a static whose disabled or required
+ * state can change, which renders it again when what it was given changes, and shows or hides it as {@link ElementHost}
+ * does.
  *
  * @remarks
  * The server prints the element with the props the results it holds give, as children of the host, and the host keeps
@@ -135,7 +150,8 @@ function findElements(
  * runtime, since an answer that settles changes no snapshot of the container.
  *
  * The element is rendered again only when what it was given changes: the props its results give, the state the form
- * holds for it, or the value of its field.
+ * holds for it, or the value of its field. A static that reads no result was printed with what it resolves to now, so
+ * the host keeps those nodes until the state changes.
  *
  * A host reads its results whether or not its element takes part: the runtime starts nothing the form does not want
  * (see `FormRuntime.getDerived`), so the read of a hidden host, which stays in the document, asks for nothing.
@@ -172,7 +188,9 @@ export class LiveElementHost extends ElementHost {
 	/** The element as the config wrote it, `null` once it was looked for and not found, until then `undefined`. */
 	private authored?: Readonly<Record<string, unknown>> | null;
 	private given?: Given;
-	private parsedOverlay?: { readonly json: string; readonly overlay: BoundOverlay };
+	/** Whether the host has read once what the server or the first client render printed. */
+	private seeded = false;
+	private parsedOverlay?: { readonly json: string; readonly overlay: ElementOverlay };
 
 	@onUpdated(['elementId', 'overlayJson', 'fieldPath'])
 	onElement(): void {
@@ -186,9 +204,9 @@ export class LiveElementHost extends ElementHost {
 	}
 
 	/** The overlay attribute, read once for each value it has. */
-	private get overlay(): BoundOverlay {
+	private get overlay(): ElementOverlay {
 		if (this.parsedOverlay?.json !== this.overlayJson) {
-			const overlay: BoundOverlay = this.overlayJson ? JSON.parse(this.overlayJson) : { set: {}, unset: [] };
+			const overlay: ElementOverlay = this.overlayJson ? JSON.parse(this.overlayJson) : { set: {}, unset: [] };
 			this.parsedOverlay = { json: this.overlayJson, overlay };
 		}
 		return this.parsedOverlay.overlay;
@@ -216,26 +234,39 @@ export class LiveElementHost extends ElementHost {
 		const { values, participation } = runtime.container.getSnapshot();
 		const { rules } = authored as { readonly rules?: ReadonlyArray<BaseValidationRule> };
 		const state = constraintsFromParticipation(participation, fieldPath, isFieldRequired(rules));
+		const kind = engine.elements.get(String(authored.$type))?.kind;
+		/**
+		 * A static that reads no result was printed with what it resolves to now, so its server nodes are kept until that
+		 * or its state changes.
+		 */
+		const { printed } = this.overlay;
+		if (
+			!this.seeded &&
+			kind === 'static' &&
+			printed &&
+			!Object.keys((resolved as BoundRead).derived ?? {}).length
+		) {
+			this.given = { resolved, ...printed, value: undefined };
+		}
+		this.seeded = true;
 		const given: Given = {
 			resolved,
 			disabled: state.shouldDisable,
 			required: state.isRequired,
-			value:
-				engine.elements.get(String(authored.$type))?.kind === 'input'
-					? getValueAtPath(values, fieldPath)
-					: undefined,
+			value: kind === 'input' ? getValueAtPath(values, fieldPath) : undefined,
 		};
 		if (this.given && sameGiven(this.given, given)) return;
 		this.given = given;
-		this.props = withFormState(applyBoundOverlay(resolved, this.overlay), state);
+		this.props = withFormState(applyElementOverlay(resolved, this.overlay), state);
 	}
 
 	/**
 	 * The element as the form's config wrote it.
 	 *
-	 * @remarks A field with a bound default and no `id` is found by its path among the elements of the step around the
-	 * host. Several at one path there are told apart by their order, which their hosts print in. `null` says the config
-	 * holds no such element, so it is not looked for again; `undefined` that the document does not tell them apart yet.
+	 * @remarks An element with no `id`, a static or a field with a bound default, is found by its path among the elements
+	 * of the step around the host. Several at one path there are told apart by their order, which their hosts print in.
+	 * `null` says the config holds no such element, so it is not looked for again; `undefined` that the document does not
+	 * tell them apart yet.
 	 */
 	private findAuthored(
 		runtime: FormRuntime,
@@ -252,12 +283,22 @@ export class LiveElementHost extends ElementHost {
 			);
 		}
 		const around = this.closest('[data-se-step]');
+		const configPath = withoutRows(fieldPath);
+		const { participation } = runtime.container.getSnapshot();
 		const found = findElements(
 			steps
 				.filter((step) => !around || step.id === around.getAttribute('data-se-step'))
 				.flatMap((step) => step.elements),
 			(element, path) =>
-				!element.id && path === fieldPath && resolveBoundProps(engine, element, noDerived) !== element,
+				!element.id &&
+				withoutRows(path) === configPath &&
+				(engine.elements.get(String(element.$type))?.kind === 'static'
+					? followsFormState(
+							participation,
+							fieldPath,
+							Boolean((element as { readonly constraints?: readonly unknown[] }).constraints?.length),
+						)
+					: resolveBoundProps(engine, element, noDerived) !== element),
 		);
 		if (found.length <= 1) return found[0] ?? null;
 		const hosts = [...(around?.querySelectorAll(LIVE_ELEMENT_HOST_TAG) ?? [])].filter(
@@ -273,9 +314,10 @@ export class LiveElementHost extends ElementHost {
 		const registration = authored && engine?.elements.get(String(authored.$type));
 		if (props === undefined || !registration || !engine || !runtime) return this.slotted;
 		const { values, rowIds, participation } = runtime.container.getSnapshot();
-		const rendered = this.fieldPath
-			? { ...(props as object), defaultValue: getValueAtPath(values, this.fieldPath) }
-			: props;
+		const rendered =
+			registration.kind === 'input' && this.fieldPath
+				? { ...(props as object), defaultValue: getValueAtPath(values, this.fieldPath) }
+				: props;
 		return renderWithConstraintValues(values, () =>
 			renderWithInitialValues(values, () =>
 				renderWithRowIds(rowIds, () =>

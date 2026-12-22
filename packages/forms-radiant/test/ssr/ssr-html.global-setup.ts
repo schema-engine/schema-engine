@@ -34,6 +34,7 @@ import { renderDisabledArraySsrHtml } from './render-disabled-array-ssr-html';
 import { renderArrayOfArraysSsrHtml } from './render-array-of-arrays-ssr-html';
 import { renderSkippedStepSsrHtml } from './render-skipped-step-ssr-html';
 import { renderRosterSsrHtml } from './render-roster-ssr-html';
+import { renderStaticStateSsrHtml } from './render-static-state-ssr-html';
 
 declare module 'vitest' {
 	interface ProvidedContext {
@@ -92,6 +93,7 @@ declare module 'vitest' {
 		ssrArrayOfArraysHtml: string;
 		ssrSkippedStepHtml: string;
 		ssrRosterHtml: string;
+		ssrStaticStateHtml: string;
 	}
 }
 
@@ -181,4 +183,5 @@ export default function setup(project: TestProject): void {
 	project.provide('ssrArrayOfArraysHtml', renderArrayOfArraysSsrHtml().replaceAll('</script>', '<\\/script>'));
 	project.provide('ssrSkippedStepHtml', renderSkippedStepSsrHtml().replaceAll('</script>', '<\\/script>'));
 	project.provide('ssrRosterHtml', renderRosterSsrHtml().replaceAll('</script>', '<\\/script>'));
+	project.provide('ssrStaticStateHtml', renderStaticStateSsrHtml().replaceAll('</script>', '<\\/script>'));
 }

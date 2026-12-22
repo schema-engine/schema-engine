@@ -27,11 +27,12 @@ import {
 } from '../../contexts/form-engine-owner.js';
 import {
 	constraintsFromParticipation,
+	followsFormState,
 	standaloneConstraints,
 	type RenderedConstraints,
 } from '../../lib/participation-snapshot.js';
 import { ElementHost, LiveElementHost } from './element-host.js';
-import { applyBoundOverlay, noDerived, overlayOf, withoutFormState } from './element-overlay.js';
+import { applyElementOverlay, noDerived, overlayOf, withoutFormState } from './element-overlay.js';
 import { ElementError } from './element-error.js';
 import { isRenderedRequired } from '../../lib/field-rules.js';
 
@@ -139,7 +140,7 @@ function renderBound(
 		renderConfig as Readonly<Record<string, unknown>>,
 		read.filter((key) => key !== 'defaultValue'),
 	);
-	const rendered = registration.render(applyBoundOverlay(resolved, overlay) as never) as JsxRenderable;
+	const rendered = registration.render(applyElementOverlay(resolved, overlay) as never) as JsxRenderable;
 	if (!config.id && !read.includes('defaultValue')) return { rendered };
 	return {
 		rendered,
@@ -147,6 +148,27 @@ function renderBound(
 			'data-se-element-id': config.id ?? '',
 			'data-se-element-overlay': JSON.stringify(withoutFormState(overlay, state)),
 		},
+	};
+}
+
+/**
+ * What a live host is told of a static element it renders again only for the state the form gives it.
+ *
+ * @remarks Every key is in the overlay as this render gave it, so what the renderer added reaches the next render.
+ */
+function followState(
+	config: NormalizedElementConfig,
+	renderConfig: NormalizedElementConfig,
+	state: Pick<RenderedConstraints, 'shouldDisable' | 'isRequired'>,
+): NonNullable<BoundRendering['live']> {
+	const overlay = overlayOf(
+		config as Readonly<Record<string, unknown>>,
+		renderConfig as Readonly<Record<string, unknown>>,
+		[],
+	);
+	return {
+		'data-se-element-id': config.id ?? '',
+		'data-se-element-overlay': JSON.stringify(withoutFormState(overlay, state)),
 	};
 }
 
@@ -198,11 +220,9 @@ export function renderRegisteredElement(
 		overlays?.name,
 		constraintContext?.fieldPath ?? constraintContext?.scopePath,
 	);
-	const statePath = constrained ? hostPath : fieldPath;
-	const { shouldShow, shouldDisable, isRequired } =
-		participation && statePath !== undefined
-			? constraintsFromParticipation(participation, statePath, baseRequired)
-			: standaloneConstraints(config, statePath ?? '', constraintContext?.values ?? {}, baseRequired);
+	const { shouldShow, shouldDisable, isRequired } = participation
+		? constraintsFromParticipation(participation, hostPath, baseRequired)
+		: standaloneConstraints(config, hostPath, constraintContext?.values ?? {}, baseRequired);
 
 	const { $type } = config;
 	const elementRegistration = engine.elements.get($type);
@@ -249,18 +269,25 @@ export function renderRegisteredElement(
 								fieldPath !== undefined && fieldErrors && Object.hasOwn(fieldErrors, fieldPath)
 									? fieldErrors[fieldPath]
 									: undefined,
-								() =>
-									printHost(
+								() => {
+									const state = { shouldDisable, isRequired };
+									const rendering: BoundRendering =
 										resolveBoundProps(engine, config, noDerived) !== config
-											? renderBound(engine, elementRegistration, config, renderConfig, {
-													shouldDisable,
-													isRequired,
-												})
-											: { rendered: elementRegistration.render(renderConfig) as JsxRenderable },
+											? renderBound(engine, elementRegistration, config, renderConfig, state)
+											: { rendered: elementRegistration.render(renderConfig) as JsxRenderable };
+									const follows =
+										!rendering.live &&
+										elementRegistration.kind === 'static' &&
+										followsFormState(participation, hostPath, constrained);
+									return printHost(
+										follows
+											? { ...rendering, live: followState(config, renderConfig, state) }
+											: rendering,
 										constrained,
 										hostPath,
 										!shouldShow,
-									),
+									);
+								},
 							),
 						),
 					),

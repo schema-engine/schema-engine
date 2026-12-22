@@ -242,3 +242,103 @@ describe('an element inside a host', () => {
 		expect(orphan.hidden).toBe(true);
 	});
 });
+
+describe('the submit button follows a disable constraint', () => {
+	const disable = [{ $type: 'disable', field: 'city', operator: 'equals', value: 'lock' }];
+	const street = { $type: 'input', id: 'street', name: 'street', label: 'Street' };
+
+	test.each([
+		['at the top level', [submit({ constraints: disable })], 1],
+		[
+			'inside a fieldset a constraint disables',
+			[
+				{
+					$type: 'fieldSet',
+					id: 'address',
+					name: 'address',
+					constraints: disable,
+					elements: [street, submit({})],
+				},
+			],
+			1,
+		],
+		[
+			'without an id, beside another',
+			[
+				{
+					$type: 'fieldSet',
+					id: 'address',
+					name: 'address',
+					constraints: disable,
+					elements: [street, { $type: 'submit', label: 'First' }, { $type: 'submit', label: 'Second' }],
+				},
+			],
+			2,
+		],
+	])('%s', async (_case, elements, count) => {
+		const host = await mount(elements);
+		const city = host.querySelector<HTMLInputElement>('input[name="city"]')!;
+		const type = (value: string) => {
+			city.value = value;
+			city.dispatchEvent(new Event('input', { bubbles: true }));
+		};
+		const buttons = () => [...host.querySelectorAll<HTMLButtonElement>('button[type="submit"]')];
+		const state = () => buttons().map((element) => [element.textContent?.trim(), element.disabled]);
+		await expect.poll(() => buttons().length).toBe(count);
+		const enabled = state();
+		expect(enabled.map(([, disabled]) => disabled)).not.toContain(true);
+
+		type('lock');
+		await expect.poll(state).toEqual(enabled.map(([label]) => [label, true]));
+		type('open');
+		await expect.poll(state).toEqual(enabled);
+		type('lock');
+		await expect.poll(state).toEqual(enabled.map(([label]) => [label, true]));
+	});
+
+	const whenLocked = [{ $type: 'disable', field: 'flag', operator: 'equals', value: 'lock' }];
+	test.each([
+		['on the button', submit({ constraints: whenLocked })],
+		[
+			'on a fieldset around a button with no id',
+			{
+				$type: 'fieldSet',
+				id: 'group',
+				name: 'group',
+				constraints: [{ ...whenLocked[0], field: '$.city' }],
+				elements: [street, { $type: 'submit', label: 'Send' }],
+			},
+		],
+	])('in the row of an array, with the constraint %s', async (_case, element) => {
+		const host = await mount([
+			{
+				$type: 'arrayElements',
+				id: 'rows',
+				name: 'rows',
+				initialValues: { flag: '' },
+				elements: [{ $type: 'input', id: 'flag', name: 'flag', label: 'Flag', defaultValue: '' }, element],
+			},
+		]);
+		host.querySelector<HTMLButtonElement>('.se-form-array__add')!.click();
+		const inputs = (name: string) => [
+			...host.querySelectorAll<HTMLInputElement>(
+				name === 'city' ? 'input[name="city"]' : `input[name$=".${name}"]`,
+			),
+		];
+		const disabled = () =>
+			[...host.querySelectorAll<HTMLButtonElement>('button[type="submit"]')].map((button) => button.disabled);
+		await expect.poll(() => inputs('flag').length).toBeGreaterThan(1);
+		const rows = inputs('flag').length;
+		const own = element.$type === 'submit';
+		const type = (value: string) => {
+			const input = own ? inputs('flag')[rows - 1]! : inputs('city')[0]!;
+			input.value = value;
+			input.dispatchEvent(new Event('input', { bubbles: true }));
+		};
+
+		type('lock');
+		await expect.poll(disabled).toEqual(Array.from({ length: rows }, (_, row) => !own || row === rows - 1));
+		type('open');
+		await expect.poll(disabled).toEqual(Array.from({ length: rows }, () => false));
+	});
+});
