@@ -20,6 +20,7 @@ import { tellListeners } from '../lib/tell-listeners.js';
 import { issuePath } from '../engine/submission-schema.js';
 import { matchesFields } from '../lib/field-pattern.js';
 import { carryValues, checkStartValues, collectStartValues } from './start-values.js';
+import { carryVisit } from './carry-visit.js';
 import { getValueAtPath } from '../lib/path-values.js';
 import { carryHydration, readOwned } from '../state-container/hydration.js';
 import {
@@ -35,6 +36,7 @@ import { validateOnce } from '../lib/validate-once.js';
 import { buildSubmissionShape } from '../lib/submission-shape.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { createRuntimeContainer } from '../state-container/create-form-state-container.js';
+import type { FieldVisit } from '../state-container/field-visits.js';
 import { changedPaths } from '../state-container/value-tree.js';
 import {
 	FORM_ROOT,
@@ -180,6 +182,13 @@ function carryProgress(
 	return { current, visited: still('visited'), complete: still('complete') };
 }
 
+/**
+ * How to read the visit a runtime's form has open, by the runtime.
+ *
+ * @remarks Only a runtime that replaces another reads it, so it is no part of the public container.
+ */
+const openVisits = new WeakMap<FormRuntime, () => FieldVisit | undefined>();
+
 const sameSteps = (a: readonly FormStepState[], b: readonly FormStepState[]): boolean =>
 	a.length === b.length &&
 	a.every(
@@ -244,7 +253,9 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		config: options.previous.config,
 		snapshot: options.previous.container.getSnapshot(),
 		runtime: options.previous.getSnapshot(),
+		visit: openVisits.get(options.previous)?.(),
 	};
+	const carried = replaced && carryValues(engine, config, defaults, replaced);
 	const derivationRegistry = engine.derivations;
 	const derivationSupport = config.derivations?.length ? supportOf(derivationRegistry) : undefined;
 	if (config.derivations?.length && !derivationSupport) {
@@ -284,13 +295,17 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			config,
 			registry: engine.validations,
 			defaults,
-			snapshot: replaced
-				? carryHydration(
-						carryValues(engine, config, defaults, replaced),
-						replaced.snapshot.rowIds,
-						derivedResults && replaced.snapshot.owned,
-					)
+			snapshot: carried
+				? carryHydration(carried, replaced.snapshot.rowIds, derivedResults && replaced.snapshot.owned)
 				: options.snapshot,
+			visit:
+				carried &&
+				replaced.visit &&
+				carryVisit(
+					replaced.visit,
+					{ config: replaced.config, values: replaced.snapshot.values },
+					{ config, values: carried },
+				),
 			owned: replaced ? undefined : derivedResults && owned,
 			serverErrors: replaced ? undefined : options.serverErrors,
 		},
@@ -1198,7 +1213,7 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		reportValues();
 	}
 
-	return {
+	const runtime: FormRuntime = {
 		container,
 		config,
 		submissionSchema: derivedSchema,
@@ -1253,4 +1268,6 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			setSubmission({ ...submission, status: 'idle', failures: NO_FAILURES });
 		},
 	};
+	openVisits.set(runtime, internals.visit);
+	return runtime;
 }

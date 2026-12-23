@@ -1,7 +1,7 @@
 import type React from 'react';
 import {
 	type FieldScope,
-	composeElementKey,
+	composeElementKeys,
 	composeFieldId,
 	composeFieldName,
 	type NormalizedElementConfig,
@@ -28,12 +28,13 @@ export interface FormElementsProps {
 
 export function FormElements({ elements, className, style, namePrefix, nameStrategy, instanceId }: FormElementsProps) {
 	const scope: FieldScope = { namePrefix, nameStrategy, instanceId };
+	const keys = composeElementKeys(elements, scope);
 
 	return (
 		<>
 			{elements.map((element, index) => (
 				<FormElement
-					key={composeElementKey(element, index, scope)}
+					key={keys[index]}
 					config={element}
 					name={composeFieldName(element, scope)}
 					scopePath={namePrefix}

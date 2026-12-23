@@ -12,6 +12,8 @@ export interface VisitedForm {
 	readonly values: () => NullMap;
 	/** Marks `path` touched and starts the validation the mode asks of a blur. */
 	readonly touch: (path: string) => void;
+	/** The visit the form starts in, which the form it replaces had open. */
+	readonly open?: FieldVisit;
 }
 
 /** Which field the user is in, and the `focus` and `blur` commands that say so. */
@@ -19,6 +21,8 @@ export interface FieldVisits {
 	readonly focus: (path: string, options: { readonly source: FormFieldSource }) => void;
 	readonly blur: (path: string) => void;
 	readonly focusedPath: () => string | undefined;
+	/** The visit that is open, for a form that replaces this one. */
+	readonly visit: () => FieldVisit | undefined;
 	/** Registers a listener for what happens in a visit; returns the function that removes it. */
 	readonly subscribe: (listener: (event: FormFieldEvent) => void) => () => void;
 	/** Runs `work` as one delivery of notifications: a `focus` or `blur` issued during it runs once it is over. */
@@ -42,6 +46,9 @@ interface Visit {
 	at: unknown;
 }
 
+/** A visit as one form hands it to the form that replaces it. */
+export type FieldVisit = Readonly<Visit>;
+
 /**
  * A `focus` or `blur` that has not finished: where its row is now, or none once the row is gone.
  *
@@ -54,7 +61,7 @@ interface Command {
 
 export function createFieldVisits(form: VisitedForm): FieldVisits {
 	const listeners = new Set<(event: FormFieldEvent) => void>();
-	let visit: Visit | undefined;
+	let visit: Visit | undefined = form.open && { ...form.open };
 	/** How many notifications of subscribers or field events are being delivered, so a command a listener issues can wait for them. */
 	let delivering = 0;
 	const waiting: Command[] = [];
@@ -161,6 +168,7 @@ export function createFieldVisits(form: VisitedForm): FieldVisits {
 			whenIdle(path, (at) => deliver(() => publish(leave(at))));
 		},
 		focusedPath: () => visit?.path,
+		visit: () => visit && { ...visit },
 		subscribe(listener) {
 			listeners.add(listener);
 			return () => {

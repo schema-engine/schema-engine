@@ -5,7 +5,7 @@ import { createDeclaredPaths, createDependencyIndexCache, createParticipationRes
 import { arrayIn, readAt, type State } from './container-state.js';
 import { dirtyTree } from './dirty.js';
 import { createFieldArrays } from './field-array-commands.js';
-import { createFieldVisits } from './field-visits.js';
+import { createFieldVisits, type FieldVisit } from './field-visits.js';
 import { readHydration, readOwned } from './hydration.js';
 import { syncIds } from './row-ids.js';
 import { assertFieldPath, assertWritable, refusedOnWrite } from './row-paths.js';
@@ -103,6 +103,8 @@ export interface ContainerInternals {
 	moved(path: string, previousValues: NullMap): void;
 	commit(change: { readonly defaults?: NullMap; readonly owned?: readonly string[] | undefined }): void;
 	batch<T>(work: () => T): T;
+	/** The visit that is open, which the container that replaces this one continues. */
+	visit(): FieldVisit | undefined;
 }
 
 /**
@@ -142,6 +144,8 @@ export interface RuntimeContainerOptions extends FormStateContainerOptions {
 	 * checks it and passes it only when its form has them. A snapshot with its own `owned` wins.
 	 */
 	readonly owned?: readonly string[];
+	/** The visit the form starts in, which the form it replaces had open. */
+	readonly visit?: FieldVisit;
 }
 
 /**
@@ -200,6 +204,7 @@ export function createRuntimeContainer(
 	let defaultHooks: ContainerDefaultHooks | undefined;
 
 	const visits = createFieldVisits({
+		open: options.visit,
 		values: () => state.values,
 		touch(path) {
 			batch(() => {
@@ -542,6 +547,7 @@ export function createRuntimeContainer(
 		},
 		commit,
 		batch,
+		visit: visits.visit,
 	};
 	return { container, internals };
 }

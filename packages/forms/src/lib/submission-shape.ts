@@ -54,6 +54,16 @@ export interface ArrayShape {
 export type SubmissionShape = FieldShape | ObjectShape | ArrayShape;
 
 /**
+ * Whether the shapes two configs have at one path are the same field, by the config change rule.
+ *
+ * @remarks An object is followed by its path whatever makes it, a group or a dotted name; a field and a list must keep their `$type`.
+ */
+export function holdsSameField(before: SubmissionShape | undefined, next: SubmissionShape): boolean {
+	if (before?.kind !== next.kind) return false;
+	return next.kind === 'object' || before.element?.$type === next.element.$type;
+}
+
+/**
  * What an earlier element at the same path declared, on the node of the last one (`shadowed` of each shape kind).
  *
  * @remarks

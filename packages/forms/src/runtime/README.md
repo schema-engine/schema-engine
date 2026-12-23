@@ -76,6 +76,7 @@ A form whose config (or engine) changes while it is in use, as in a live editor 
 - A kept value the new field's value schema refuses (a select option that is gone) starts from its default: the control could not show it, and it could only be the field's `valueMismatch` error. A value only the new rules refuse is kept, and validation reports it.
 - Dirty is measured against the new defaults, which `reset()` restores. Touched marks and every issue start empty, since they were the old rules' verdicts, and the submission starts idle.
 - The current step is kept when the new config has a step with its id, with the visited and complete steps that survive (a kept step that is now skipped is left on mount, as always); otherwise the form starts on its first step.
+- A visit that is open goes on in the new container when its field survives by the same rule: no `field_focus` runs, and leaving the field validates it and commits against the value on arrival (or the one the new config gave it).
 - When the values differ from the previous runtime's, `onChange` reports them on mount and one `form_change` names the changed paths once `form_mount` settled; a change that touched no value reports nothing. `form_mount` runs as for any new runtime, and `snapshot` and `serverErrors` are ignored.
 
 `createFormRuntime<TAction, TValues>` types the callbacks by `TValues`, the values type of the config, which a renderer
@@ -208,4 +209,4 @@ so they cannot go stale.
 The pure part of the step model (`startProgress`, `moveProgress`, `deriveStepStates`, `stepAfter`,
 `stepBefore`, `stepsWithErrors`) is in [`engine/step-machine.ts`](../engine/step-machine.ts); the submit
 sequence (`form_submit_start`, the submit actions, `onSubmit`, then `form_submit_success` or `form_submit_error`,
-then `form_submit_complete`) is [`submission-lifecycle.ts`](./submission-lifecycle.ts), internal to the runtime; the start values are [`start-values.ts`](./start-values.ts).
+then `form_submit_complete`) is [`submission-lifecycle.ts`](./submission-lifecycle.ts), internal to the runtime; the start values are [`start-values.ts`](./start-values.ts), and the open visit a new config keeps is [`carry-visit.ts`](./carry-visit.ts).

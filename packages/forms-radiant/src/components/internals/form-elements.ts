@@ -2,7 +2,7 @@ import { jsx, type JsxRenderable } from '@ecopages/jsx/jsx-runtime';
 import {
 	type FormEngineRuntime as FormEngine,
 	type FieldScope,
-	composeElementKey,
+	composeElementKeys,
 	composeFieldId,
 	composeFieldName,
 	type NormalizedElementConfig,
@@ -38,10 +38,11 @@ export function FormElements({
 }: FormElementsProps): JsxRenderable {
 	const around = peekRenderScope();
 	const scope: FieldScope = { namePrefix, nameStrategy, instanceId };
+	const keys = composeElementKeys(elements, scope);
 
 	return elements.map((element, index) =>
 		jsx(FormElement, {
-			key: composeElementKey(element, index, scope),
+			key: keys[index],
 			config: element,
 			constraintContext: constraintContext ?? {
 				values: around.values,

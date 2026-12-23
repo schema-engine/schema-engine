@@ -210,7 +210,8 @@ export interface CreateFormRuntimeOptions<TAction extends FormActionConfig = For
 	 * also what a reset restores. Touched marks, errors, warnings, native facts and server errors start empty, since they
 	 * were the previous rules' verdicts, and the submission starts idle. The current step is kept when the new config
 	 * has a step with its id (on mount the runtime moves back off it if it is skipped), with the visited and complete
-	 * steps that still exist; otherwise the form starts on its first step. When the values differ from the previous
+	 * steps that still exist; otherwise the form starts on its first step. A visit that is open goes on when its field
+	 * survives, with no second `field_focus`, and leaving the field commits against the value on arrival. When the values differ from the previous
 	 * runtime's, `onChange` reports them on mount and one `form_change`, once `form_mount` settled, names the paths that
 	 * changed. `form_mount` runs as for any new runtime. `snapshot` and `serverErrors` are ignored.
 	 */

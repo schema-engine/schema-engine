@@ -79,8 +79,38 @@ export function composeFieldId(element: object, scope?: FieldScope): string | un
 	return scope?.instanceId ? `${childId}_${scope.instanceId}` : childId;
 }
 
+function getElementType(element: object): string {
+	return '$type' in element && typeof element.$type === 'string' ? element.$type : 'element';
+}
+
+/**
+ * The render keys of the elements of one list, in order.
+ *
+ * @remarks
+ * A key names the field and not its position, so a renderer that gets a new config keeps the element of each field that
+ * is still there, wherever others were inserted, removed or moved around it. It names a field as the config change rule
+ * does: by its `$type` and its `name`, or its `id` when it has no name, so a field that changed its `$type` is another
+ * one. The one field of a scalar row is named by its row, as its path is. Elements the config does not tell apart, such as two fields of one name or notes with neither, are counted.
+ */
+export function composeElementKeys(elements: readonly object[], scope?: FieldScope): string[] {
+	const seen = new Map<string, number>();
+	return elements.map((element) => {
+		const place = scope?.nameStrategy === 'replace' ? '' : (getElementName(element) ?? getElementId(element) ?? '');
+		const identity = `${getElementType(element)}:${place}`;
+		const nth = seen.get(identity) ?? 0;
+		seen.set(identity, nth + 1);
+		return `${scope?.instanceId ? `${scope.instanceId}:` : ''}${identity}:${nth}`;
+	});
+}
+
+/**
+ * The render key of one element at `index` of its list.
+ *
+ * @deprecated Use {@link composeElementKeys}. This key holds the index, so a field remounts when another is inserted
+ * or removed before it.
+ */
 export function composeElementKey(element: object, index: number, scope?: FieldScope): string {
-	const type = '$type' in element && typeof element.$type === 'string' ? element.$type : 'element';
+	const type = getElementType(element);
 	const id = getElementId(element);
 	const childIdentity = id ?? `${type}_${index}`;
 	if (scope?.instanceId) {
