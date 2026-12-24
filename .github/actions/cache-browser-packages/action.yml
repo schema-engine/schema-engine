@@ -1,0 +1,29 @@
+name: Cache the browsers' system packages
+description: Keeps the Ubuntu packages that `playwright install --with-deps` downloads, for the step after it.
+
+# Firefox and WebKit need 140 MB of Ubuntu packages the runner does not have. They download in ten seconds, or in up to half
+# an hour when the package mirror is slow, which timed jobs out. The browsers come from another server in about twenty
+# seconds, so they are not cached. A job that runs only Chromium needs neither this nor `--with-deps`: the runner has its
+# libraries.
+#
+# apt takes a kept file only when its name, which holds the version, and its size match the package lists, so an outdated
+# package is downloaded again and never installed. A new runner image starts from the packages of an earlier one of the same
+# month, when this branch or the one it merges into has them. The month in the key drops the packages Ubuntu has replaced.
+runs:
+    using: composite
+    steps:
+        - name: Keep the packages apt downloads
+          id: apt
+          shell: bash
+          run: |
+              sudo install -d -o "$USER" /var/cache/browser-packages
+              echo 'Dir::Cache::archives "/var/cache/browser-packages/";' | sudo tee /etc/apt/apt.conf.d/99-browser-packages
+              echo "month=$ImageOS-$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+              echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+
+        - name: Cache the packages
+          uses: actions/cache@v4
+          with:
+              path: /var/cache/browser-packages/*.deb
+              key: browser-packages-${{ steps.apt.outputs.month }}-${{ steps.apt.outputs.image }}
+              restore-keys: browser-packages-${{ steps.apt.outputs.month }}-

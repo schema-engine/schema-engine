@@ -5,7 +5,7 @@ import { createDeclaredPaths, createDependencyIndexCache, createParticipationRes
 import { arrayIn, readAt, type State } from './container-state.js';
 import { dirtyTree } from './dirty.js';
 import { createFieldArrays } from './field-array-commands.js';
-import { createFieldVisits } from './field-visits.js';
+import { createFieldVisits, type FieldVisit } from './field-visits.js';
 import { readHydration, readOwned } from './hydration.js';
 import { syncIds } from './row-ids.js';
 import { assertFieldPath, assertWritable, refusedOnWrite } from './row-paths.js';
@@ -103,6 +103,14 @@ export interface ContainerInternals {
 	moved(path: string, previousValues: NullMap): void;
 	commit(change: { readonly defaults?: NullMap; readonly owned?: readonly string[] | undefined }): void;
 	batch<T>(work: () => T): T;
+	/** The visit that is open, which the container that replaces this one continues. */
+	visit(): FieldVisit | undefined;
+	/**
+	 * Starts the form over from `start`, as if the container was made with it, and lets go of the hooks of {@link bind}.
+	 *
+	 * @remarks For a form nobody has used yet: what it held is gone, and nothing is checked or published as a field event.
+	 */
+	restart(start: ContainerStart): void;
 }
 
 /**
@@ -134,7 +142,10 @@ export interface RuntimeContainer extends FormStateContainer {
 }
 
 /** What a runtime builds its container from: the public options and the `owned` list of a stored record. */
-export interface RuntimeContainerOptions extends FormStateContainerOptions {
+export interface RuntimeContainerOptions extends FormStateContainerOptions, ContainerStart {}
+
+/** What a container starts from, besides its defaults. */
+export interface ContainerStart extends Pick<FormStateContainerOptions, 'snapshot'> {
 	/**
 	 * The fields with a bound default that start as the user's, as the `owned` of a snapshot lists them.
 	 *
@@ -142,6 +153,8 @@ export interface RuntimeContainerOptions extends FormStateContainerOptions {
 	 * checks it and passes it only when its form has them. A snapshot with its own `owned` wins.
 	 */
 	readonly owned?: readonly string[];
+	/** The visit the form starts in, which the form it replaces had open. */
+	readonly visit?: FieldVisit;
 }
 
 /**
@@ -171,22 +184,26 @@ export function createRuntimeContainer(
 
 	const participationOf = createParticipationResolver(config.steps);
 	const submissionShape = buildSubmissionShape(config.steps);
-	const hydrated = options.snapshot === undefined ? undefined : readHydration(options.snapshot);
-	for (const id of hydrated?.taken ?? []) adoptedIds.add(id);
 	const initialDefaults = toInternalRecord(options.defaults ?? {});
-	const initialValues = hydrated?.values ?? initialDefaults;
-	const initialParticipation = participationOf(initialValues);
-	let state: State = {
-		values: initialValues,
-		defaults: initialDefaults,
-		...UNVISITED,
-		dirty: hydrated ? dirtyTree(initialValues, initialDefaults) : undefined,
-		ids: hydrated ? hydrated.ids : syncIds(undefined, initialValues, mintId),
-		participation: initialParticipation,
-		excluded: initialParticipation.excluded,
-		generation: 0,
-		owned: hydrated?.owned ?? options.owned,
+	/** The state a form starts in: what `start` holds, nothing visited and nothing checked. */
+	const startState = (start: ContainerStart, generation: number): State => {
+		const hydrated = start.snapshot === undefined ? undefined : readHydration(start.snapshot);
+		for (const id of hydrated?.taken ?? []) adoptedIds.add(id);
+		const values = hydrated?.values ?? initialDefaults;
+		const participation = participationOf(values);
+		return {
+			values,
+			defaults: initialDefaults,
+			...UNVISITED,
+			dirty: hydrated ? dirtyTree(values, initialDefaults) : undefined,
+			ids: hydrated ? hydrated.ids : syncIds(undefined, values, mintId),
+			participation,
+			excluded: participation.excluded,
+			generation,
+			owned: hydrated?.owned ?? start.owned,
+		};
 	};
+	let state = startState(options, 0);
 
 	const view = createSnapshotView();
 	let snapshot = view.snapshot(state);
@@ -208,6 +225,8 @@ export function createRuntimeContainer(
 			});
 		},
 	});
+
+	visits.resume(options.visit);
 
 	const validator = createValidator({
 		steps: config.steps,
@@ -542,6 +561,15 @@ export function createRuntimeContainer(
 		},
 		commit,
 		batch,
+		visit: visits.visit,
+		restart(start) {
+			defaultHooks = undefined;
+			validator.reset();
+			latestSubmission = undefined;
+			visits.resume(start.visit);
+			apply(startState(start, state.generation));
+			serverSnapshot = snapshot;
+		},
 	};
 	return { container, internals };
 }

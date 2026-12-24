@@ -367,7 +367,7 @@ that holds the visit's path moves the visit with its row, and a reset, row opera
 `submit({ values })`) that leaves no row for it ends it, with no commit. Focusing a second path
 ends the first visit exactly as its `blur` does (touched, validation started as the mode says, then its commit). A `setValue` inside a visit is the visit's, whoever
 wrote it. There is no event for a blur alone: a visit that ends where it began is no commit, and `touched` is the
-state that says a field was left. `getFocusedPath()` is where the open visit is now, or none, so a host that mirrors the visit learns that a reset, a row operation or a write that removed its row ended it.
+state that says a field was left. `getFocusedPath()` is where the open visit is now, or none, so a host that mirrors the visit learns that a reset, a row operation or a write that removed its row ended it. The container of a new config starts in the visit the replaced one had open, with no `focus` event, when the field survives (`runtime/carry-visit.ts`).
 
 A command finishes its whole state change, the visit included, before it notifies anyone: the snapshot subscribers
 and then the field events hear a state that is final. A `blur` closes the visit and captures its commit first, so a

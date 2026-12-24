@@ -10,8 +10,21 @@ const RENDERERS = [
 	['Radiant', '[data-renderer="radiant"]'],
 ] as const;
 
+/**
+ * Waits until the transitions of a form have ended.
+ *
+ * @remarks A shuffle keeps the fields on screen, so a control moves to its new corners and colours instead of starting with them.
+ */
+function settle(root: Locator) {
+	return root.evaluate(async (panel) => {
+		const transitions = panel.getAnimations({ subtree: true }).filter((each) => each instanceof CSSTransition);
+		await Promise.allSettled(transitions.map(({ finished }) => finished));
+	});
+}
+
 /** What a form of one renderer looks like: the tone it carries, its colour roles, its corners and its type. */
-function look(root: Locator) {
+async function look(root: Locator) {
+	await settle(root);
 	return root.evaluate((panel) => {
 		const input = panel.querySelector('input[name$="first"]')!;
 		const submit = panel.querySelector('button[type="submit"]')!;
@@ -123,6 +136,7 @@ describe('the theming playground', () => {
 		expect((await picks()).shape).toBe('pill');
 		for (const [name, renderer] of RENDERERS) {
 			await pwExpect(demo(renderer).locator('[data-se-shape="pill"]').first(), name).toBeAttached();
+			await settle(demo(renderer));
 			const corners = await demo(renderer).evaluate((panel) => {
 				const input = panel.querySelector('input[name="first"]')!;
 				const card = panel.querySelector('[data-se-surface]')!;

@@ -65,6 +65,11 @@ client that hydrates it: the markup matches, rows keep their ids, and `defaultVa
 the fields the visitor changed are dirty. Only the first form starts from the snapshot: a new config or engine starts
 from the form it replaces, keeping what the visitor changed by the rule of [Config changes](/docs/forms/form-state#config-changes).
 
+A new config or engine does not remount the form. A field that is still in the same step and the same group keeps
+its element, its focus and the state of its component, and only the fields that are new, gone, moved to another step or
+group, or of another `$type` mount and unmount. To start afresh for each
+config, give `FormRenderer` a `key`, such as `key={config.id}`.
+
 `FormRenderer` renders its layout theme's stylesheet as a `<style>` just before the form. `themeStyle={false}` renders
 none, for a page that ships `engine.getLayout().css` itself after its `@layer` order statement, such as under a
 Content Security Policy without `'unsafe-inline'` styles: see [One static stylesheet](/docs/layout/layout-themes#one-static-stylesheet).

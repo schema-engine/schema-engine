@@ -31,6 +31,8 @@ jobs:
             - name: Install
               run: pnpm install --frozen-lockfile
 
+            - uses: ./.github/actions/cache-browser-packages
+
             - name: Install browsers
               run: pnpm exec playwright install --with-deps chromium firefox webkit
 
@@ -86,6 +88,8 @@ jobs:
             - name: Install
               run: pnpm install --frozen-lockfile
 
+            - uses: ./.github/actions/cache-browser-packages
+
             - name: Install browsers
               run: pnpm exec playwright install --with-deps chromium firefox webkit
 
@@ -124,7 +128,7 @@ jobs:
               run: pnpm install --frozen-lockfile
 
             - name: Install Chromium
-              run: pnpm exec playwright install --with-deps chromium
+              run: pnpm exec playwright install chromium
 
             - name: Build the React Storybook
               run: pnpm build:react-storybook

@@ -1,5 +1,12 @@
 # @schema-engine/actions
 
+## 0.12.0
+
+### Patch Changes
+
+- Updated dependencies []:
+    - @schema-engine/registry@0.12.0
+
 ## 0.11.0
 
 ### Patch Changes

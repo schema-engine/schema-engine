@@ -70,7 +70,7 @@ const subscribeNever = () => () => undefined;
  * @remarks
  * While the form hydrates it reads the container's server snapshot, so the control renders the markup the
  * server sent. It never follows the container afterwards: the control owns its text, and the registry writes
- * the container's changes back into it.
+ * the container's changes back into it, those of a new container included.
  */
 function useDefaultValue(path: string): unknown {
 	const { container } = useFormStateContext();
