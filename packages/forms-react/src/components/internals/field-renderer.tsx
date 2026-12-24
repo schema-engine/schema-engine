@@ -88,7 +88,7 @@ function RegisteredElement({ config, disabled, isField, overlay, Component }: Re
 	const getSnapshot = () => resolveBoundProps(engine, config, runtime.getDerived);
 	const getServerSnapshot = () => resolveBoundProps(engine, config, runtime.getServerDerived ?? runtime.getDerived);
 	const props = useSyncExternalStore(bound ? subscribe : subscribeNever, getSnapshot, getServerSnapshot);
-	const id = overlay.id || composeFieldId(config) || (isField ? generatedId : undefined);
+	const id = overlay.id || composeFieldId(props) || (isField ? generatedId : undefined);
 	return <Component {...applyFieldOverlay({ ...props, disabled }, { ...overlay, id })} />;
 }
 

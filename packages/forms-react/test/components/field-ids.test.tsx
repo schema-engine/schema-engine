@@ -1,8 +1,16 @@
 import { expect, test } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import * as z from 'zod/mini';
-import { BaseFieldSchema, BaseStaticSchema, createFormEngine, defineInput, defineStatic } from '@schema-engine/forms';
+import {
+	BaseFieldSchema,
+	BaseStaticSchema,
+	createFormEngine,
+	defineDerivation,
+	defineInput,
+	defineStatic,
+} from '@schema-engine/forms';
 import { ArrayElementContract, FieldSetContract } from '@schema-engine/forms/default-elements';
+import { FormElement } from '@/components/internals/field-renderer';
 import { FormElements } from '@/components/internals/form-elements';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { useFieldArray, useFormField, type FormFieldConfig } from '@/hooks/form-state';
@@ -17,6 +25,7 @@ function LabelPart({ config, text }: { config: FormFieldConfig; text?: string })
 const Text = defineInput({
 	$type: 'text',
 	schema: z.extend(BaseFieldSchema, { $type: z.literal('text') }),
+	bindable: ['id'],
 	value: () => z.string(),
 	metadata: { name: 'Text', category: 'input' },
 	render: (config) => {
@@ -66,7 +75,17 @@ const List = defineInput({
 	},
 });
 
-const engine = createFormEngine({ elements: [Text, Note, Group, List] });
+/** An id made of a value of the form, and none while that value is empty. */
+const Slug = defineDerivation({
+	$type: 'slug',
+	metadata: { name: 'Slug' },
+	schema: z.strictObject({}),
+	input: z.strictObject({ word: z.string().check(z.minLength(1)) }),
+	output: z.string(),
+	derive: ({ inputs }) => `slug-${inputs.word}`,
+});
+
+const engine = createFormEngine({ elements: [Text, Note, Group, List], derivations: [Slug] });
 
 const idOf = (testId: string) => screen.getByTestId(testId).getAttribute('data-id');
 
@@ -123,4 +142,30 @@ test('a static element and a group are given no id', () => {
 	expect(idOf('note')).toBeNull();
 	expect(idOf('group')).toBeNull();
 	expect(idOf('address.city')).toBeTruthy();
+});
+
+/**
+ * @remarks A form refuses a bound `id` (`forms/bound-without-key`), and so does `validateElement` when it is told the
+ * derivations. One validated on its own without them and rendered in a form that lists the derivation is not checked.
+ */
+test('a field validated on its own whose id is bound has the derived id, and a generated one until it answers', () => {
+	const config = engine.validateForm({
+		id: 'bound',
+		derivations: [{ $type: 'slug', id: 'slug', inputs: { word: 'word' } }],
+		steps: [{ id: 'main', title: 'Main', elements: [{ $type: 'text', name: 'word', label: 'Word' }] }],
+	});
+	const city = engine.validateElement({ $type: 'text', name: 'city', label: 'City', id: { $from: 'slug' } });
+	render(
+		<FormRenderer engine={engine} config={config}>
+			<FormElement config={city} />
+		</FormRenderer>,
+	);
+
+	expect(idOf('city')).toBeTruthy();
+	expect(screen.getByLabelText('City')).toHaveAttribute('id', idOf('city'));
+
+	fireEvent.input(screen.getByLabelText('Word'), { target: { value: 'rome' } });
+
+	expect(idOf('city')).toBe('slug-rome');
+	expect(screen.getByLabelText('City')).toHaveAttribute('id', 'slug-rome');
 });
