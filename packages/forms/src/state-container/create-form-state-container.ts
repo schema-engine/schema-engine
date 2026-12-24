@@ -565,6 +565,7 @@ export function createRuntimeContainer(
 		restart(start) {
 			defaultHooks = undefined;
 			validator.reset();
+			latestSubmission = undefined;
 			visits.resume(start.visit);
 			apply(startState(start, state.generation));
 			serverSnapshot = snapshot;

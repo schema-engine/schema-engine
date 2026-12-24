@@ -79,6 +79,19 @@ describe('a runtime that takes over some time after it was made', () => {
 		unmount();
 	});
 
+	test('ignores the server errors of a submission made before it took over', async () => {
+		const first = start(config());
+		const next = made(first);
+		const submitted = await next.container.submit();
+		if (submitted.outcome !== 'passed') throw new Error(`The submission ended ${submitted.outcome}`);
+		first.container.setValue('city', 'Lisbon');
+
+		next.takeOver?.();
+		submitted.setServerErrors({ name: { message: 'Taken' } });
+
+		expect(next.container.getSnapshot().errors).toEqual({});
+	});
+
 	test('reports the values once when it is mounted, compared with those it took over', () => {
 		const first = start(config());
 		const onChange = vi.fn();
