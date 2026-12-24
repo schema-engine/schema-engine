@@ -122,8 +122,12 @@ function useCompactLayout(): boolean {
  * matches the previous effect without the extra committed render. While the
  * popover is open {@link rangeKey} returns `null`, so an in-progress draft is
  * never overwritten.
+ *
+ * React Aria's `Button` does not follow every change of its `id`, so `render` writes the current one and the popover is
+ * named by it: an `id` that changes while the picker is on the page still is the one the label's `for` names.
  */
 function DateRangePicker({
+	id,
 	className,
 	value,
 	onChange,
@@ -202,6 +206,8 @@ function DateRangePicker({
 			<Button
 				data-se-control
 				{...props}
+				id={id}
+				render={(buttonProps) => <button {...buttonProps} id={id ?? buttonProps.id} />}
 				variant="outline"
 				isDisabled={disabled}
 				data-empty={!label}
@@ -220,7 +226,7 @@ function DateRangePicker({
 					<ChevronDownIcon className="ml-auto size-4 opacity-60" />
 				)}
 			</Button>
-			<Popover className="w-auto overflow-y-auto p-0" placement="bottom start">
+			<Popover aria-labelledby={id} className="w-auto overflow-y-auto p-0" placement="bottom start">
 				<div className="flex flex-col gap-3 p-3">
 					<div className="flex flex-wrap items-center gap-2">
 						<DateInput

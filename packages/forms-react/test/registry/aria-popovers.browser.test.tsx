@@ -129,6 +129,29 @@ describe('React Aria popups', () => {
 		expect(await screen.findByRole('dialog')).toHaveAccessibleName('Reisedatum');
 	});
 
+	test.each([
+		['date', DatePicker],
+		['date range', DateRangePicker],
+	])(
+		'the %s trigger and its popover keep the name of the label when the id changes again and again',
+		async (_, Picker) => {
+			const picker = (id: string) => (
+				<>
+					<label htmlFor={id}>Reisedatum</label>
+					<Picker id={id} />
+				</>
+			);
+			const view = render(picker('first'));
+			for (const id of ['second', 'third']) view.rerender(picker(id));
+
+			await userEvent.click(screen.getByLabelText('Reisedatum'));
+			expect(await screen.findByRole('dialog')).toHaveAccessibleName('Reisedatum');
+
+			for (const id of ['fourth', 'fifth']) view.rerender(picker(id));
+			expect(screen.getByRole('dialog')).toHaveAccessibleName('Reisedatum');
+		},
+	);
+
 	test('an invalid date trigger marks itself, since React Aria drops aria-invalid', () => {
 		render(<ControlledDate invalid />);
 

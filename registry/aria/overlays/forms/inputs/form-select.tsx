@@ -11,6 +11,11 @@ function optionKey(option: SelectOption) {
 	return String(option.value);
 }
 
+/**
+ * A select, or a multiple one with a chip for each choice.
+ *
+ * @remarks React Aria's `Button` does not follow every change of its `id`, so the trigger's `render` writes the current one, which the label's `for` names.
+ */
 export function FormSelect({
 	onChange: propsOnChange,
 	onBlur: propsOnBlur,
@@ -84,6 +89,7 @@ export function FormSelect({
 				<SelectTrigger
 					data-se-control={isMultiple ? undefined : ''}
 					{...fieldProps}
+					render={(buttonProps) => <button {...buttonProps} id={fieldProps.id} />}
 					className={isMultiple ? 'h-auto min-h-8 w-full' : undefined}
 				>
 					{isMultiple ? (

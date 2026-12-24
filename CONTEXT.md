@@ -269,7 +269,7 @@ every issue start empty, since they were the old rules' verdicts, and the submis
 kept when a step with its id survives, with the visited and complete steps that do, else the form starts on its first
 step. A field at the same path with the same `$type`, in the same step and the same group or list, keeps its element in both
 renderers (`composeElementKeys` names it by its name, not by its position), and a visit that is open in it goes on: no second focus, and leaving it validates and
-commits against the value on arrival. Its ids follow the new config, so an `id` that arrives later replaces the one React generated on the control, label, description and error at once. When the values changed, `onChange` and one `form_change` report it; `form_mount` runs as for any new runtime.
+commits against the value on arrival. Its ids follow the new config: in React a field without an `id` has one the renderer generates, and an `id` that arrives, changes or goes later takes its place on the control, label, description and error at once. When the values changed, `onChange` and one `form_change` report it; `form_mount` runs as for any new runtime.
 
 The **agent tool** (`registerFormAgentTool`, `@schema-engine/forms/agent-tool`) is an experimental, opt-in entry that
 offers a rendered form's runtime to a browser agent as a WebMCP tool: its input schema is the form's submission schema,

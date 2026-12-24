@@ -103,7 +103,7 @@ export interface FormControlProps {
 	/**
 	 * The config's `id`, or one React generates (`useId`) for a field without it: the base of the ids of the field's label, description and error.
 	 *
-	 * @remarks A widget builds the ids of its other parts from this one, such as the label of a group or the options of a list, and never from `config.id`, which a config may leave out.
+	 * @remarks A widget builds the ids of its other parts from this one, such as the label of a group or the options of a list. The `config.id` a rendered field receives is the same, but its type says a config may leave it out.
 	 */
 	id: string;
 	name: string;

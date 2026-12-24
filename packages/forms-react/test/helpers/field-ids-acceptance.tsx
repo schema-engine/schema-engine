@@ -218,7 +218,8 @@ export function describeFieldIds(port: string, { roles = {} }: FieldIdsAdaptatio
 		});
 	});
 
-	describe(`${port}: an id that arrives with a later config`, () => {
+	/** The first config shown again leaves the id as it is: React Aria follows fewer changes of an id once it has rendered twice with the same one. */
+	describe(`${port}: an id that arrives with a later config, changes and is removed again`, () => {
 		test.each(cases)('leaves the %s on the page, with its focus, and its texts', async (_name, input) => {
 			const { show } = mount(form('trip', [fieldOf(input, 'one')]));
 			const field = labelOf('one')!.closest('[data-slot="field-group-root"]')!;
@@ -231,19 +232,23 @@ export function describeFieldIds(port: string, { roles = {} }: FieldIdsAdaptatio
 			const control = focusable()!;
 			const before = document.activeElement;
 
-			show(form('trip', [{ ...fieldOf(input, 'one'), id: 'late' }, fieldOf(input, 'two')]));
+			for (const id of [undefined, 'first', 'second', undefined]) {
+				show(form('trip', [{ ...fieldOf(input, 'one'), id }, fieldOf(input, 'two')]));
 
-			expect(control.isConnected).toBe(true);
-			expect(document.activeElement).toBe(before);
-			await expect
-				.poll(async () => (await controls(input.role, ['one', 'two'])).map((found) => found.length))
-				.toEqual([1, 1]);
-			const [[one]] = await controls(input.role, ['one']);
-			expect(one.description).toContain('Help for one');
-			expect(document.getElementById('late-description')).toHaveTextContent('Help for one');
-			expect(badIds()).toEqual([]);
-			const pointed = labelOf('one')!.getAttribute('for');
-			if (pointed !== null) expect(field.contains(document.getElementById(pointed))).toBe(true);
+				expect(control.isConnected).toBe(true);
+				expect(document.activeElement).toBe(before);
+				await expect
+					.poll(async () => (await controls(input.role, ['one', 'two'])).map((found) => found.length))
+					.toEqual([1, 1]);
+				const [[one]] = await controls(input.role, ['one']);
+				expect(one.description).toContain('Help for one');
+				if (id) expect(document.getElementById(`${id}-description`)).toHaveTextContent('Help for one');
+				const stale = ['first', 'second'].filter((other) => other !== id);
+				expect(idsOf(document).filter((given) => stale.some((other) => given.startsWith(other)))).toEqual([]);
+				expect(badIds()).toEqual([]);
+				const pointed = labelOf('one')!.getAttribute('for');
+				if (pointed !== null) expect(field.contains(document.getElementById(pointed))).toBe(true);
+			}
 		});
 	});
 

@@ -215,8 +215,10 @@ function useFieldRequired(config: FormFieldConfig | undefined): boolean {
  * and the props of its control, label, description and error (`fieldProps`, `labelProps`, `descriptionProps`,
  * `errorProps`, `containerStyles`). The control's `aria-describedby` names the ids in `descriptionProps` and `errorProps`,
  * so the widget gives them to the elements that show those texts and the control is described by both.
- * The ids of all of them start from `fieldProps.id`: the config's `id`, or one React generates for a config without it,
- * so no two fields share an id. A later config may bring the `id`; the ids then change together and the control stays.
+ * The ids of all of them start from `fieldProps.id`: the config's `id`, which `FormElement` generates for a field that
+ * leaves it out, so every call for one field agrees and no two fields share an id. A config used outside `FormElement`
+ * and without an `id` gets one from the call itself. A later config may bring the `id`; the ids then change together
+ * and the control stays.
  * Given a path (a field, an array, or `FORM_ROOT` for the form itself) it is the state and formatted texts
  * of that path alone; `useWatch` reads values.
  *
