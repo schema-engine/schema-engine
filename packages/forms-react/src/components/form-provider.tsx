@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getAppearanceAttributes } from '@schema-engine/layout';
 import {
 	type EngineOutputMaps,
@@ -21,8 +21,6 @@ interface FormInstance {
 	readonly engine: object;
 	readonly runtime: FormRuntime;
 	readonly fields: FieldRegistry;
-	/** The runtime this one replaced, whose form is on screen until this one is committed. */
-	readonly replaced: FormRuntime | undefined;
 }
 
 /** What the instances of one provider share, besides what each is made from. */
@@ -63,21 +61,25 @@ function startInstance<TOutputs extends EngineOutputMaps, TValues extends FormVa
 		navigate: (url) => (callbacks.current.navigate ?? defaultNavigate)(url),
 	});
 	const fields = current?.fields ?? createFieldRegistry(runtime.container);
-	return { config, engine, runtime, fields, replaced: current?.runtime };
+	return { config, engine, runtime, fields };
 }
-
-const subscribeNever = () => () => undefined;
 
 /**
  * Moves the form's controls to the container of the runtime that was just committed.
  *
  * @remarks
+ * React can commit long after it rendered, as while it waits for a stylesheet, and the visitor goes on in the form on
+ * screen until then, so the runtime first takes over what they did since it was made.
+ *
  * A component of its own, placed before the `<form>`, because React runs the layout effects of a commit and attaches its
  * refs in tree order: the controls that stayed move first, and then a new one registers with the container it was
  * rendered from.
  */
 function ConnectControls({ runtime, fields }: Pick<FormInstance, 'runtime' | 'fields'>) {
-	useLayoutEffect(() => fields.connect(runtime.container), [fields, runtime]);
+	useLayoutEffect(() => {
+		runtime.takeOver();
+		fields.connect(runtime.container);
+	}, [fields, runtime]);
 	return null;
 }
 
@@ -97,9 +99,8 @@ function ConnectControls({ runtime, fields }: Pick<FormInstance, 'runtime' | 'fi
  *
  * The `<form>` and what is under it stay mounted, so a field that survives keeps its element. The new runtime is made
  * in the render that brings the config and is part of that render's state, so one React throws away, or repeats under
- * StrictMode, leaves the runtime on screen as it was: only a committed runtime is mounted and gets the controls. React
- * renders again before it commits when the values or the open visit changed since the render read them, as when the visitor
- * typed or moved to another field during a transition, and the new runtime then starts from there.
+ * StrictMode, leaves the runtime on screen as it was: only a committed runtime is mounted and gets the controls. What the
+ * visitor did in the form on screen between the render and the commit is taken over in the commit.
  *
  * The callbacks may change on every render: the runtime calls the latest. The hooks under the provider read the runtime
  * and the container with `useSyncExternalStore`.
@@ -143,17 +144,7 @@ export function FormProvider<
 		instance = startInstance({ engine, config, defaultValues, snapshot, formElement, callbacks }, held);
 		setInstance(instance);
 	}
-	const { runtime, fields, replaced } = instance;
-	useSyncExternalStore(
-		subscribeNever,
-		() => replaced?.container.getSnapshot(),
-		() => undefined,
-	);
-	useSyncExternalStore(
-		subscribeNever,
-		() => replaced && fields.openVisit(),
-		() => undefined,
-	);
+	const { runtime, fields } = instance;
 	useEffect(() => runtime.mount(), [runtime]);
 	useEffect(
 		() => (formElement.current ? fields.mount(formElement.current.ownerDocument) : undefined),

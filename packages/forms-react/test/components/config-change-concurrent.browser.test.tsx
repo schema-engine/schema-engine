@@ -1,7 +1,7 @@
-import { StrictMode, Suspense, startTransition, use, useEffect, useState } from 'react';
+import { StrictMode, Suspense, ViewTransition, startTransition, use, useEffect, useState } from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
-import { userEvent } from 'vitest/browser';
-import { describe, expect, test, vi } from 'vitest';
+import { cdp, userEvent } from 'vitest/browser';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as z from 'zod/mini';
 import {
 	BaseStaticSchema,
@@ -10,6 +10,7 @@ import {
 	type FormRuntime,
 	type NormalizedFormConfig,
 } from '@schema-engine/forms';
+import { ArrayElementRegistration } from '@/components/schema-engine/forms/inputs/form-array-elements.registration';
 import { InputElementRegistration } from '@/components/schema-engine/forms/inputs/form-input.registration';
 import { FormRenderer } from '@/components/internals/form-renderer';
 import { useFormRuntime } from '@/hooks';
@@ -34,6 +35,21 @@ const late = defineStatic({
 	},
 });
 
+/** Needs a stylesheet, which React loads before it commits the transition that renders this. */
+const styled = defineStatic({
+	$type: 'styled',
+	metadata: { name: 'Styled', category: 'content' },
+	schema: z.extend(BaseStaticSchema, { $type: z.literal('styled'), href: z.string() }),
+	render: function Styled({ href }) {
+		return (
+			<>
+				<link rel="stylesheet" href={href} precedence="default" />
+				<p>Styled</p>
+			</>
+		);
+	},
+});
+
 /** Takes longer to render than React's time slice, so a concurrent render of several gives the browser a turn between them. */
 const slow = defineStatic({
 	$type: 'slow',
@@ -47,7 +63,7 @@ const slow = defineStatic({
 	},
 });
 
-const engine = createFormEngine({ elements: [InputElementRegistration, late, slow] });
+const engine = createFormEngine({ elements: [ArrayElementRegistration, InputElementRegistration, late, slow, styled] });
 const city = { $type: 'input', id: 'city', name: 'city', label: 'City' };
 const pace = { $type: 'input', id: 'pace', name: 'pace', label: 'Pace' };
 const formOf = (validationMode: 'onBlur' | 'onSubmit', ...elements: Array<Record<string, unknown>>) =>
@@ -225,3 +241,202 @@ describe.each([{ strict: true }, { strict: false }])('a render of a new config (
 		);
 	});
 });
+
+describe.each([{ strict: true }, { strict: false }])(
+	'a config whose commit React holds back (StrictMode $strict)',
+	({ strict }) => {
+		let paused: string | undefined;
+		let sheet = 0;
+		const onPaused = ({ requestId }: { requestId: string }) => {
+			paused = requestId;
+		};
+
+		beforeEach(async () => {
+			paused = undefined;
+			cdp().on('Fetch.requestPaused', onPaused);
+			await cdp().send('Fetch.enable', { patterns: [{ urlPattern: '*held-sheet*' }] });
+		});
+		afterEach(async () => {
+			cdp().off('Fetch.requestPaused', onPaused);
+			await cdp().send('Fetch.disable');
+		});
+
+		const open = (first: NormalizedFormConfig, onChange?: (values: unknown) => void) => {
+			const page = <Page first={first} onChange={onChange} />;
+			render(strict ? <StrictMode>{page}</StrictMode> : page);
+		};
+
+		/** Renders a config that needs a stylesheet, runs `meanwhile` while React waits for it, then lets it load. */
+		const hold = async (elements: Array<Record<string, unknown>>, meanwhile: () => Promise<unknown>) => {
+			const before = runtime;
+			sheet += 1;
+			const href = `/held-sheet-${strict}-${sheet}.css`;
+			startTransition(() => show(formOf('onSubmit', ...elements, { $type: 'styled', id: 'styled', href })));
+			await waitFor(() => expect(paused).toBeDefined());
+			await meanwhile();
+			expect(screen.queryByText('Styled')).toBeNull();
+			await cdp().send('Fetch.fulfillRequest', {
+				requestId: paused!,
+				responseCode: 200,
+				responseHeaders: [{ name: 'content-type', value: 'text/css' }],
+				body: '',
+			});
+			await waitFor(() => expect(runtime).not.toBe(before));
+		};
+		const slowPace = { ...pace, defaultValue: 'slow' };
+
+		test('keeps what the visitor types meanwhile, with the focus and the caret', async () => {
+			const onChange = vi.fn();
+			open(form(city), onChange);
+			const input = field('City');
+			await userEvent.click(input);
+			await userEvent.keyboard('Lis');
+
+			await hold([slowPace, city], () => userEvent.keyboard('n{ArrowLeft}bo'));
+
+			expect(field('City')).toBe(input);
+			expect(document.activeElement).toBe(input);
+			expect(input).toHaveValue('Lisbon');
+			expect(input.selectionStart).toBe(5);
+			expect(runtime.container.getSnapshot().values).toEqual({ city: 'Lisbon', pace: 'slow' });
+			expect(onChange).toHaveBeenLastCalledWith({ city: 'Lisbon', pace: 'slow' });
+			expect(onChange.mock.calls.filter(([values]) => 'pace' in (values as object))).toHaveLength(1);
+			await userEvent.keyboard('{End}!');
+			expect(onChange).toHaveBeenLastCalledWith({ city: 'Lisbon!', pace: 'slow' });
+		});
+
+		test('keeps a composition that goes on through the commit', async () => {
+			open(form(city));
+			const input = field('City');
+			await userEvent.click(input);
+			await userEvent.keyboard('N');
+			const ended = vi.fn();
+			input.addEventListener('compositionend', ended);
+
+			await hold([city, pace], () =>
+				cdp().send('Input.imeSetComposition', { text: 'に', selectionStart: 1, selectionEnd: 1 }),
+			);
+
+			expect(ended).not.toHaveBeenCalled();
+			expect(input).toHaveValue('Nに');
+			await cdp().send('Input.insertText', { text: '日本' });
+			expect(input).toHaveValue('N日本');
+			expect(runtime.container.getSnapshot().values).toMatchObject({ city: 'N日本' });
+		});
+
+		test('goes on in the field the visitor moves to meanwhile', async () => {
+			const town = { ...city, id: 'town', name: 'town', label: 'Town' };
+			open(formOf('onSubmit', city, town));
+			await userEvent.click(field('City'));
+			await userEvent.click(field('Town'));
+			await userEvent.click(field('City'));
+			await userEvent.keyboard('Lisbon');
+
+			await hold([city, town, pace], () => userEvent.click(field('Town')));
+
+			const events: unknown[] = [];
+			runtime.container.subscribeFieldEvents((event) => events.push([event.type, event.path]));
+			await userEvent.keyboard('P');
+			await userEvent.click(field('Pace'));
+			await waitFor(() =>
+				expect(events).toEqual([
+					['commit', 'town'],
+					['focus', 'pace'],
+				]),
+			);
+		});
+
+		test.each([{ adds: false }, { adds: true }])(
+			'keeps what the visitor types meanwhile in a row (and adds a row: $adds)',
+			async ({ adds }) => {
+				const stops = {
+					$type: 'arrayElements',
+					id: 'stops',
+					name: 'stops',
+					label: 'Stops',
+					elements: [city, { ...city, id: 'note', name: 'note', label: 'Note' }],
+					defaultValue: [{ city: 'Porto' }, { city: 'Faro' }],
+				};
+				open(form(stops));
+				const second = screen.getAllByRole<HTMLInputElement>('textbox', { name: 'City' })[1]!;
+				await userEvent.click(second);
+				await userEvent.keyboard('{End}?');
+
+				await hold([pace, stops], async () => {
+					if (adds) await userEvent.click(screen.getByRole('button', { name: 'Add item' }));
+					await userEvent.click(second);
+					await userEvent.keyboard('{End}!');
+				});
+
+				expect(document.activeElement).toBe(second);
+				expect(second).toHaveValue('Faro?!');
+				const { stops: rows } = runtime.container.getSnapshot().values as { stops: Array<{ city?: string }> };
+				expect(rows).toHaveLength(adds ? 3 : 2);
+				expect(rows.map((row) => row.city).slice(0, 2)).toEqual(['Porto', 'Faro?!']);
+				expect(screen.getAllByRole('textbox', { name: 'City' })).toHaveLength(rows.length);
+			},
+		);
+
+		test('drops what the visitor types meanwhile in a field that is gone, and keeps the rest', async () => {
+			const onChange = vi.fn();
+			open(formOf('onSubmit', city, pace), onChange);
+			await userEvent.click(field('Pace'));
+			await userEvent.keyboard('very ');
+			await userEvent.click(field('City'));
+			await userEvent.keyboard('Lis');
+
+			await hold([city], async () => {
+				await userEvent.keyboard('bon');
+				await userEvent.click(field('Pace'));
+				await userEvent.keyboard('fast');
+			});
+
+			expect(screen.queryByRole('textbox', { name: 'Pace' })).toBeNull();
+			expect(field('City')).toHaveValue('Lisbon');
+			expect(runtime.container.getFocusedPath()).toBeUndefined();
+			expect(onChange).toHaveBeenLastCalledWith({ city: 'Lisbon' });
+		});
+
+		test('keeps what the visitor types while an earlier view transition animates', async () => {
+			let flip: () => void = () => undefined;
+			function Banner() {
+				const [on, setOn] = useState(false);
+				useEffect(() => {
+					flip = () => setOn(true);
+				}, []);
+				return on ? (
+					<ViewTransition>
+						<p>Banner</p>
+					</ViewTransition>
+				) : null;
+			}
+			const style = document.createElement('style');
+			style.textContent =
+				'::view-transition-group(*), ::view-transition-new(*), ::view-transition-old(*) { animation-duration: 1.5s; }';
+			document.head.append(style);
+			render(
+				<>
+					<Banner />
+					<Page first={form(city)} />
+				</>,
+			);
+			const input = field('City');
+			await userEvent.click(input);
+			await userEvent.keyboard('Li');
+			const before = runtime;
+			startTransition(() => flip());
+			await waitFor(() => expect(document.getAnimations().length).toBeGreaterThan(0));
+
+			startTransition(() => show(form(city, pace)));
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			await userEvent.keyboard('sb');
+			expect(runtime).toBe(before);
+
+			await waitFor(() => expect(runtime).not.toBe(before), { timeout: 5000 });
+			style.remove();
+			expect(field('City')).toBe(input);
+			expect(input).toHaveValue('Lisb');
+			expect(runtime.container.getSnapshot().values).toMatchObject({ city: 'Lisb' });
+		});
+	},
+);

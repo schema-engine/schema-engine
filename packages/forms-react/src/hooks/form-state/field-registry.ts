@@ -57,10 +57,6 @@ export interface FieldRegistry {
 	 */
 	connect(next: FormStateContainer): void;
 	/**
-	 * The visit that is open, another object for each: what a render that made a new runtime compares, since a visit can move with no change of the values.
-	 */
-	openVisit(): object | undefined;
-	/**
 	 * Starts listening to `document` for the form, its `focusin` and the `pointerdown`, `click`, `keydown` and window `blur` that settle a press; returns the function that stops them.
 	 *
 	 * @remarks
@@ -668,7 +664,6 @@ export function createFieldRegistry(first: FormStateContainer): FieldRegistry {
 			if (unsubscribe) listen();
 			for (const [path, registrations] of Array.from(controls)) showValue(path, registrations);
 		},
-		openVisit: () => visit,
 		mount(document) {
 			stopListening();
 			listening = document;

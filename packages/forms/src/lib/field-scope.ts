@@ -88,7 +88,7 @@ function getElementType(element: object): string {
  *
  * @remarks
  * A key names the field and not its position, so a renderer that gets a new config keeps the element of each field that
- * is still there, wherever others were inserted, removed or moved around it. It names a field as the config change rule
+ * is still in the list, wherever others were inserted, removed or moved around it. It names a field as the config change rule
  * does: by its `$type` and its `name`, or its `id` when it has no name, so a field that changed its `$type` is another
  * one. The one field of a scalar row is named by its row, as its path is. Elements the config does not tell apart, such as two fields of one name or notes with neither, are counted.
  */

@@ -23,6 +23,8 @@ export interface FieldVisits {
 	readonly focusedPath: () => string | undefined;
 	/** The visit that is open, for a form that replaces this one. */
 	readonly visit: () => FieldVisit | undefined;
+	/** Puts the form in `visit`, or in none, with no event: the visit is the one of the form it replaces. */
+	readonly resume: (visit: FieldVisit | undefined) => void;
 	/** Registers a listener for what happens in a visit; returns the function that removes it. */
 	readonly subscribe: (listener: (event: FormFieldEvent) => void) => () => void;
 	/** Runs `work` as one delivery of notifications: a `focus` or `blur` issued during it runs once it is over. */
@@ -169,6 +171,9 @@ export function createFieldVisits(form: VisitedForm): FieldVisits {
 		},
 		focusedPath: () => visit?.path,
 		visit: () => visit && { ...visit },
+		resume(open) {
+			visit = open && { ...open };
+		},
 		subscribe(listener) {
 			listeners.add(listener);
 			return () => {

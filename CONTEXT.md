@@ -84,7 +84,8 @@ The lifetime of the form's **form runtime** (below) follows the identity of the 
 `FormRenderer`. Replacing that config (or the engine) starts a new runtime and container that replace the old ones by
 the **config change rule** (below), while the `<form>` and its surviving fields stay mounted: the field registry, which
 lasts as long as the `<form>`, moves their controls to the new container in the commit that brings it, so a render React
-throws away changes nothing. The container is the only form state: the hooks
+throws away changes nothing. React can hold that commit back, so the runtime first takes over (`takeOver()`) what the user
+did since the render. The container is the only form state: the hooks
 read it with `useSyncExternalStore` through the engine's pure selectors, so a field re-renders only
 for its own value, error or flags. A field binds in one of two modes: `useFormField(config)` is
 uncontrolled (the DOM holds what the user types, a keystroke renders nothing, `fieldProps` carries `ref`, `name` and
@@ -266,8 +267,8 @@ value schema refuses (it could only fail as `valueMismatch`) start from their de
 is kept, for validation to report. Dirty is measured against the new defaults, which `reset()` restores. Touched marks and
 every issue start empty, since they were the old rules' verdicts, and the submission starts idle. The current step is
 kept when a step with its id survives, with the visited and complete steps that do, else the form starts on its first
-step. A field at the same path with the same `$type` keeps its element in both renderers (`composeElementKeys` names it
-by that, not by its position), and a visit that is open in it goes on: no second focus, and leaving it validates and
+step. A field at the same path with the same `$type`, in the same step and the same group or list, keeps its element in both
+renderers (`composeElementKeys` names it by its name, not by its position), and a visit that is open in it goes on: no second focus, and leaving it validates and
 commits against the value on arrival. When the values changed, `onChange` and one `form_change` report it; `form_mount` runs as for any new runtime.
 
 The **agent tool** (`registerFormAgentTool`, `@schema-engine/forms/agent-tool`) is an experimental, opt-in entry that

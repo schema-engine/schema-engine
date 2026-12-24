@@ -306,3 +306,67 @@ describe('a visit that is open when the config changes', () => {
 		expect(replace(seeded, rows(1)).container.getFocusedPath()).toBeUndefined();
 	});
 });
+
+describe('a runtime that takes over some time after it was made', () => {
+	const config = () => form(step('main', [input('name', { defaultValue: 'A' }), input('city')]));
+	const later = () =>
+		form(step('main', [input('note', { defaultValue: 'N' }), input('name', { defaultValue: 'A' })]));
+
+	/** Makes the next runtime while `previous` is still on screen, as a render does. */
+	const made = (previous: FormRuntime, onChange?: (values: unknown) => void) =>
+		createFormRuntime({ engine, config: later(), host: host(), previous, onChange });
+
+	test('has the values and the visit the replaced form has by then, and tells of neither', () => {
+		const first = start(config());
+		first.container.focus('city', { source: 'user' });
+		const next = made(first);
+		const events: unknown[] = [];
+		next.container.subscribeFieldEvents((event) => events.push(event));
+
+		first.container.focus('name', { source: 'user' });
+		first.container.setValue('name', 'Ada');
+		first.container.setValue('city', 'Lisbon');
+		next.takeOver();
+
+		const { values, errors, touched } = next.container.getSnapshot();
+		expect({ values, errors, touched }).toMatchObject({
+			values: { note: 'N', name: 'Ada' },
+			errors: {},
+			touched: {},
+		});
+		expect(values).not.toHaveProperty('city');
+		expect(next.container.getFocusedPath()).toBe('name');
+		expect(events).toEqual([]);
+		next.container.blur('name');
+		expect(events).toEqual([{ type: 'commit', path: 'name', value: 'Ada', previous: 'A', source: 'user' }]);
+	});
+
+	test('takes over once, and not once it is mounted', () => {
+		const first = start(config());
+		const next = made(first);
+		next.takeOver();
+		first.container.setValue('name', 'Ada');
+		next.takeOver();
+		expect(next.container.getSnapshot().values).toMatchObject({ name: 'A' });
+
+		const mounted = made(first);
+		const unmount = mounted.mount();
+		first.container.setValue('name', 'Bo');
+		mounted.takeOver();
+		expect(mounted.container.getSnapshot().values).toMatchObject({ name: 'Ada' });
+		unmount();
+	});
+
+	test('reports the values once when it is mounted, compared with those it took over', () => {
+		const first = start(config());
+		const onChange = vi.fn();
+		const next = made(first, onChange);
+		first.container.setValue('name', 'Ada');
+
+		next.takeOver();
+		expect(onChange).not.toHaveBeenCalled();
+		started.push(next.mount());
+
+		expect(onChange.mock.calls).toEqual([[{ note: 'N', name: 'Ada' }]]);
+	});
+});

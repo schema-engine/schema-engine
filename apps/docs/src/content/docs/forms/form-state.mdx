@@ -272,14 +272,14 @@ export const checkSignup = (values: Record<string, unknown>) =>
 
 ## Config changes
 
-A live editor or builder hands the renderer a new config while someone is filling the form. Both renderers then start a new container that keeps what the user entered, and leave the fields that are still there on the page:
+A live editor or builder hands the renderer a new config while someone is filling the form. Both renderers then start a new container that keeps what the user entered, and leave the fields that did not move on the page:
 
 - A value the user changed is kept when the new config has a field at the same path with the same `$type`. A list keeps its rows by the same rule, and so does each field in its rows.
 - A removed field is dropped. A new field, a field whose `$type` changed and a field the user never changed start from their defaults, so an edited `defaultValue` shows.
 - A kept value the new field cannot hold, such as a select option that is gone, starts from its default. A value the new rules refuse is kept, and validation reports it.
 - Dirty is measured against the new defaults, which a reset restores. Touched marks and errors start empty, and the submission starts idle.
 - A wizard stays on the current step when the new config still has a step with its id, and otherwise starts on its first step.
-- A field that is still there, with the same path and `$type`, keeps its element: its focus, caret and scroll position, a composition of an input method, and the state of its component, wherever other fields are inserted or removed around it. The visit goes on, so there is no second `onFocus` or `field_focus`, and leaving the field validates and commits as usual. A field whose `$type` changed is a new element.
+- A field that is still there, with the same path and `$type` and in the same step and the same group or list, keeps its element: its focus, caret and scroll position, a composition of an input method, and the state of its component, wherever other fields are inserted or removed around it. The visit goes on too, so there is no second `onFocus` or `field_focus`, and leaving the field validates and commits as usual. A field whose `$type` changed, or that moved to another step or group, is a new element, with its value where the first rule keeps it.
 - When the values changed, `onChange` and a `form_change` action report it, with the changed paths in `changed`. `form_mount` runs again, as for any new form.
 
 In React the component of such a field, and the children you give `FormRenderer`, stay mounted too: they render again with the new config, and an effect runs again only when one of its dependencies changed. List what you read from the form, such as the runtime of `useFormRuntime`, which is a new one for each config.

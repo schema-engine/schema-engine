@@ -105,6 +105,8 @@ export interface ContainerInternals {
 	batch<T>(work: () => T): T;
 	/** The visit that is open, which the container that replaces this one continues. */
 	visit(): FieldVisit | undefined;
+	/** Takes values and the open visit again from the container this one replaces, as at its start: no validation and no field event. */
+	resume(values: Readonly<Record<string, unknown>>, visit: FieldVisit | undefined): void;
 }
 
 /**
@@ -548,6 +550,12 @@ export function createRuntimeContainer(
 		commit,
 		batch,
 		visit: visits.visit,
+		resume(values, visit) {
+			batch(() => {
+				write('', values);
+				visits.resume(visit);
+			});
+		},
 	};
 	return { container, internals };
 }

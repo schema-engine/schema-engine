@@ -350,10 +350,12 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	let navigating = false;
 	let generation = container.getSnapshot().generation;
 	let version = 0;
-	let changeBaseline =
-		replaced && changedPaths(replaced.snapshot.values, container.getServerSnapshot().values).length > 0
-			? replaced.snapshot.values
-			: container.getServerSnapshot().values;
+	/** What the first report compares the values with: those of the form it replaces, when they differ from its own. */
+	const baselineFrom = (before: FormStateSnapshot['values'] | undefined): FormStateSnapshot['values'] => {
+		const { values } = container.getSnapshot();
+		return before && changedPaths(before, values).length > 0 ? before : values;
+	};
+	let changeBaseline = baselineFrom(replaced?.snapshot.values);
 	let reportedValues = changeBaseline;
 	let observedGeneration = generation;
 	let mountState: 'pending' | 'running' | 'done' = 'pending';
@@ -1213,12 +1215,45 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		reportValues();
 	}
 
+	/** The runtime this one replaces and what was read of it, until this one took over or was mounted. */
+	let replacing = options.previous && replaced && { ...replaced, from: options.previous };
+
+	/**
+	 * Reads the replaced runtime again, and takes what changed since this one was made.
+	 *
+	 * @remarks It carries by the rule this runtime started with, so the values, the visit and the first report are those of a runtime made now.
+	 */
+	function takeOver(): void {
+		const read = replacing;
+		replacing = undefined;
+		if (!read) return;
+		const snapshot = read.from.container.getSnapshot();
+		const visit = openVisits.get(read.from)?.();
+		const { values: before } = snapshot;
+		if (
+			before === read.snapshot.values &&
+			visit?.path === read.visit?.path &&
+			Object.is(visit?.at, read.visit?.at)
+		) {
+			return;
+		}
+		const values = carryValues(engine, config, defaults, { config: read.config, snapshot });
+		internals.resume(
+			values,
+			visit && carryVisit(visit, { config: read.config, values: before }, { config, values }),
+		);
+		changeBaseline = baselineFrom(before);
+		reportedValues = changeBaseline;
+	}
+
 	const runtime: FormRuntime = {
 		container,
 		config,
 		submissionSchema: derivedSchema,
 		formatIssue: engine.getIssueFormatter(),
+		takeOver,
 		mount() {
+			replacing = undefined;
 			if (lifecycleAbort.signal.aborted) lifecycleAbort = new AbortController();
 			if (triggerAbort.signal.aborted) triggerAbort = new AbortController();
 			syncGeneration();

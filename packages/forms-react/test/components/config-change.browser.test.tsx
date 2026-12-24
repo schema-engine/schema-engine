@@ -592,6 +592,32 @@ describe('a visit that is open when the config changes', () => {
 		expect(seen('field_focus').map((context) => context.field?.path)).toEqual(['city', 'pace']);
 	});
 
+	test('ends when its field moves to another step, where it is a new element', async () => {
+		const runtimes: FormRuntime[] = [];
+		function Runtime() {
+			runtimes.push(useFormRuntime());
+			return null;
+		}
+		const page = (...steps: Element[][]) => (
+			<FormRenderer
+				engine={engine}
+				config={engine.validateForm({
+					id: 'trip',
+					steps: steps.map((list, index) => ({ id: `step-${index}`, title: 'Trip', elements: list })),
+				} as Form)}
+			>
+				<Runtime />
+			</FormRenderer>
+		);
+		const view = render(page([pace, city], []));
+		await typeIn(field('City'), 'Lisb');
+
+		view.rerender(page([pace], [city]));
+
+		await waitFor(() => expect(runtimes.at(-1)!.container.getFocusedPath()).toBeUndefined());
+		expect(runtimes.at(-1)!.container.getSnapshot().values).toMatchObject({ city: 'Lisb' });
+	});
+
 	test('ends with its field when the new config has no such field', async () => {
 		visits.length = 0;
 		dispatched.length = 0;
