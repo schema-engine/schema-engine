@@ -29,6 +29,12 @@ type NumberFieldProps = {
 	className?: string;
 };
 
+/**
+ * A number input with its two step buttons.
+ *
+ * @remarks The `id` is the input's, and goes on the input too: React Aria's field keeps the first `id` it was given, and
+ * merges the input's own into it, so an `id` that changes while the field is on the page reaches the control a label names.
+ */
 function NumberField({
 	value,
 	onChange,
@@ -73,6 +79,7 @@ function NumberField({
 				className="flex h-8 w-full overflow-hidden rounded-lg border border-input bg-background transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 data-disabled:opacity-50"
 			>
 				<Input
+					id={id}
 					placeholder={placeholder}
 					autoComplete={autoComplete}
 					autoFocus={autoFocus}

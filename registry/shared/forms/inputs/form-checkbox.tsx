@@ -29,7 +29,6 @@ export function FormCheckbox({
 				<FieldInputContainer>
 					<Checkbox
 						{...fieldProps}
-						id={config.id}
 						checked={Boolean(value)}
 						onCheckedChange={(checked) => onChange(checked === true)}
 						autoFocus={config.autoFocus}
@@ -37,7 +36,7 @@ export function FormCheckbox({
 						aria-label={config.label}
 					/>
 					{config.label && (
-						<FieldLabel htmlFor={config.id} error={error}>
+						<FieldLabel htmlFor={fieldProps.id} error={error}>
 							{config.label}
 						</FieldLabel>
 					)}

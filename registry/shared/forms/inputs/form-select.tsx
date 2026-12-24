@@ -52,7 +52,7 @@ export function FormSelect({
 	const selected = findChoiceOption(config.options, value);
 	const selectValue = selected ? String(value) : '';
 	const selectedLabel = selected?.label;
-	const fieldLabelId = `${config.id}-label`;
+	const fieldLabelId = `${fieldProps.id}-label`;
 	const Item = isMultiple ? MultipleSelectItem : SelectItem;
 
 	const settled = hasSettledOptions(config);
@@ -114,8 +114,8 @@ export function FormSelect({
 	const items = config.options.map((option, index) => {
 		const key = optionKey(option);
 		const isSelected = isHeld(option);
-		const labelId = option.description ? `${config.id}-option-${index}-label` : undefined;
-		const descriptionId = option.description ? `${config.id}-option-${index}-description` : undefined;
+		const labelId = option.description ? `${fieldProps.id}-option-${index}-label` : undefined;
+		const descriptionId = option.description ? `${fieldProps.id}-option-${index}-description` : undefined;
 		const text = (
 			<span className="grid">
 				<span id={labelId}>{option.label}</span>
@@ -158,7 +158,7 @@ export function FormSelect({
 		<FieldGroup
 			focusProps={focusProps}
 			label={config.label || config.name}
-			htmlFor={config.id}
+			htmlFor={fieldProps.id}
 			labelId={fieldLabelId}
 			hiddenLabel={!config.label}
 			required={required}

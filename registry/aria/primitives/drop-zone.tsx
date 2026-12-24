@@ -50,7 +50,7 @@ const DropzoneContext = createContext<DropzoneContextType | undefined>(undefined
  *
  * @remarks
  * The label's `for` binds the button by `id`, the form registers and focuses it by `ref`, and the field's state reaches
- * assistive technology through `aria-describedby`, and shows as `data-invalid`: React Aria's `Button` drops `aria-invalid` (it keeps `id`, `data-*` and the labelling attributes), so the zone reads it and sets the marker its destructive border matches. The label names the button, which hides the text it shows (the instructions or the chosen files), so a button with an `id` (one a label binds) is also described by that text, after the field's own description reference. Without an `id` that text is the button's name and is not repeated as its description. The file input inside takes none of them.
+ * assistive technology through `aria-describedby`, and shows as `data-invalid`: React Aria's `Button` drops `aria-invalid` (it keeps `id`, `data-*` and the labelling attributes), so the zone reads it and sets the marker its destructive border matches. The label names the button, which hides the text it shows (the instructions or the chosen files), so a button with an `id` (one a label binds) is also described by that text, after the field's own description reference. Without an `id` that text is the button's name and is not repeated as its description. The file input inside takes none of them. React Aria's `Button` keeps the first `id` it was given, so `render` writes the current one: an `id` that changes while the zone is on the page still is the one the label's `for` names.
  */
 type DropzoneControlProps = Pick<ComponentProps<'button'>, 'id' | 'ref' | 'aria-invalid' | 'aria-describedby'>;
 
@@ -123,6 +123,7 @@ export const Dropzone = ({
 		<Button
 			id={id}
 			ref={ref}
+			render={(props) => <button {...props} id={id ?? props.id} />}
 			data-invalid={ariaInvalid && ariaInvalid !== 'false' ? '' : undefined}
 			aria-describedby={[ariaDescribedBy, id ? contentId : undefined].filter(Boolean).join(' ') || undefined}
 			data-slot="dropzone"

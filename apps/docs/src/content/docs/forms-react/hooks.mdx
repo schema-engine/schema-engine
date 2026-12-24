@@ -88,7 +88,7 @@ export function RadioField(config: z.output<typeof RadioSchema>) {
 					type="radio"
 					value={value}
 					{...fieldProps}
-					id={`${config.id}-${value}`}
+					id={`${fieldProps.id}-${value}`}
 					defaultChecked={defaultValue === value}
 				/>
 			))}

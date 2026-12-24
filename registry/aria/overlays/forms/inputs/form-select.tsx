@@ -40,7 +40,7 @@ export function FormSelect({
 	const selected = findChoiceOption(config.options, value);
 	const selectValue = selected ? String(value) : '';
 	const selectedLabel = selected?.label;
-	const labelId = `${config.id}-label`;
+	const labelId = `${fieldProps.id}-label`;
 
 	const settled = hasSettledOptions(config);
 	const commitMultiple = (keys: Array<string | number>) =>
@@ -52,7 +52,7 @@ export function FormSelect({
 		<FieldGroup
 			focusProps={focusProps}
 			label={config.label || config.name}
-			htmlFor={config.id}
+			htmlFor={fieldProps.id}
 			labelId={labelId}
 			hiddenLabel={!config.label}
 			required={required}

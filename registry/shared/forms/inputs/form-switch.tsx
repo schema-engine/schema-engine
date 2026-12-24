@@ -29,13 +29,12 @@ export function FormSwitch({
 				<FieldInputContainer>
 					<Switch
 						{...fieldProps}
-						id={config.id}
 						checked={Boolean(value)}
 						onCheckedChange={onChange}
 						autoFocus={config.autoFocus}
 					/>
 					{config.label && (
-						<FieldLabel htmlFor={config.id} error={error}>
+						<FieldLabel htmlFor={fieldProps.id} error={error}>
 							{config.label}
 						</FieldLabel>
 					)}

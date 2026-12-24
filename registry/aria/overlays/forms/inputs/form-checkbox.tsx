@@ -29,7 +29,6 @@ export function FormCheckbox({
 				<FieldInputContainer>
 					<Checkbox
 						{...fieldProps}
-						id={config.id}
 						isSelected={Boolean(value)}
 						isReadOnly={fieldProps.readOnly}
 						isInvalid={fieldProps['aria-invalid']}
@@ -38,7 +37,7 @@ export function FormCheckbox({
 						aria-label={config.label}
 					/>
 					{config.label ? (
-						<FieldLabel htmlFor={config.id} error={error}>
+						<FieldLabel htmlFor={fieldProps.id} error={error}>
 							{config.label}
 						</FieldLabel>
 					) : null}

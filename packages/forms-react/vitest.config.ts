@@ -128,6 +128,7 @@ const optimizedDeps = [
 	'react-day-picker',
 	'react-dom',
 	'react-dom/client',
+	'react-dom/server',
 	'react-dropzone',
 	'react-phone-number-input',
 	'react-phone-number-input/flags',
