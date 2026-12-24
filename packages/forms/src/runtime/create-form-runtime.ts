@@ -1268,6 +1268,6 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 			setSubmission({ ...submission, status: 'idle', failures: NO_FAILURES });
 		},
 	};
-	openVisits.set(runtime, internals.visit);
+	openVisits.set(runtime, () => internals.visit());
 	return runtime;
 }
