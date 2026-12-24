@@ -266,15 +266,18 @@ export interface FormRuntime {
 	/** The engine's `formatIssue`, which a form without one of its own words its issues with. */
 	readonly formatIssue: FormIssueFormatter | undefined;
 	/**
-	 * Takes the values and the open visit again from the runtime this one replaces, as they are now.
+	 * Starts over from the runtime this one replaces, as that one is now.
 	 *
 	 * @remarks
 	 * For a renderer that shows a runtime some time after it made it, as React does when it holds back a commit: the
 	 * visitor goes on in the form on screen meanwhile. Call it when the new form is shown, before its controls report to
-	 * this runtime's container and before {@link mount}. It works once, starts no validation and publishes no field event,
-	 * and does nothing for a runtime that replaces none, is mounted or lost nothing.
+	 * this runtime's container and before {@link mount}: the runtime is then the one that would be made at that moment, with
+	 * the values, the rows, the fields that are the user's, the open visit and the step of the replaced one. It works once,
+	 * starts no validation and publishes no field event, and does nothing for a runtime that replaces none or is mounted.
+	 *
+	 * Optional, since the type may be implemented by hand; `createFormRuntime` always provides it.
 	 */
-	takeOver: () => void;
+	takeOver?: () => void;
 	/**
 	 * Starts the runtime: dispatches `form_mount` once per runtime, and watches the values for `form_change` and `onChange`.
 	 *

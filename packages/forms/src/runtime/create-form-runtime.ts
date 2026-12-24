@@ -35,7 +35,7 @@ import { omitSensitive } from '../lib/omit-sensitive.js';
 import { validateOnce } from '../lib/validate-once.js';
 import { buildSubmissionShape } from '../lib/submission-shape.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { createRuntimeContainer } from '../state-container/create-form-state-container.js';
+import { type ContainerStart, createRuntimeContainer } from '../state-container/create-form-state-container.js';
 import type { FieldVisit } from '../state-container/field-visits.js';
 import { changedPaths } from '../state-container/value-tree.js';
 import {
@@ -189,6 +189,23 @@ function carryProgress(
  */
 const openVisits = new WeakMap<FormRuntime, () => FieldVisit | undefined>();
 
+/** What a runtime reads of the one it replaces. */
+interface Replaced {
+	readonly from: FormRuntime;
+	readonly config: FormRuntime['config'];
+	readonly snapshot: FormStateSnapshot;
+	readonly runtime: FormRuntimeSnapshot;
+	readonly visit: FieldVisit | undefined;
+}
+
+const readReplaced = (from: FormRuntime): Replaced => ({
+	from,
+	config: from.config,
+	snapshot: from.container.getSnapshot(),
+	runtime: from.getSnapshot(),
+	visit: openVisits.get(from)?.(),
+});
+
 const sameSteps = (a: readonly FormStepState[], b: readonly FormStepState[]): boolean =>
 	a.length === b.length &&
 	a.every(
@@ -247,15 +264,10 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	const derivedSchema = engine.submissionSchema(config);
 	const submissionShape = buildSubmissionShape(config.steps);
 	const appSchema = getNormalizedFormValues(config);
-	const defaults = collectStartValues(engine, config, options.defaults);
+	const given = options.defaults;
+	const defaults = collectStartValues(engine, config, given);
 	const owned = readOwned(options.owned);
-	const replaced = options.previous && {
-		config: options.previous.config,
-		snapshot: options.previous.container.getSnapshot(),
-		runtime: options.previous.getSnapshot(),
-		visit: openVisits.get(options.previous)?.(),
-	};
-	const carried = replaced && carryValues(engine, config, defaults, replaced);
+	const replaced = options.previous && readReplaced(options.previous);
 	const derivationRegistry = engine.derivations;
 	const derivationSupport = config.derivations?.length ? supportOf(derivationRegistry) : undefined;
 	if (config.derivations?.length && !derivationSupport) {
@@ -290,34 +302,38 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 	const getServerDerived = derivedResults?.getServer ?? (() => undefined);
 	const retryDerived = derivedResults?.retry ?? (() => undefined);
 	let operation: Operation | undefined;
+	/** What the container starts from when the form replaces another, by the rule of {@link carryValues}. */
+	const carryStart = ({ config: before, snapshot, visit }: Replaced): ContainerStart => {
+		const values = carryValues(engine, config, defaults, { config: before, snapshot });
+		return {
+			snapshot: carryHydration(values, snapshot.rowIds, derivedResults && snapshot.owned),
+			visit: visit && carryVisit(visit, { config: before, values: snapshot.values }, { config, values }),
+		};
+	};
 	const { container, internals } = createRuntimeContainer(
 		{
 			config,
 			registry: engine.validations,
 			defaults,
-			snapshot: carried
-				? carryHydration(carried, replaced.snapshot.rowIds, derivedResults && replaced.snapshot.owned)
-				: options.snapshot,
-			visit:
-				carried &&
-				replaced.visit &&
-				carryVisit(
-					replaced.visit,
-					{ config: replaced.config, values: replaced.snapshot.values },
-					{ config, values: carried },
-				),
-			owned: replaced ? undefined : derivedResults && owned,
-			serverErrors: replaced ? undefined : options.serverErrors,
+			...(replaced
+				? carryStart(replaced)
+				: {
+						snapshot: options.snapshot,
+						owned: derivedResults && owned,
+						serverErrors: options.serverErrors,
+					}),
 		},
 		derivedResults?.valueSchema,
 	);
 	let configOnly: Readonly<Record<string, unknown>> | undefined;
-	derivedResults?.bindDefaults(internals, {
-		given: options.defaults,
-		start: defaults,
-		previous: replaced?.snapshot.values,
-		fallback: (path) => getValueAtPath((configOnly ??= checkStartValues(engine, config).values), path),
-	});
+	const bindDefaults = (previous: Replaced | undefined): void =>
+		derivedResults?.bindDefaults(internals, {
+			given,
+			start: defaults,
+			previous: previous?.snapshot.values,
+			fallback: (path) => getValueAtPath((configOnly ??= checkStartValues(engine, config).values), path),
+		});
+	bindDefaults(replaced);
 	async function reportResults(
 		results: readonly SubmissionActionResult[],
 		trigger: FormActionTrigger,
@@ -336,14 +352,15 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 				? { ...next, changed: Array.from(new Set([...pending.changed, ...next.changed])) }
 				: next,
 	});
-	const mountedAt = Date.now();
+	let mountedAt = Date.now();
 	const mode = config.navigation ?? 'linear';
 	const firstStep = config.steps[0]?.id ?? '';
 	/** Every step is on one page ({@link isOnePage}); see {@link FormRuntime.submit}. */
 	const onePage = isOnePage(config.view && engine.recipes.get(config.view.$type));
 
-	let progress: StepProgress =
-		(replaced && carryProgress(replaced.runtime, config.steps)) ?? startProgress(firstStep);
+	const progressFrom = (previous: Replaced | undefined): StepProgress =>
+		(previous && carryProgress(previous.runtime, config.steps)) ?? startProgress(firstStep);
+	let progress = progressFrom(replaced);
 	/** When `progress.current` became current, for the action context's step timing. */
 	let stepStartedAt = mountedAt;
 	let submission: FormSubmissionState = IDLE;
@@ -427,19 +444,22 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		return snapshot;
 	}
 
-	const serverSnapshot: FormRuntimeSnapshot = Object.freeze({
-		submission: IDLE,
-		current: firstStep,
-		navigating: false,
-		steps: Object.freeze(
-			deriveStepStates(
-				config.steps,
-				startProgress(firstStep),
-				{ skipped: container.getServerSnapshot().participation.skippedSteps, invalid: [] },
-				mode,
+	const startSnapshot = (): FormRuntimeSnapshot =>
+		Object.freeze({
+			submission: IDLE,
+			current: firstStep,
+			navigating: false,
+			steps: Object.freeze(
+				deriveStepStates(
+					config.steps,
+					startProgress(firstStep),
+					{ skipped: container.getServerSnapshot().participation.skippedSteps, invalid: [] },
+					mode,
+				),
 			),
-		),
-	});
+		});
+
+	let serverSnapshot = startSnapshot();
 
 	const live = (op: Operation): boolean => operation === op;
 
@@ -1215,35 +1235,41 @@ export function createFormRuntime<TAction extends FormActionConfig, TValues exte
 		reportValues();
 	}
 
-	/** The runtime this one replaces and what was read of it, until this one took over or was mounted. */
-	let replacing = options.previous && replaced && { ...replaced, from: options.previous };
+	/** What was read of the runtime this one replaces, until this one took over or was mounted. */
+	let replacing = replaced;
 
 	/**
-	 * Reads the replaced runtime again, and takes what changed since this one was made.
+	 * Reads the replaced runtime again and, when anything changed since this one was made, starts over from it.
 	 *
-	 * @remarks It carries by the rule this runtime started with, so the values, the visit and the first report are those of a runtime made now.
+	 * @remarks
+	 * Everything a runtime takes from the one it replaces goes through the functions this one was made with, so it is the
+	 * runtime that would be made now. The replaced one takes over first: it may never have been shown itself.
 	 */
 	function takeOver(): void {
 		const read = replacing;
 		replacing = undefined;
 		if (!read) return;
-		const snapshot = read.from.container.getSnapshot();
-		const visit = openVisits.get(read.from)?.();
-		const { values: before } = snapshot;
+		read.from.takeOver?.();
+		const now = readReplaced(read.from);
 		if (
-			before === read.snapshot.values &&
-			visit?.path === read.visit?.path &&
-			Object.is(visit?.at, read.visit?.at)
+			now.snapshot === read.snapshot &&
+			now.runtime === read.runtime &&
+			now.visit?.path === read.visit?.path &&
+			Object.is(now.visit?.at, read.visit?.at)
 		) {
 			return;
 		}
-		const values = carryValues(engine, config, defaults, { config: read.config, snapshot });
-		internals.resume(
-			values,
-			visit && carryVisit(visit, { config: read.config, values: before }, { config, values }),
-		);
-		changeBaseline = baselineFrom(before);
+		internals.batch(() => {
+			internals.restart(carryStart(now));
+			bindDefaults(now);
+		});
+		mountedAt = Date.now();
+		stepStartedAt = mountedAt;
+		progress = progressFrom(now);
+		serverSnapshot = startSnapshot();
+		changeBaseline = baselineFrom(now.snapshot.values);
 		reportedValues = changeBaseline;
+		publish();
 	}
 
 	const runtime: FormRuntime = {

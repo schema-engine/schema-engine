@@ -77,7 +77,7 @@ function startInstance<TOutputs extends EngineOutputMaps, TValues extends FormVa
  */
 function ConnectControls({ runtime, fields }: Pick<FormInstance, 'runtime' | 'fields'>) {
 	useLayoutEffect(() => {
-		runtime.takeOver();
+		runtime.takeOver?.();
 		fields.connect(runtime.container);
 	}, [fields, runtime]);
 	return null;

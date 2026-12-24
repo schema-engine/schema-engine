@@ -105,8 +105,12 @@ export interface ContainerInternals {
 	batch<T>(work: () => T): T;
 	/** The visit that is open, which the container that replaces this one continues. */
 	visit(): FieldVisit | undefined;
-	/** Takes values and the open visit again from the container this one replaces, as at its start: no validation and no field event. */
-	resume(values: Readonly<Record<string, unknown>>, visit: FieldVisit | undefined): void;
+	/**
+	 * Starts the form over from `start`, as if the container was made with it, and lets go of the hooks of {@link bind}.
+	 *
+	 * @remarks For a form nobody has used yet: what it held is gone, and nothing is checked or published as a field event.
+	 */
+	restart(start: ContainerStart): void;
 }
 
 /**
@@ -138,7 +142,10 @@ export interface RuntimeContainer extends FormStateContainer {
 }
 
 /** What a runtime builds its container from: the public options and the `owned` list of a stored record. */
-export interface RuntimeContainerOptions extends FormStateContainerOptions {
+export interface RuntimeContainerOptions extends FormStateContainerOptions, ContainerStart {}
+
+/** What a container starts from, besides its defaults. */
+export interface ContainerStart extends Pick<FormStateContainerOptions, 'snapshot'> {
 	/**
 	 * The fields with a bound default that start as the user's, as the `owned` of a snapshot lists them.
 	 *
@@ -177,22 +184,26 @@ export function createRuntimeContainer(
 
 	const participationOf = createParticipationResolver(config.steps);
 	const submissionShape = buildSubmissionShape(config.steps);
-	const hydrated = options.snapshot === undefined ? undefined : readHydration(options.snapshot);
-	for (const id of hydrated?.taken ?? []) adoptedIds.add(id);
 	const initialDefaults = toInternalRecord(options.defaults ?? {});
-	const initialValues = hydrated?.values ?? initialDefaults;
-	const initialParticipation = participationOf(initialValues);
-	let state: State = {
-		values: initialValues,
-		defaults: initialDefaults,
-		...UNVISITED,
-		dirty: hydrated ? dirtyTree(initialValues, initialDefaults) : undefined,
-		ids: hydrated ? hydrated.ids : syncIds(undefined, initialValues, mintId),
-		participation: initialParticipation,
-		excluded: initialParticipation.excluded,
-		generation: 0,
-		owned: hydrated?.owned ?? options.owned,
+	/** The state a form starts in: what `start` holds, nothing visited and nothing checked. */
+	const startState = (start: ContainerStart, generation: number): State => {
+		const hydrated = start.snapshot === undefined ? undefined : readHydration(start.snapshot);
+		for (const id of hydrated?.taken ?? []) adoptedIds.add(id);
+		const values = hydrated?.values ?? initialDefaults;
+		const participation = participationOf(values);
+		return {
+			values,
+			defaults: initialDefaults,
+			...UNVISITED,
+			dirty: hydrated ? dirtyTree(values, initialDefaults) : undefined,
+			ids: hydrated ? hydrated.ids : syncIds(undefined, values, mintId),
+			participation,
+			excluded: participation.excluded,
+			generation,
+			owned: hydrated?.owned ?? start.owned,
+		};
 	};
+	let state = startState(options, 0);
 
 	const view = createSnapshotView();
 	let snapshot = view.snapshot(state);
@@ -206,7 +217,6 @@ export function createRuntimeContainer(
 	let defaultHooks: ContainerDefaultHooks | undefined;
 
 	const visits = createFieldVisits({
-		open: options.visit,
 		values: () => state.values,
 		touch(path) {
 			batch(() => {
@@ -215,6 +225,8 @@ export function createRuntimeContainer(
 			});
 		},
 	});
+
+	visits.resume(options.visit);
 
 	const validator = createValidator({
 		steps: config.steps,
@@ -550,11 +562,12 @@ export function createRuntimeContainer(
 		commit,
 		batch,
 		visit: visits.visit,
-		resume(values, visit) {
-			batch(() => {
-				write('', values);
-				visits.resume(visit);
-			});
+		restart(start) {
+			defaultHooks = undefined;
+			validator.reset();
+			visits.resume(start.visit);
+			apply(startState(start, state.generation));
+			serverSnapshot = snapshot;
 		},
 	};
 	return { container, internals };

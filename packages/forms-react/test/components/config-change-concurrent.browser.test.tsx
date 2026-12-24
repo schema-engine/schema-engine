@@ -6,6 +6,7 @@ import * as z from 'zod/mini';
 import {
 	BaseStaticSchema,
 	createFormEngine,
+	defineDerivation,
 	defineStatic,
 	type FormRuntime,
 	type NormalizedFormConfig,
@@ -63,7 +64,19 @@ const slow = defineStatic({
 	},
 });
 
-const engine = createFormEngine({ elements: [ArrayElementRegistration, InputElementRegistration, late, slow, styled] });
+const engine = createFormEngine({
+	elements: [ArrayElementRegistration, InputElementRegistration, late, slow, styled],
+	derivations: [
+		defineDerivation({
+			$type: 'greeting',
+			metadata: { name: 'Greeting' },
+			schema: z.strictObject({}),
+			input: z.strictObject({ name: z.string() }),
+			output: z.string(),
+			derive: ({ inputs }) => `Hello ${inputs.name}`,
+		}),
+	],
+});
 const city = { $type: 'input', id: 'city', name: 'city', label: 'City' };
 const pace = { $type: 'input', id: 'pace', name: 'pace', label: 'Pace' };
 const formOf = (validationMode: 'onBlur' | 'onSubmit', ...elements: Array<Record<string, unknown>>) =>
@@ -199,6 +212,40 @@ describe.each([{ strict: true }, { strict: false }])('a render of a new config (
 		await userEvent.keyboard('s');
 		expect(input).toHaveValue('Lis');
 		expect(onChange).toHaveBeenLastCalledWith({ city: 'Lis' });
+	});
+
+	test('that a key press interrupts keeps a derived default, which goes on following', async () => {
+		const greeted = (...more: Array<Record<string, unknown>>) =>
+			engine.validateForm({
+				id: 'trip',
+				derivations: [{ $type: 'greeting', id: 'hello', inputs: { name: 'city' } }],
+				steps: [
+					{
+						id: 'main',
+						title: 'Trip',
+						elements: [
+							{ ...city, defaultValue: 'Porto' },
+							{ ...city, id: 'note', name: 'note', label: 'Note' },
+							{ ...city, id: 'hello', name: 'hello', label: 'Hello', defaultValue: { $from: 'hello' } },
+							...more,
+						],
+					},
+				],
+			} as Parameters<typeof engine.validateForm>[0]);
+		open(greeted());
+		await waitFor(() => expect(field('Hello')).toHaveValue('Hello Porto'));
+		await userEvent.click(field('Note'));
+		await userEvent.keyboard('a');
+
+		const committed = await between(greeted(...rows, pace), () => document.execCommand('insertText', false, 'b'));
+
+		expect(committed).toBe(false);
+		await waitFor(() => expect(field('Pace')).toBeVisible());
+		expect(field('Note')).toHaveValue('ab');
+		expect(field('Hello')).toHaveValue('Hello Porto');
+		expect(runtime.container.getSnapshot().owned).toBeUndefined();
+		await userEvent.fill(field('City'), 'Faro');
+		await waitFor(() => expect(field('Hello')).toHaveValue('Hello Faro'));
 	});
 
 	test('that the visitor enters a field during still validates it when they leave', async () => {

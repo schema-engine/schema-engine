@@ -12,8 +12,6 @@ export interface VisitedForm {
 	readonly values: () => NullMap;
 	/** Marks `path` touched and starts the validation the mode asks of a blur. */
 	readonly touch: (path: string) => void;
-	/** The visit the form starts in, which the form it replaces had open. */
-	readonly open?: FieldVisit;
 }
 
 /** Which field the user is in, and the `focus` and `blur` commands that say so. */
@@ -63,7 +61,7 @@ interface Command {
 
 export function createFieldVisits(form: VisitedForm): FieldVisits {
 	const listeners = new Set<(event: FormFieldEvent) => void>();
-	let visit: Visit | undefined = form.open && { ...form.open };
+	let visit: Visit | undefined;
 	/** How many notifications of subscribers or field events are being delivered, so a command a listener issues can wait for them. */
 	let delivering = 0;
 	const waiting: Command[] = [];
