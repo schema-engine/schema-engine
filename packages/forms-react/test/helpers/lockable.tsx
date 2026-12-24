@@ -11,7 +11,7 @@ const LockContext = createContext<Lock>({});
 /**
  * Renders `Field` with the lock its {@link LockProvider} holds.
  *
- * @remarks A form starts over on a new config, so a field is locked under an open popup by the props of its element, not by its config.
+ * @remarks The field is locked under an open popup by the props of its element alone, with no new config.
  */
 export function lockable<Props extends object>(Field: ComponentType<Props>) {
 	return function Lockable(props: Props) {

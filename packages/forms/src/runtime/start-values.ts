@@ -21,7 +21,7 @@ import { logger } from '../lib/logger.js';
 import { getElementContainerKind } from '../lib/normalized-form-config.js';
 import { omitPaths } from '../lib/omit-paths.js';
 import { getValueAtPath, setValueAtPath, templatePath } from '../lib/path-values.js';
-import { buildSubmissionShape, type SubmissionShape } from '../lib/submission-shape.js';
+import { buildSubmissionShape, holdsSameField, type SubmissionShape } from '../lib/submission-shape.js';
 import { selectFieldState } from '../state-container/selectors.js';
 import type { FormStateSnapshot } from '../state-container/types.js';
 import { join } from '../state-container/value-tree.js';
@@ -308,10 +308,9 @@ function carryNode(
 	path: string,
 	keep: (path: string, value: unknown) => boolean,
 ): unknown {
-	if (before?.kind !== next.kind) return start;
-	if (next.kind !== 'object' && before.element?.$type !== next.element?.$type) return start;
+	if (!holdsSameField(before, next)) return start;
 	if (next.kind === 'field') return keep(path, value) ? value : start;
-	if (next.kind === 'array' && before.kind === 'array') {
+	if (next.kind === 'array' && before?.kind === 'array') {
 		if (!Array.isArray(value) || !keep(path, value)) return start;
 		const rows: readonly unknown[] = Array.isArray(start) ? start : [];
 		const scalar = usesScalarArrayItem(next.element, (getElementChildren(next.element) ?? []) as object[]);
@@ -326,7 +325,7 @@ function carryNode(
 			),
 		);
 	}
-	if (next.kind !== 'object' || before.kind !== 'object' || !isPlainObject(value ?? start)) return start;
+	if (next.kind !== 'object' || before?.kind !== 'object' || !isPlainObject(value ?? start)) return start;
 	const carried: Record<string, unknown> = isPlainObject(start) ? { ...start } : {};
 	for (const [key, shape] of Object.entries(next.fields)) {
 		const held = (value as Record<string, unknown> | null | undefined)?.[key];

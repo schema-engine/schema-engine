@@ -87,6 +87,7 @@ export {
 	arrayItemScope,
 	collectInitialValues,
 	composeElementKey,
+	composeElementKeys,
 	composeFieldId,
 	composeFieldName,
 	composeParticipationPath,

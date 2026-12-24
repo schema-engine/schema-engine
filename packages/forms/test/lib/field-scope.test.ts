@@ -7,6 +7,7 @@ import { describe, expect, test } from 'vitest';
 import {
 	arrayItemScope,
 	composeElementKey,
+	composeElementKeys,
 	composeFieldId,
 	composeFieldName,
 	objectFieldScope,
@@ -15,6 +16,7 @@ import {
 	collectInitialValues,
 	createArrayRowDefault,
 	flattenStepElements,
+	type FieldScope,
 } from '@/lib/field-scope';
 import { anyValue } from '../lib/any-value';
 
@@ -83,6 +85,46 @@ describe('field-scope', () => {
 		expect(nested.instanceId).toBe('item-a:phone-c');
 		expect(composeFieldId({ id: 'number' }, nested)).toBe('number_item-a:phone-c');
 		expect(composeElementKey({ $type: 'input' }, 0, nested)).toBe('item-a:phone-c:input_0');
+	});
+});
+
+describe('the render keys of a list of elements', () => {
+	const city = { $type: 'input', name: 'city' };
+	const pace = { $type: 'select', id: 'pace-field', name: 'pace' };
+	const note = { $type: 'note' };
+	const keyOf = (element: object, elements: readonly object[], scope?: FieldScope) =>
+		composeElementKeys(elements, scope)[elements.indexOf(element)];
+
+	test('a field keeps its key wherever others are inserted, removed or moved', () => {
+		const key = keyOf(city, [city, pace]);
+
+		expect(keyOf(city, [pace, note, city])).toBe(key);
+		expect(keyOf(city, [city])).toBe(key);
+		expect(composeElementKeys([{ ...city, id: 'given-later' }])).toEqual([key]);
+	});
+
+	test('another $type, name or row is another key', () => {
+		const [key] = composeElementKeys([city]);
+
+		expect(composeElementKeys([{ ...city, $type: 'select' }])).not.toEqual([key]);
+		expect(composeElementKeys([{ ...city, name: 'town' }])).not.toEqual([key]);
+		expect(composeElementKeys([city], arrayItemScope('stops', 0, 'row-1'))).not.toEqual(
+			composeElementKeys([city], arrayItemScope('stops', 0, 'row-2')),
+		);
+	});
+
+	test('elements the config does not tell apart still have keys of their own', () => {
+		const keys = composeElementKeys([note, city, note, { ...city, label: 'Again' }, city]);
+
+		expect(new Set(keys).size).toBe(5);
+	});
+
+	test('the field of a scalar row is named by its row, and is another one once the row holds named fields', () => {
+		const scalar = arrayItemScope('stops', 0, 'row-1', { scalar: true });
+		const [key] = composeElementKeys([city], scalar);
+
+		expect(composeElementKeys([{ ...city, name: 'town' }], scalar)).toEqual([key]);
+		expect(composeElementKeys([city], arrayItemScope('stops', 0, 'row-1'))).not.toEqual([key]);
 	});
 });
 

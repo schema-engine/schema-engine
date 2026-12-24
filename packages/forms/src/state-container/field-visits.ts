@@ -19,6 +19,10 @@ export interface FieldVisits {
 	readonly focus: (path: string, options: { readonly source: FormFieldSource }) => void;
 	readonly blur: (path: string) => void;
 	readonly focusedPath: () => string | undefined;
+	/** The visit that is open, for a form that replaces this one. */
+	readonly visit: () => FieldVisit | undefined;
+	/** Puts the form in `visit`, or in none, with no event: the visit is the one of the form it replaces. */
+	readonly resume: (visit: FieldVisit | undefined) => void;
 	/** Registers a listener for what happens in a visit; returns the function that removes it. */
 	readonly subscribe: (listener: (event: FormFieldEvent) => void) => () => void;
 	/** Runs `work` as one delivery of notifications: a `focus` or `blur` issued during it runs once it is over. */
@@ -41,6 +45,9 @@ interface Visit {
 	readonly source: FormFieldSource;
 	at: unknown;
 }
+
+/** A visit as one form hands it to the form that replaces it. */
+export type FieldVisit = Readonly<Visit>;
 
 /**
  * A `focus` or `blur` that has not finished: where its row is now, or none once the row is gone.
@@ -161,6 +168,10 @@ export function createFieldVisits(form: VisitedForm): FieldVisits {
 			whenIdle(path, (at) => deliver(() => publish(leave(at))));
 		},
 		focusedPath: () => visit?.path,
+		visit: () => visit && { ...visit },
+		resume(open) {
+			visit = open && { ...open };
+		},
 		subscribe(listener) {
 			listeners.add(listener);
 			return () => {

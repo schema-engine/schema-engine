@@ -27,7 +27,7 @@ export function useFormWizard(): FormWizard {
  * The form's runtime: its container, its submission and its wizard, for what takes a form over whole, such as `registerFormAgentTool`.
  *
  * @remarks
- * Must be used within a FormProvider. A new config or engine starts a new runtime, and the provider's children remount with it, so an effect that registers it runs again.
+ * Must be used within a FormProvider. A new config or engine starts a new runtime and the provider's children stay mounted, so an effect that uses the runtime lists it in its dependencies.
  */
 export function useFormRuntime(): FormRuntime {
 	return useFormStateContext().runtime;

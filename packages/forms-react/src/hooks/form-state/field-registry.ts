@@ -41,8 +41,21 @@ export interface FieldVisitListener {
 /**
  * The controls of a form by field path, which `setFocus` and a failed submit move focus to, and the only
  * module that reads a native control, writes it back and reports what the browser says about it.
+ *
+ * @remarks One registry lasts as long as the `<form>` does, whatever containers the form goes through.
  */
 export interface FieldRegistry {
+	/**
+	 * Moves the mounted controls from the container the registry has to `next`, which replaced it.
+	 *
+	 * @remarks
+	 * It runs in the commit that brings the new config, once the controls of the fields that are gone have left and before
+	 * any new one registers. The new container decides the values, so a control that shows another one, as after a changed
+	 * default, is written; one that already agrees is left alone, with its caret and its composition. Focus did not leave
+	 * the field it is in, so the visit goes on, which `next` started in, and its application hears nothing. Each field reports the validity of its control
+	 * itself, since the new container renders it. The same container again does nothing.
+	 */
+	connect(next: FormStateContainer): void;
 	/**
 	 * Starts listening to `document` for the form, its `focusin` and the `pointerdown`, `click`, `keydown` and window `blur` that settle a press; returns the function that stops them.
 	 *
@@ -70,9 +83,9 @@ export interface FieldRegistry {
 	 * Records a control of `path`, of the field that `listener` identifies; returns the function that removes that control.
 	 *
 	 * @remarks
-	 * An uncontrolled native control that differs from the value React rendered it with was changed by the
-	 * user before the form hydrated, so the container takes what it shows. One that still shows what React
-	 * rendered takes the container's value instead, which is newer when the control is a new element of a
+	 * An uncontrolled native control that registers for the first time and differs from the value React rendered it with was
+	 * changed by the user before the form hydrated, so the container takes what it shows. One that still shows what React
+	 * rendered, or that registered before (React hid it and showed it again), takes the container's value instead, which is newer when the control is a new element of a
 	 * field that has been edited since. Every native control reports its validity on attach and withdraws it
 	 * when it leaves, unless another control of the path remains.
 	 */
@@ -236,7 +249,8 @@ function readFactSafely(control: NativeControl, path: string) {
  * under their new paths, where they already agree with the container, and writing the old paths would put
  * one row's text into another's control.
  */
-export function createFieldRegistry(container: FormStateContainer): FieldRegistry {
+export function createFieldRegistry(first: FormStateContainer): FieldRegistry {
+	let container = first;
 	const controls = new Map<string, Registration[]>();
 	let moving = false;
 	let visit: Visit | undefined;
@@ -256,6 +270,8 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 				readonly source: FormFieldSource;
 		  }
 		| undefined;
+	/** The element the focus of the visit is in, as its field heard it. */
+	let holding: EventTarget | null = null;
 	let listening: Document | undefined;
 	/** The press in progress, and the visit whose leave waits for it to settle. */
 	let press: { readonly path: readonly EventTarget[]; readonly label: HTMLLabelElement | undefined } | undefined;
@@ -268,6 +284,8 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	let lastRowIds = container.getSnapshot().rowIds;
 	/** The fields that are mounted now, by the object that is each one's identity. */
 	const mounted = new Set<FieldVisitListener>();
+	/** The controls that registered before, whose text is no edit from before the form hydrated. */
+	const known = new WeakSet<HTMLElement>();
 
 	const current = (path: string): Registration | undefined => controls.get(path)?.at(-1);
 	const within = (path: string): Registration[] =>
@@ -422,7 +440,9 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 				.map(({ element, listener }) => ({ path, element, listener })),
 		);
 		const holder = holders.find(({ element }) => element === active) ?? holders[0];
-		if (holder) enter(holder.path, holder.listener, 'user', true);
+		if (!holder) return;
+		holding = active;
+		enter(holder.path, holder.listener, 'user', true);
 	};
 
 	/**
@@ -430,12 +450,14 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	 *
 	 * @remarks
 	 * The event is settled once, whichever of the shadow roots it passes and the document hears it first: a move inside one shadow root never reaches the document, since both ends of it are the host there. The event is stale when its target is no longer the focused element of its tree, because a handler moved focus before the event reached the listener: the move has settled, or will, with its own event.
+	 * Focus nobody claimed in the element the visit is already in is no move either: a commit that moves the element takes focus off it, and React gives it back while its own handlers are off.
 	 * That holds again after the field left is told, since its `onBlur` is application code that can move focus too: the field focus was moving to is then not entered, and the move that was made is the settled one. The field that was claimed was never entered, so its own blur during that move is not a visit either.
 	 */
 	const settleFocus = (event: Event): void => {
 		if (event === settled) return;
 		settled = event;
 		if (!isActive(event.target)) return;
+		if (visit && claimed?.event !== event && event.composedPath()[0] === holding) return;
 		const claim = claimed?.event === event ? claimed : undefined;
 		claimed = undefined;
 		if (held || !claim || !isVisitOf(claim.path)) press = undefined;
@@ -560,26 +582,36 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		return visit.path;
 	};
 
+	/** Writes the container's value into the uncontrolled controls of `path` that show another one; returns whether it wrote. */
+	const showValue = (path: string, registrations: readonly Registration[]): boolean => {
+		const natives = nativeControls(registrations.filter(({ binding }) => binding.mode === 'uncontrolled'));
+		const value = selectValue(container.getSnapshot(), path);
+		const stale = natives.filter((control) => !controlMatches(control, value));
+		for (const control of stale) writeControl(control, value);
+		return stale.length > 0;
+	};
+
 	const writeBack = (): void => {
-		const snapshot = container.getSnapshot();
-		const reshaped = reshapedArrays(lastRowIds, snapshot.rowIds);
-		lastRowIds = snapshot.rowIds;
+		const { rowIds } = container.getSnapshot();
+		const reshaped = reshapedArrays(lastRowIds, rowIds);
+		lastRowIds = rowIds;
 		for (const [path, registrations] of Array.from(controls)) {
 			if (reshaped.some((array) => path.startsWith(`${array}.`))) continue;
-			const natives = nativeControls(registrations.filter(({ binding }) => binding.mode === 'uncontrolled'));
-			const value = selectValue(snapshot, path);
-			const stale = natives.filter((control) => !controlMatches(control, value));
-			if (stale.length === 0) continue;
-			for (const control of stale) writeControl(control, value);
-			reportNative(path);
+			if (showValue(path, registrations)) reportNative(path);
 		}
+	};
+
+	/** Follows the container from now on, which holds what the controls show. */
+	const listen = (): void => {
+		lastRowIds = container.getSnapshot().rowIds;
+		unsubscribe = container.subscribe(writeBack);
 	};
 
 	/**
 	 * Brings a control that was just registered and the value the form holds together.
 	 *
 	 * @remarks
-	 * A control that still shows what the server rendered takes the value; one that shows something else was edited
+	 * A control that still shows what the server rendered takes the value, and so does one that registered before; a new one that shows something else was edited
 	 * before hydration, and the form takes that. A single select with no option for its rendered value shows its first
 	 * one instead, which is no edit; any other option is.
 	 */
@@ -589,9 +621,11 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		{ rendered, options }: Extract<FieldBinding, { mode: 'uncontrolled' }>,
 	): void => {
 		const value = selectValue(container.getSnapshot(), path);
+		const registered = known.has(control);
+		known.add(control);
 		if (controlMatches(control, value)) return;
 		const fallback = lacksOption(control, rendered) && (control as HTMLSelectElement).selectedIndex <= 0;
-		if (controlMatches(control, rendered) || fallback) {
+		if (registered || controlMatches(control, rendered) || fallback) {
 			writeControl(control, value);
 			return;
 		}
@@ -623,6 +657,13 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 	};
 
 	return {
+		connect(next) {
+			if (next === container) return;
+			unsubscribe?.();
+			container = next;
+			if (unsubscribe) listen();
+			for (const [path, registrations] of Array.from(controls)) showValue(path, registrations);
+		},
 		mount(document) {
 			stopListening();
 			listening = document;
@@ -651,10 +692,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		register(path, element, binding, listener) {
 			const registration: Registration = { element, binding, listener, identity: identityOf(path) };
 			controls.set(path, [...(controls.get(path) ?? []), registration]);
-			if (!unsubscribe) {
-				lastRowIds = container.getSnapshot().rowIds;
-				unsubscribe = container.subscribe(writeBack);
-			}
+			if (!unsubscribe) listen();
 			listenIn(element);
 			if (visit?.listener === listener) visit.left = undefined;
 			let options: MutationObserver | undefined;
@@ -686,6 +724,7 @@ export function createFieldRegistry(container: FormStateContainer): FieldRegistr
 		},
 		claim(path, event, listener) {
 			const target = event.composedPath()[0] ?? null;
+			holding = target;
 			claimed = { path: follow(path, listener), event, listener, target, source: moving ? 'program' : 'user' };
 			if (isNode(target)) listenIn(target);
 		},

@@ -239,3 +239,70 @@ describe('a runtime that replaces another after a config change', () => {
 		expect(seen).toEqual([]);
 	});
 });
+
+describe('a visit that is open when the config changes', () => {
+	/** What the form hears of its visits, from now on. */
+	const heard = (runtime: FormRuntime) => {
+		const events: unknown[] = [];
+		runtime.container.subscribeFieldEvents((event) => events.push(event));
+		return events;
+	};
+
+	test('goes on where the field survives, and commits against the value on arrival', () => {
+		const first = start(form(step('main', [input('name', { defaultValue: 'A' })])));
+		first.container.focus('name', { source: 'program' });
+		first.container.setValue('name', 'Ada');
+
+		const next = replace(first, form(step('main', [input('note'), input('name', { defaultValue: 'A' })])));
+		const events = heard(next);
+		expect(next.container.getFocusedPath()).toBe('name');
+		next.container.blur('name');
+
+		expect(events).toEqual([{ type: 'commit', path: 'name', value: 'Ada', previous: 'A', source: 'program' }]);
+		expect(next.container.getSnapshot().touched).toEqual({ name: true });
+	});
+
+	test('goes on in a row of a list', () => {
+		const rows = (...extra: string[]) =>
+			form(step('main', [list([...extra, 'email', 'phone'].map((name) => input(name)))]));
+		const first = start(rows());
+		first.container.fieldArray('contacts').append([{}, {}]);
+		first.container.focus('contacts.1.email', { source: 'user' });
+
+		expect(replace(first, rows('role')).container.getFocusedPath()).toBe('contacts.1.email');
+	});
+
+	test('commits nothing for a value the new config gave the field', () => {
+		const first = start(form(step('main', [input('city', { defaultValue: 'Porto' })])));
+		first.container.focus('city', { source: 'user' });
+
+		const next = replace(first, form(step('main', [input('city', { defaultValue: 'Lisbon' })])));
+		const events = heard(next);
+		next.container.blur('city');
+
+		expect(events).toEqual([]);
+	});
+
+	test('is over where the field or its row is gone, or its $type changed', () => {
+		const inName = () => {
+			const runtime = start(form(step('main', [input('plan'), input('name')])));
+			runtime.container.focus('plan', { source: 'user' });
+			return runtime;
+		};
+		expect(replace(inName(), form(step('main', [input('name')]))).container.getFocusedPath()).toBeUndefined();
+		expect(replace(inName(), form(step('main', [plan(['a'])]))).container.getFocusedPath()).toBeUndefined();
+
+		const rows = (count: number) =>
+			form(
+				step('main', [
+					{
+						...list([input('email'), input('phone')]),
+						defaultValue: Array.from({ length: count }, () => ({ email: 'x' })),
+					},
+				]),
+			);
+		const seeded = start(rows(2));
+		seeded.container.focus('contacts.1.email', { source: 'user' });
+		expect(replace(seeded, rows(1)).container.getFocusedPath()).toBeUndefined();
+	});
+});

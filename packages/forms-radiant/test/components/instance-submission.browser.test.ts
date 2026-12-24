@@ -312,6 +312,37 @@ test('a new config keeps a typed value, drops a removed field and starts a new o
 	await expect.poll(() => host.querySelector<HTMLInputElement>('input[name="email"]')?.value).toBe('ada@example.com');
 });
 
+test('a new config keeps the element, focus and visit of a field, wherever others are inserted or removed', async () => {
+	const { host, form, make, render } = await mount(
+		[textField('note'), textField('name', { rules: [{ $type: 'minLength', value: 9 }] })],
+		{},
+		{ validationMode: 'onBlur' },
+	);
+	const input = host.querySelector<HTMLInputElement>('input[name="name"]')!;
+	await userEvent.click(input);
+	await userEvent.keyboard('Ada');
+
+	const name = textField('name', { rules: [{ $type: 'minLength', value: 9 }] });
+	for (const [index, elements] of [
+		[textField('first'), textField('note'), name],
+		[name, textField('last')],
+	].entries()) {
+		const { container } = form;
+		render(make(elements));
+		await expect.poll(() => form.container).not.toBe(container);
+		await expect.poll(() => host.querySelectorAll('input')).toHaveLength(elements.length);
+		expect(host.querySelector('input[name="name"]')).toBe(input);
+		expect(document.activeElement).toBe(input);
+		await userEvent.keyboard(`${index}`);
+	}
+	expect(input.value).toBe('Ada01');
+
+	await userEvent.click(host.querySelector('input[name="last"]')!);
+	await expect
+		.poll(() => form.container?.getSnapshot().errors['name']?.all.map(({ type }) => type))
+		.toEqual(['minLength']);
+});
+
 test('new default values with the same config start a fresh form', async () => {
 	const { host, form, config, render } = await mount([{ $type: 'input', id: 'name', name: 'name', label: 'Name' }], {
 		defaultValues: { name: 'A' },
