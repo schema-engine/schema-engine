@@ -27,6 +27,32 @@ function frameIds(tree: FrameTree): string[] {
 	return [tree.frame.id, ...(tree.childFrames ?? []).flatMap(frameIds)];
 }
 
+/** What the browser exposes of one element: its role, and the name and description a screen reader reads. */
+export interface AccessibleNode {
+	role: string;
+	name: string;
+	description: string;
+}
+
+/** Every element of every frame of the page that the browser exposes with one of `roles`, in document order. */
+export async function accessibleNodes(...roles: readonly string[]): Promise<AccessibleNode[]> {
+	const session = cdp();
+	const { frameTree } = await session.send('Page.getFrameTree');
+	const found: AccessibleNode[] = [];
+	for (const frameId of frameIds(frameTree)) {
+		const { nodes } = await session.send('Accessibility.getFullAXTree', { frameId });
+		for (const { ignored, role, name, description } of nodes) {
+			if (ignored || !roles.includes(String(role?.value))) continue;
+			found.push({
+				role: String(role?.value),
+				name: String(name?.value ?? ''),
+				description: String(description?.value ?? ''),
+			});
+		}
+	}
+	return found;
+}
+
 /** Every `group` of every frame of the page, as the browser's accessibility tree has it. */
 export async function accessibleGroups(): Promise<AccessibleGroup[]> {
 	const session = cdp();

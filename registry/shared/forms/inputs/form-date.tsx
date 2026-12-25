@@ -21,7 +21,7 @@ export function FormDate({
 		<FieldGroup
 			focusProps={focusProps}
 			label={config.label || config.name}
-			htmlFor={config.id}
+			htmlFor={fieldProps.id}
 			hiddenLabel={!config.label}
 			required={required}
 			description={config.description}
@@ -32,7 +32,6 @@ export function FormDate({
 		>
 			<DatePicker
 				{...fieldProps}
-				id={config.id}
 				value={typeof value === 'string' ? value : ''}
 				placeholder={config.placeholder}
 				dateFormat={config.dateFormat}

@@ -192,7 +192,7 @@ export function FormArrayElements(given: ArrayElementsProps) {
 	const addButtonText = config.addButtonText || 'Add item';
 	const removeButtonText = config.removeButtonText || 'Remove item';
 
-	const labelId = `${config.id}-label`;
+	const labelId = `${fieldProps.id}-label`;
 
 	return (
 		<FieldGroupRoot style={containerStyles} hasError={Boolean(error)}>

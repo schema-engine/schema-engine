@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
 import type { ChangeEvent, CSSProperties } from 'react';
 import { mergeControlProps, createDefaultValidationRegistry, type ValidationRegistry } from '@schema-engine/forms';
 import { issueText, selectFieldState, selectValue } from '@schema-engine/forms/state-container';
@@ -215,6 +215,10 @@ function useFieldRequired(config: FormFieldConfig | undefined): boolean {
  * and the props of its control, label, description and error (`fieldProps`, `labelProps`, `descriptionProps`,
  * `errorProps`, `containerStyles`). The control's `aria-describedby` names the ids in `descriptionProps` and `errorProps`,
  * so the widget gives them to the elements that show those texts and the control is described by both.
+ * The ids of all of them start from `fieldProps.id`: the config's `id`, which `FormElement` generates for a field that
+ * leaves it out, so every call for one field agrees and no two fields share an id. A group is not a field: without an
+ * `id` of its own, as for a config used outside `FormElement`, each call gives it another one, so a group calls the hook
+ * once. A later config may bring the `id`; the ids then change together and the control stays.
  * Given a path (a field, an array, or `FORM_ROOT` for the form itself) it is the state and formatted texts
  * of that path alone; `useWatch` reads values.
  *
@@ -250,6 +254,7 @@ export function useFormField<TValue>(
 		throw new Error(`Field configuration is missing required "name" property. Config: ${JSON.stringify(config)}`);
 	}
 	const controlled = options?.controlled === true;
+	const generatedId = useId();
 	const { fields } = useFormStateContext();
 	const listener = useFieldVisitListener({
 		onFocus: options?.onFocus,
@@ -273,14 +278,15 @@ export function useFormField<TValue>(
 	const onUserChange = useUserChange(path, config, options?.onChange);
 	if (!config) return status;
 
+	const id = config.id || generatedId;
 	const disabled = Boolean(config.disabled);
 	const readOnly = config.readOnly === true;
-	const descriptionProps = config.description ? { id: `${config.id}-description` } : null;
-	const errorProps = status.error ? { id: `${config.id}-error`, role: 'alert' as const } : null;
+	const descriptionProps = config.description ? { id: `${id}-description` } : null;
+	const errorProps = status.error ? { id: `${id}-error`, role: 'alert' as const } : null;
 	const describedBy = [descriptionProps?.id, errorProps?.id].filter(Boolean).join(' ');
 	const control = mergeControlProps(
 		{
-			id: config.id,
+			id,
 			name: path,
 			required,
 			disabled,
@@ -297,7 +303,7 @@ export function useFormField<TValue>(
 		focusProps,
 		required,
 		disabled,
-		labelProps: { htmlFor: config.id },
+		labelProps: { htmlFor: id },
 		descriptionProps,
 		errorProps,
 		containerStyles: { ...getGridItemVariables(config.grid), ...config.style } satisfies CSSProperties,

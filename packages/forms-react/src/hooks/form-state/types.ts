@@ -100,7 +100,12 @@ export type FormFieldConfig = Pick<
 
 /** The props a field puts on its control, over the config's `htmlAttributes`. */
 export interface FormControlProps {
-	id: string | undefined;
+	/**
+	 * The config's `id`, or one React generates (`useId`) for a field without it: the base of the ids of the field's label, description and error.
+	 *
+	 * @remarks A widget builds the ids of its other parts from this one, such as the label of a group or the options of a list. The `config.id` a rendered field receives is the same, but its type says a config may leave it out.
+	 */
+	id: string;
 	name: string;
 	required: boolean;
 	disabled: boolean;
@@ -153,7 +158,8 @@ interface FormFieldElement extends FormFieldStatus {
 	disabled: boolean;
 	/** The field's focus and blur, for the element that holds its controls. */
 	focusProps: FieldFocusProps;
-	labelProps: { htmlFor: string | undefined };
+	/** Props for the `label` of the control: its `for` is the `id` of `fieldProps`. */
+	labelProps: { htmlFor: string };
 	/**
 	 * Props for the element that shows the config's `description`; `null` when there is none.
 	 *

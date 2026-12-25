@@ -73,7 +73,7 @@ export function DemoInput({
 	return (
 		<DemoField
 			label={(config.label as string) || (config.name as string)}
-			htmlFor={config.id as string}
+			htmlFor={fieldProps.id}
 			description={config.description as string}
 			error={error}
 			required={required}
@@ -110,7 +110,7 @@ export function DemoTextarea({
 	return (
 		<DemoField
 			label={(config.label as string) || (config.name as string)}
-			htmlFor={config.id as string}
+			htmlFor={fieldProps.id}
 			description={config.description as string}
 			error={error}
 			required={required}
@@ -150,7 +150,7 @@ export function DemoSelect({
 	return (
 		<DemoField
 			label={(config.label as string) || (config.name as string)}
-			htmlFor={config.id as string}
+			htmlFor={fieldProps.id}
 			description={config.description as string}
 			error={error}
 			required={required}

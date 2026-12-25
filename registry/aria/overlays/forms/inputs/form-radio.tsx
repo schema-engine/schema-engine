@@ -33,7 +33,7 @@ export function FormRadio({
 		0,
 		config.options.findIndex((option) => option === findChoiceOption(config.options, value)),
 	);
-	const labelId = config.label ? `${config.id}-label` : undefined;
+	const labelId = config.label ? `${fieldProps.id}-label` : undefined;
 
 	return (
 		<FieldGroupRoot style={containerStyles} {...focusProps}>
@@ -54,7 +54,7 @@ export function FormRadio({
 				>
 					{config.options.map((option, index) => {
 						const descriptionId = option.description
-							? `${config.id}-option-${index}-description`
+							? `${fieldProps.id}-option-${index}-description`
 							: undefined;
 						return (
 							<FieldInputContainer
@@ -64,12 +64,12 @@ export function FormRadio({
 								<RadioGroupItem
 									value={String(option.value)}
 									isDisabled={fieldProps.disabled || option.disabled}
-									id={`${config.id}-${option.value}`}
+									id={`${fieldProps.id}-${option.value}`}
 									autoFocus={config.autoFocus && index === focusIndex}
 									aria-describedby={descriptionId}
 								/>
 								<div className="grid gap-0.5">
-									<Label htmlFor={`${config.id}-${option.value}`}>{option.label}</Label>
+									<Label htmlFor={`${fieldProps.id}-${option.value}`}>{option.label}</Label>
 									{descriptionId ? (
 										<FieldDescription id={descriptionId}>{option.description}</FieldDescription>
 									) : null}

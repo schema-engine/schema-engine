@@ -1,11 +1,13 @@
 import type React from 'react';
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useId, useSyncExternalStore } from 'react';
 import { useFormEngine, useFormRuntime } from '../../hooks/index.js';
 import { useContainerSelector } from '../../hooks/form-state/context.js';
 import {
 	applyFieldOverlay,
+	composeFieldId,
 	composeParticipationPath,
 	resolveBoundProps,
+	type AnyElementRegistration,
 	type NormalizedElementConfig,
 	isNormalizedElementConfig,
 } from '@schema-engine/forms';
@@ -42,9 +44,15 @@ function itemClassName(layout: LayoutTheme, config: NormalizedElementConfig): st
 interface RegisteredElementProps {
 	config: NormalizedElementConfig;
 	disabled: boolean;
+	/** Whether the element is a field, which always gets an `id`. */
+	isField: boolean;
 	overlay: { name?: string; id?: string; instanceId?: string };
 	Component: React.ComponentType<Record<string, unknown>>;
 }
+
+/** Whether elements of the registration are fields: inputs that hold a value or a list, not a static element or a group. */
+const isFieldRegistration = (registration: AnyElementRegistration): boolean =>
+	registration.kind === 'input' && (!registration.childPaths || registration.containerKind === 'array');
 
 const noResults = (): undefined => undefined;
 const subscribeNever = () => () => undefined;
@@ -53,13 +61,16 @@ const subscribeNever = () => () => undefined;
  * Renders an element, and renders it again when a derivation it binds a prop or its default to answers something else.
  *
  * @remarks
+ * A field without an `id` is given one React generates, so every part of its widget that reads `config.id` or calls
+ * `useFormField` builds its ids from the same one. A static element or a group is given none: it has no label or error to tie to a control.
  * An element that binds nothing subscribes to nothing. It is rendered here too, so a new config that binds one of its
  * props does not replace it. A change of the form's values re-reads the results, and so does an answer that settles, which changes no snapshot of
  * the container, so it follows both. The props are resolved from the normalized element, before the overlay adds its
  * name and id, so `resolveBoundProps` hands back the same object while no result it reads has changed. A read asks for
  * nothing the form does not want, so one made while the element is on its way out starts no request.
  */
-function RegisteredElement({ config, disabled, overlay, Component }: RegisteredElementProps) {
+function RegisteredElement({ config, disabled, isField, overlay, Component }: RegisteredElementProps) {
+	const generatedId = useId();
 	const { engine } = useFormEngine();
 	const runtime = useFormRuntime();
 	const bound = resolveBoundProps(engine, config, noResults) !== config;
@@ -77,7 +88,8 @@ function RegisteredElement({ config, disabled, overlay, Component }: RegisteredE
 	const getSnapshot = () => resolveBoundProps(engine, config, runtime.getDerived);
 	const getServerSnapshot = () => resolveBoundProps(engine, config, runtime.getServerDerived ?? runtime.getDerived);
 	const props = useSyncExternalStore(bound ? subscribe : subscribeNever, getSnapshot, getServerSnapshot);
-	return <Component {...applyFieldOverlay({ ...props, disabled }, overlay)} />;
+	const id = overlay.id || composeFieldId(props) || (isField ? generatedId : undefined);
+	return <Component {...applyFieldOverlay({ ...props, disabled }, { ...overlay, id })} />;
 }
 
 /**
@@ -131,6 +143,7 @@ export function FormElement({ config, name, scopePath, id, instanceId, className
 			<RegisteredElement
 				config={config}
 				disabled={disabled}
+				isField={isFieldRegistration(elementRegistration)}
 				overlay={{ name, id, instanceId }}
 				Component={Component}
 			/>

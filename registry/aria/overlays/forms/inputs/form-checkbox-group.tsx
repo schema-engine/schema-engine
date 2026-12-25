@@ -28,7 +28,7 @@ export function FormCheckboxGroup({
 
 	const selectedValues = Array.isArray(value) ? value : [];
 	const isHorizontal = config.orientation === 'horizontal';
-	const labelId = config.label ? `${config.id}-label` : undefined;
+	const labelId = config.label ? `${fieldProps.id}-label` : undefined;
 
 	/** A value shows the option spelled like it as chosen, as a native control does, whatever type each is. */
 	const isChosen = (itemValue: string | number) => selectedValues.some((item) => isSameChoice(item, itemValue));
@@ -55,7 +55,7 @@ export function FormCheckboxGroup({
 				>
 					{config.options.map((option, index) => {
 						const descriptionId = option.description
-							? `${config.id}-option-${index}-description`
+							? `${fieldProps.id}-option-${index}-description`
 							: undefined;
 						return (
 							<FieldInputContainer
@@ -63,7 +63,7 @@ export function FormCheckboxGroup({
 								className={descriptionId ? 'items-start' : undefined}
 							>
 								<Checkbox
-									id={`${config.id}-${option.value}`}
+									id={`${fieldProps.id}-${option.value}`}
 									isSelected={isChosen(option.value)}
 									onChange={(checked: boolean) => handleChange(option.value, Boolean(checked))}
 									isDisabled={fieldProps.disabled || option.disabled}
@@ -73,7 +73,7 @@ export function FormCheckboxGroup({
 									aria-describedby={descriptionId}
 								/>
 								<div className="grid gap-0.5">
-									<Label htmlFor={`${config.id}-${option.value}`}>{option.label}</Label>
+									<Label htmlFor={`${fieldProps.id}-${option.value}`}>{option.label}</Label>
 									{descriptionId ? (
 										<FieldDescription id={descriptionId}>{option.description}</FieldDescription>
 									) : null}

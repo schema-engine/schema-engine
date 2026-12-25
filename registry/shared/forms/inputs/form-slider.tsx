@@ -30,7 +30,7 @@ export function FormSlider({
 		});
 
 	const sliderValue = typeof value === 'number' ? value : (config.min ?? 0);
-	const labelId = `${config.id}-label`;
+	const labelId = `${fieldProps.id}-label`;
 
 	return (
 		<FieldGroup

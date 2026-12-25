@@ -32,7 +32,7 @@ export function FormDateRange({
 		<FieldGroup
 			focusProps={focusProps}
 			label={config.label || config.name}
-			htmlFor={config.id}
+			htmlFor={fieldProps.id}
 			hiddenLabel={!config.label}
 			required={required}
 			description={config.description}
@@ -43,7 +43,6 @@ export function FormDateRange({
 		>
 			<DateRangePicker
 				{...fieldProps}
-				id={config.id}
 				value={normalizeDateRange(value)}
 				placeholder={config.placeholder}
 				dateFormat={config.dateFormat}

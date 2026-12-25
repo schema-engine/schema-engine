@@ -49,7 +49,7 @@ export function FormDropZone({ onChange: propsOnChange, onDropChange, ...config 
 	};
 
 	const refused = refusal && sameValue(refusal.value, value) && !error ? refusal.message : undefined;
-	const shownErrorProps = refused ? { id: `${config.id}-error`, role: 'alert' as const } : errorProps;
+	const shownErrorProps = refused ? { id: `${fieldProps.id}-error`, role: 'alert' as const } : errorProps;
 	const describedBy = [fieldProps['aria-describedby'], refused ? shownErrorProps?.id : undefined]
 		.filter(Boolean)
 		.join(' ');
@@ -58,7 +58,7 @@ export function FormDropZone({ onChange: propsOnChange, onDropChange, ...config 
 		<FieldGroup
 			focusProps={focusProps}
 			label={config.label || config.name}
-			htmlFor={config.id}
+			htmlFor={fieldProps.id}
 			hiddenLabel={!config.label}
 			required={required}
 			description={config.description}

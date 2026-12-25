@@ -67,8 +67,11 @@ function fromCalendarDate(value: DateValue): Date {
  * Written against the shadcn React Aria `popover` (a `DialogTrigger` around the trigger and the popover) and its
  * `calendar`, which takes calendar dates. React Aria names the popover by its trigger, so by the field's label, which the
  * config already holds in the app's language.
+ * React Aria's `Button` does not follow every change of its `id`, so `render` writes the current one and the popover is
+ * named by it: an `id` that changes while the picker is on the page still is the one the label's `for` names.
  */
 function DatePicker({
+	id,
 	className,
 	value,
 	onChange,
@@ -91,6 +94,8 @@ function DatePicker({
 			<Button
 				data-se-control
 				{...props}
+				id={id}
+				render={(buttonProps) => <button {...buttonProps} id={id ?? buttonProps.id} />}
 				variant="outline"
 				isDisabled={disabled}
 				data-empty={!selected}
@@ -104,7 +109,7 @@ function DatePicker({
 				<CalendarIcon />
 				{selected ? format(selected, dateFormat) : <span>{placeholder}</span>}
 			</Button>
-			<Popover className="w-auto p-0" placement="bottom start">
+			<Popover aria-labelledby={id} className="w-auto p-0" placement="bottom start">
 				<Calendar
 					value={isoToCalendarDate(value) ?? null}
 					minValue={isoToCalendarDate(min)}

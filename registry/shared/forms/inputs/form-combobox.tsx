@@ -41,7 +41,7 @@ export function FormCombobox({
 		.filter((option): option is ComboboxOption => option !== undefined);
 	const settled = hasSettledOptions(config);
 	const anchor = useComboboxAnchor();
-	const fieldLabelId = `${config.id}-label`;
+	const fieldLabelId = `${fieldProps.id}-label`;
 
 	const handleValueChange = (nextValue: ComboboxOption | ComboboxOption[] | null) => {
 		if (isMultiple) {
@@ -56,7 +56,7 @@ export function FormCombobox({
 		<FieldGroup
 			focusProps={focusProps}
 			label={config.label || config.name}
-			htmlFor={config.id}
+			htmlFor={fieldProps.id}
 			labelId={fieldLabelId}
 			hiddenLabel={!config.label}
 			required={required}
@@ -107,9 +107,9 @@ export function FormCombobox({
 					<ComboboxEmpty>No options found.</ComboboxEmpty>
 					<ComboboxList>
 						{(item: ComboboxOption, index: number) => {
-							const labelId = item.description ? `${config.id}-option-${index}-label` : undefined;
+							const labelId = item.description ? `${fieldProps.id}-option-${index}-label` : undefined;
 							const descriptionId = item.description
-								? `${config.id}-option-${index}-description`
+								? `${fieldProps.id}-option-${index}-description`
 								: undefined;
 							return (
 								<ComboboxItem

@@ -28,7 +28,7 @@ export function FormCheckboxGroup({
 
 	const selectedValues = Array.isArray(value) ? value : [];
 	const isHorizontal = config.orientation === 'horizontal';
-	const labelId = config.label ? `${config.id}-label` : undefined;
+	const labelId = config.label ? `${fieldProps.id}-label` : undefined;
 	/** Spread, not named: Base UI's checkbox takes `readOnly`, Radix's has none, so `onChange` ignores the write. */
 	const readOnlyProps = { readOnly: fieldProps.readOnly, 'aria-readonly': fieldProps['aria-readonly'] };
 
@@ -50,7 +50,7 @@ export function FormCheckboxGroup({
 			)}
 			<FieldContent>
 				<div
-					{...mergeControlProps({ id: config.id }, config.htmlAttributes)}
+					{...mergeControlProps({ id: fieldProps.id }, config.htmlAttributes)}
 					aria-describedby={fieldProps['aria-describedby']}
 					aria-labelledby={labelId}
 					className={isHorizontal ? 'flex flex-wrap gap-4' : 'space-y-3'}
@@ -58,7 +58,7 @@ export function FormCheckboxGroup({
 				>
 					{config.options.map((option, index) => {
 						const descriptionId = option.description
-							? `${config.id}-option-${index}-description`
+							? `${fieldProps.id}-option-${index}-description`
 							: undefined;
 						return (
 							<FieldInputContainer
@@ -66,7 +66,7 @@ export function FormCheckboxGroup({
 								className={descriptionId ? 'items-start' : undefined}
 							>
 								<Checkbox
-									id={`${config.id}-${option.value}`}
+									id={`${fieldProps.id}-${option.value}`}
 									checked={isChosen(option.value)}
 									onCheckedChange={(checked) => handleChange(option.value, Boolean(checked))}
 									disabled={fieldProps.disabled || option.disabled}
@@ -76,7 +76,7 @@ export function FormCheckboxGroup({
 									aria-describedby={descriptionId}
 								/>
 								<div className="grid gap-0.5">
-									<Label htmlFor={`${config.id}-${option.value}`}>{option.label}</Label>
+									<Label htmlFor={`${fieldProps.id}-${option.value}`}>{option.label}</Label>
 									{descriptionId ? (
 										<FieldDescription id={descriptionId}>{option.description}</FieldDescription>
 									) : null}
