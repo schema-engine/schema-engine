@@ -1,5 +1,14 @@
 # @schema-engine/forms-radiant
 
+## 0.12.1
+
+### Patch Changes
+
+- Updated dependencies []:
+    - @schema-engine/forms@0.12.1
+    - @schema-engine/layout@0.12.1
+    - @schema-engine/registry@0.12.1
+
 ## 0.12.0
 
 ### Minor Changes
